@@ -12,6 +12,7 @@ import {
 } from '../assets/ballImages.js';
 import {
   MAGICIAN_SPELLS,
+  MAGICIAN_SPELL_ORDER,
   advanceTreeBallGrowth,
   applyHealToUnit,
   applyOneShotMistake,
@@ -21,6 +22,7 @@ import {
   computeBandageSelfHeal,
   computeSpearDeathStrike,
   doesFrontAbilitySkipAttack,
+  getNextMagicianSpell,
   getRarityUpgradeChance,
   processStartOfTurnStatuses,
   resolveEnemyTargetRarity,
@@ -341,14 +343,32 @@ test('one_shot_ball loses 1 HP per typing mistake, resets x1.1 ATK boost on mist
   assert.equal(unit.dead, true);
 });
 
-test('magician_ball triggers spell every 5th attack and processes burn, ice, and stun statuses', () => {
+test('magician_ball triggers fire -> ice -> thunder sequentially every 5th attack and processes statuses', () => {
+  assert.deepEqual(MAGICIAN_SPELL_ORDER, ['fire', 'ice', 'thunder']);
+
   const mage = { ballId: 'magician_ball', dead: false, attacksMade: 0 };
   for (let i = 0; i < 4; i++) {
     assert.equal(shouldTriggerMagicianSpell(mage), false);
     mage.attacksMade += 1;
   }
-  // 5th attack triggers spell choice
+  // 5th attack (attacksMade=4) -> fire
   assert.equal(shouldTriggerMagicianSpell(mage), true);
+  assert.equal(getNextMagicianSpell(mage), 'fire');
+
+  // 10th attack (attacksMade=9) -> ice
+  mage.attacksMade = 9;
+  assert.equal(shouldTriggerMagicianSpell(mage), true);
+  assert.equal(getNextMagicianSpell(mage), 'ice');
+
+  // 15th attack (attacksMade=14) -> thunder
+  mage.attacksMade = 14;
+  assert.equal(shouldTriggerMagicianSpell(mage), true);
+  assert.equal(getNextMagicianSpell(mage), 'thunder');
+
+  // 20th attack (attacksMade=19) -> wraps back to fire
+  mage.attacksMade = 19;
+  assert.equal(shouldTriggerMagicianSpell(mage), true);
+  assert.equal(getNextMagicianSpell(mage), 'fire');
 
   assert.equal(MAGICIAN_SPELLS.fire.atkMultiplier, 1.5);
   assert.equal(MAGICIAN_SPELLS.fire.burnTurns, 2);

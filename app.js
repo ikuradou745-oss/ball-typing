@@ -13,28 +13,43 @@ import {
   PRESENCE_HEARTBEAT_INTERVAL_MS,
   SURVEY_CONTENT_MAX,
   SURVEY_DAILY_LIMIT,
+  banPartyMember,
+  connectPartyStream,
+  createPartyRoom,
+  disconnectPartyStream,
   ensureFirebase,
   fetchAdminStatus,
   fetchAdminSurveys,
+  fetchPartyRooms,
   fetchPresenceSnapshot,
   getJstDateParts,
   getMsUntilNextJstMidnight,
+  getPartyClientId,
   getSelfVisitorId,
   getSyncedNowMs,
   getTodaySurveyQuota,
+  joinPartyRoom,
+  kickPartyMember,
+  leavePartyRoom,
   logoutAdminSession,
   registerActiveTab,
+  sendPartyUnloadLeave,
   sendPresenceHeartbeat,
   sendPresenceLeave,
   splitPresenceRecords,
+  startPartyBattle,
+  submitPartyMistake,
+  submitPartyWordComplete,
   submitSurveyFeedback,
   subscribeAdminSurveys,
   subscribePresence,
+  syncPartyProfile,
   unregisterActiveTab,
   verifyAdminCodeOnServer,
 } from './firebaseClient.js';
 import {
   TYPING_SHIELD_MAX,
+  TYPING_WORDS,
   applyTypingMistake,
   completeTypingWord,
   createInitialTypingComboState,
@@ -53,7 +68,7 @@ import {
   computeSpearDeathStrike,
   doesFrontAbilitySkipAttack,
   formatStat,
-  pickRandomMagicianSpell,
+  getNextMagicianSpell,
   processStartOfTurnStatuses,
   resolveEnemyTargetRarity,
   resolveParryOnDefender,
@@ -75,6 +90,11 @@ import {
   getPersistentStatusClasses,
   getStartOfTurnStatusFxList,
 } from './lib/battleFxHelpers.js';
+import {
+  getPartyHighestRarity,
+  groupUnitsIntoRows,
+  resolveMemberHighestRarity,
+} from './lib/partyHelpers.js';
 
 const GRID_SIZE = 16;
 const TOTAL_PIXELS = GRID_SIZE * GRID_SIZE;
@@ -471,23 +491,6 @@ function renderAvatarCanvas(canvas, pixels) {
 }
 
 const BATTLE_SPEEDS = [1, 3];
-const TYPING_WORDS = [
-  { kana: 'あきらめずにがんばろう', romaji: 'akiramezuniganbarou' },
-  { kana: 'きょうもぜんりょくしょうぶ', romaji: 'kyoumozenryokusyoubu' },
-  { kana: 'きょうもげんきにはしる', romaji: 'kyoumogenkinihasiru' },
-  { kana: 'あついばとるがはじまる', romaji: 'atuibatorugahazimaru' },
-  { kana: 'しょうりをつかみとろう', romaji: 'syouriwotukamitorou' },
-  { kana: 'つよいぼーるをあつめよう', romaji: 'tuyoibo-ruwoatumeyou' },
-  { kana: 'たいぴんぐがはやくなる', romaji: 'taipingugahayakunaru' },
-  { kana: 'きみのゆびさきがひかる', romaji: 'kiminoyubisakigahikaru' },
-  { kana: 'さいごまであきらめない', romaji: 'saigomadeakiramenai' },
-  { kana: 'きらめくみらいへすすめ', romaji: 'kiramekumiraihesusume' },
-  { kana: 'ぼーるとともにたびだとう', romaji: 'bo-rutotomonitabidatou' },
-  { kana: 'さいきょうのぼーるめざす', romaji: 'saikyounobo-rumezasu' },
-  { kana: 'すぴーどあっぷでかつぞ', romaji: 'supi-doappudekatuzo' },
-  { kana: 'めざせたいぴんぐますたー', romaji: 'mezasetaipingumasuta-' },
-  { kana: 'れんぞくこうげきをきめろ', romaji: 'renzokukougekiwokimero' },
-];
 
 function pickNextWord(prevRomaji) {
   const candidates = prevRomaji
@@ -522,6 +525,12 @@ let isAdminAuthenticated = false;
 let surveyQuota = { used: 0, remaining: SURVEY_DAILY_LIMIT, limit: SURVEY_DAILY_LIMIT };
 let surveySubView = 'form';
 let isSurveyBusy = false;
+let currentPartyRoom = null;
+let partyRoomsList = [];
+let isPartyActionBusy = false;
+let partyFeedbackTimer = null;
+let partyAnimQueue = Promise.resolve();
+let disconnectPartySse = null;
 
 // DOM Elements
 const topHudEl = document.querySelector('.top-hud');
@@ -532,14 +541,32 @@ const openPresenceBtn = document.getElementById('open-presence-btn');
 const openSurveyBtn = document.getElementById('open-survey-btn');
 const homeScreenEl = document.getElementById('home-screen');
 const modeScreenEl = document.getElementById('mode-screen');
+const partyScreenEl = document.getElementById('party-screen');
 const equipScreenEl = document.getElementById('equip-screen');
 const battleScreenEl = document.getElementById('battle-screen');
 const equipBackBtn = document.getElementById('equip-back-btn');
 const openPlayBtn = document.getElementById('open-play-btn');
 const openEquipBtn = document.getElementById('open-equip-btn');
 const modeVsBtn = document.getElementById('mode-vs-btn');
+const modePartyBtn = document.getElementById('mode-party-btn');
 const openNextBallGuideBtn = document.getElementById('open-next-ball-guide-btn');
 const matchmakingOverlay = document.getElementById('matchmaking-overlay');
+const matchmakingTextEl = matchmakingOverlay ? matchmakingOverlay.querySelector('.matchmaking-text') : null;
+
+const partyFeedbackMsg = document.getElementById('party-feedback-msg');
+const partyHubView = document.getElementById('party-hub-view');
+const partyRoomView = document.getElementById('party-room-view');
+const partyRoomNameInput = document.getElementById('party-room-name-input');
+const partyCreateBtn = document.getElementById('party-create-btn');
+const partyRefreshRoomsBtn = document.getElementById('party-refresh-rooms-btn');
+const partyRoomList = document.getElementById('party-room-list');
+const partyCurrentRoomName = document.getElementById('party-current-room-name');
+const partyMemberCountBadge = document.getElementById('party-member-count-badge');
+const partyHighestRarityBadge = document.getElementById('party-highest-rarity-badge');
+const partyLeaveRoomBtn = document.getElementById('party-leave-room-btn');
+const partyMembersList = document.getElementById('party-members-list');
+const partyStartVsBtn = document.getElementById('party-start-vs-btn');
+const partyWaitingLeaderMsg = document.getElementById('party-waiting-leader-msg');
 
 const battleSpeedBtn = document.getElementById('battle-speed-btn');
 const battleTypingBox = document.getElementById('battle-typing-box');
@@ -562,6 +589,7 @@ const battleRewardSection = document.getElementById('battle-reward-section');
 const battleRewardGrid = document.getElementById('battle-reward-grid');
 const battleRewardClaimedMsg = document.getElementById('battle-reward-claimed-msg');
 const battleRetryBtn = document.getElementById('battle-retry-btn');
+const battleResultPartyRoomBtn = document.getElementById('battle-result-party-room-btn');
 const battleResultEquipBtn = document.getElementById('battle-result-equip-btn');
 const battleResultHomeBtn = document.getElementById('battle-result-home-btn');
 
@@ -1088,7 +1116,7 @@ function createFlowerUnit(summonerUnit) {
 
 function saveActiveBattleSnapshot() {
   try {
-    if (currentScreen !== 'battle' || !battleState) {
+    if (currentScreen !== 'battle' || !battleState || battleState.isParty) {
       return;
     }
     const snapshot = serializeBattleState(battleState, battleSpeedIndex);
@@ -1234,10 +1262,12 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
     }
     if (unit.ballId === 'magician_ball') {
       const charge = unit.attacksMade % 5;
+      const nextSpellKey = getNextMagicianSpell(unit);
+      const nextSpell = MAGICIAN_SPELLS[nextSpellKey] || MAGICIAN_SPELLS.fire;
       chips.push(
         charge === 4
-          ? '<span class="battle-unit-status-chip battle-chip-magician-ready">次 魔法選択!</span>'
-          : `<span class="battle-unit-status-chip battle-chip-magician">魔法${charge}/5</span>`
+          ? `<span class="battle-unit-status-chip battle-chip-magician-ready">次 ${nextSpell.label}!</span>`
+          : `<span class="battle-unit-status-chip battle-chip-magician">${nextSpell.label} ${charge}/5</span>`
       );
     }
     if (unit.isHardened) {
@@ -1357,44 +1387,94 @@ function createTreePlantStageElement(treeUnit, isEnemy) {
   return wrapper;
 }
 
+function renderBattleTerritoryRows(
+  territoryEl,
+  units,
+  rows,
+  isEnemy,
+  isParty,
+  firstLiving,
+  firstAttacker
+) {
+  territoryEl.innerHTML = '';
+  const shouldStack = (isParty && rows.length >= 1) || rows.length > 1;
+  territoryEl.classList.toggle('territory-side-stacked', shouldStack);
+
+  const appendUnitAndStage = (container, unit) => {
+    const isFrontTank = Boolean(firstLiving && firstLiving.uid === unit.uid);
+    const isFrontAttacker = Boolean(firstAttacker && firstAttacker.uid === unit.uid);
+    container.appendChild(createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker));
+    if (
+      !unit.dead &&
+      unit.ballId === 'tree_ball' &&
+      !unit.flowerSpawned &&
+      (unit.growthStage === 'seed' || unit.growthStage === 'sprout')
+    ) {
+      container.appendChild(createTreePlantStageElement(unit, isEnemy));
+    }
+  };
+
+  if (!shouldStack) {
+    units.forEach((unit) => {
+      appendUnitAndStage(territoryEl, unit);
+    });
+    return;
+  }
+
+  rows.forEach((row) => {
+    const rowWrap = document.createElement('div');
+    rowWrap.className = 'territory-row-wrap';
+    if (isParty && !isEnemy && row.ownerName) {
+      const ownerLabel = document.createElement('span');
+      ownerLabel.className = `party-row-owner-label ${row.isLeaderOwner ? 'party-row-owner-leader' : ''}`.trim();
+      ownerLabel.textContent = row.isLeaderOwner ? `👑 ${row.ownerName}` : row.ownerName;
+      rowWrap.appendChild(ownerLabel);
+    }
+    const rowEl = document.createElement('div');
+    rowEl.className = 'territory-row';
+    row.units.forEach((unit) => {
+      appendUnitAndStage(rowEl, unit);
+    });
+    rowWrap.appendChild(rowEl);
+    territoryEl.appendChild(rowWrap);
+  });
+}
+
 function renderBattleUnits() {
   if (!battleState) return;
+  const isParty = Boolean(battleState.isParty);
   const firstLivingEnemy = battleState.enemyTeam.find((u) => !u.dead);
   const firstAttackerEnemy = battleState.enemyTeam.find((u) => !u.dead && !u.isWall);
   const firstLivingPlayer = battleState.playerTeam.find((u) => !u.dead);
   const firstAttackerPlayer = battleState.playerTeam.find((u) => !u.dead && !u.isWall);
 
-  enemyTerritoryEl.innerHTML = '';
-  battleState.enemyTeam.forEach((enemy) => {
-    const isFrontTank = Boolean(firstLivingEnemy && firstLivingEnemy.uid === enemy.uid);
-    const isFrontAttacker = Boolean(firstAttackerEnemy && firstAttackerEnemy.uid === enemy.uid);
-    enemyTerritoryEl.appendChild(createBattleUnitElement(enemy, true, isFrontTank, isFrontAttacker));
-    if (
-      !enemy.dead &&
-      enemy.ballId === 'tree_ball' &&
-      !enemy.flowerSpawned &&
-      (enemy.growthStage === 'seed' || enemy.growthStage === 'sprout')
-    ) {
-      enemyTerritoryEl.appendChild(createTreePlantStageElement(enemy, true));
-    }
-  });
+  const enemyRows = groupUnitsIntoRows(battleState.enemyTeam, { isPartyPlayerTeam: false });
+  const playerRows = groupUnitsIntoRows(battleState.playerTeam, { isPartyPlayerTeam: isParty });
+  const maxRows = Math.max(enemyRows.length, playerRows.length);
 
-  playerTerritoryEl.innerHTML = '';
-  battleState.playerTeam.forEach((playerUnit) => {
-    const isFrontTank = Boolean(firstLivingPlayer && firstLivingPlayer.uid === playerUnit.uid);
-    const isFrontAttacker = Boolean(firstAttackerPlayer && firstAttackerPlayer.uid === playerUnit.uid);
-    playerTerritoryEl.appendChild(
-      createBattleUnitElement(playerUnit, false, isFrontTank, isFrontAttacker)
-    );
-    if (
-      !playerUnit.dead &&
-      playerUnit.ballId === 'tree_ball' &&
-      !playerUnit.flowerSpawned &&
-      (playerUnit.growthStage === 'seed' || playerUnit.growthStage === 'sprout')
-    ) {
-      playerTerritoryEl.appendChild(createTreePlantStageElement(playerUnit, false));
-    }
-  });
+  if (battleScreenEl) {
+    battleScreenEl.classList.toggle('battle-screen-stacked', isParty || maxRows >= 2);
+    battleScreenEl.classList.toggle('battle-screen-stacked-dense', maxRows >= 3);
+  }
+
+  renderBattleTerritoryRows(
+    enemyTerritoryEl,
+    battleState.enemyTeam,
+    enemyRows,
+    true,
+    isParty,
+    firstLivingEnemy,
+    firstAttackerEnemy
+  );
+  renderBattleTerritoryRows(
+    playerTerritoryEl,
+    battleState.playerTeam,
+    playerRows,
+    false,
+    isParty,
+    firstLivingPlayer,
+    firstAttackerPlayer
+  );
 }
 
 function renderBattleSpeed() {
@@ -1776,12 +1856,81 @@ function showUnitImpactAndPopup(uid, label, popupType, showBurst, burstVariant =
   }, Math.max(220, Math.round(700 / getBattleSpeed())));
 }
 
-function openBattleResultModal(didWin) {
+function openPartyBattleResultModal(didWin) {
   if (!battleState) return;
   battleState.turn = 'finished';
   battleState.isResolvingTurn = true;
   clearActiveBattleSnapshot();
   renderBattleHudStrip();
+
+  battleResultHeader.classList.toggle('battle-result-header-win', didWin);
+  battleResultHeader.classList.toggle('battle-result-header-lose', !didWin);
+  battleResultTitle.textContent = didWin ? '勝利！' : '敗北...';
+  battleResultSummary.textContent = `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${(battleState.maxMultiplierReached || 1).toFixed(1)}${didWin ? '（パーティー戦：ボール獲得なし・勝利判定あり）' : ''}`;
+
+  if (didWin) {
+    profile = {
+      ...profile,
+      pityWins: advancePityOnBattleWin(profile, battleState.enemyTeam, BALL_CATALOG, {
+        ignoreSawTarget: true,
+      }),
+    };
+    saveProfile(profile);
+    playVictoryFanfare(profile.volume);
+  } else {
+    playKnockoutSound(profile.volume);
+  }
+
+  battleRewardSection.classList.add('hidden');
+  battleRewardGrid.innerHTML = '';
+  battleRewardClaimedMsg.classList.add('hidden');
+  battleRetryBtn.classList.add('hidden');
+  battleResultEquipBtn.classList.add('hidden');
+  if (battleResultPartyRoomBtn) {
+    battleResultPartyRoomBtn.classList.toggle('hidden', !currentPartyRoom);
+  }
+  battleResultHomeBtn.classList.remove('hidden');
+  battleResultModal.classList.remove('hidden');
+}
+
+function openPartyAbortedResultModal(leftMemberName) {
+  if (!battleState) return;
+  battleState.turn = 'finished';
+  battleState.isResolvingTurn = true;
+  clearActiveBattleSnapshot();
+  renderBattleHudStrip();
+
+  playKnockoutSound(profile.volume);
+  battleResultHeader.classList.remove('battle-result-header-win');
+  battleResultHeader.classList.add('battle-result-header-lose');
+  battleResultTitle.textContent = 'バトル終了';
+  battleResultSummary.textContent = `${leftMemberName || 'メンバー'}さんが退出（再読み込み）したため、バトルが終了しました。`;
+
+  battleRewardSection.classList.add('hidden');
+  battleRewardGrid.innerHTML = '';
+  battleRewardClaimedMsg.classList.add('hidden');
+  battleRetryBtn.classList.add('hidden');
+  battleResultEquipBtn.classList.add('hidden');
+  if (battleResultPartyRoomBtn) {
+    battleResultPartyRoomBtn.classList.toggle('hidden', !currentPartyRoom);
+  }
+  battleResultHomeBtn.classList.remove('hidden');
+  battleResultModal.classList.remove('hidden');
+}
+
+function openBattleResultModal(didWin) {
+  if (!battleState) return;
+  if (battleState.isParty) {
+    openPartyBattleResultModal(didWin);
+    return;
+  }
+  battleState.turn = 'finished';
+  battleState.isResolvingTurn = true;
+  clearActiveBattleSnapshot();
+  renderBattleHudStrip();
+  if (battleResultPartyRoomBtn) {
+    battleResultPartyRoomBtn.classList.add('hidden');
+  }
 
   battleResultHeader.classList.toggle('battle-result-header-win', didWin);
   battleResultHeader.classList.toggle('battle-result-header-lose', !didWin);
@@ -2246,22 +2395,17 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
   const willCastMagicianSpell = shouldTriggerMagicianSpell(attacker);
   let chosenSpell = null;
   if (willCastMagicianSpell) {
-    const spellKey = isPlayerAttacker
-      ? await promptMagicianSpellChoice(sessionId)
-      : pickRandomMagicianSpell();
-    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    const spellKey = getNextMagicianSpell(attacker);
     chosenSpell = MAGICIAN_SPELLS[spellKey || 'fire'] || MAGICIAN_SPELLS.fire;
     spawnUnitFxOverlay(attacker.uid, 'magic-circle', chosenSpell.id);
-    if (!isPlayerAttacker) {
-      const spellPopupCls =
-        chosenSpell.id === 'fire'
-          ? 'battle-float-fire'
-          : chosenSpell.id === 'ice'
-            ? 'battle-float-ice'
-            : 'battle-float-thunder';
-      showUnitImpactAndPopup(attacker.uid, `魔法: ${chosenSpell.label}!`, spellPopupCls, false);
-    }
-    await battleDelay(isPlayerAttacker ? 190 : 250);
+    const spellPopupCls =
+      chosenSpell.id === 'fire'
+        ? 'battle-float-fire'
+        : chosenSpell.id === 'ice'
+          ? 'battle-float-ice'
+          : 'battle-float-thunder';
+    showUnitImpactAndPopup(attacker.uid, `魔法: ${chosenSpell.label}!`, spellPopupCls, false);
+    await battleDelay(250);
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
   }
 
@@ -2568,6 +2712,621 @@ async function resolveOneShotMistakeDefeat(unit, sessionId) {
   saveActiveBattleSnapshot();
 }
 
+function hydratePartyUnitSvg(unit) {
+  if (!unit) return unit;
+  const svg = unit.isWall
+    ? WOOD_WALL_SVG
+    : unit.isFlower
+      ? FLOWER_UNIT_SVG
+      : BALL_CATALOG[unit.ballId]?.svg || BALL_CATALOG[DEFAULT_BALL_ID].svg;
+  return { ...unit, svg };
+}
+
+function hydratePartyBattleState(serverBattle) {
+  if (!serverBattle) return null;
+  return {
+    ...serverBattle,
+    playerTeam: Array.isArray(serverBattle.playerTeam)
+      ? serverBattle.playerTeam.map(hydratePartyUnitSvg)
+      : [],
+    enemyTeam: Array.isArray(serverBattle.enemyTeam)
+      ? serverBattle.enemyTeam.map(hydratePartyUnitSvg)
+      : [],
+  };
+}
+
+function findPartyLocalUnit(uid) {
+  if (!battleState || !uid) return null;
+  return (
+    battleState.playerTeam.find((u) => u.uid === uid) ||
+    battleState.enemyTeam.find((u) => u.uid === uid) ||
+    null
+  );
+}
+
+function syncLocalTeamsFromPartyPayload(serverBattle) {
+  if (!battleState || !serverBattle) return;
+  battleState.playerTeam = (serverBattle.playerTeam || []).map(hydratePartyUnitSvg);
+  battleState.enemyTeam = (serverBattle.enemyTeam || []).map(hydratePartyUnitSvg);
+  battleState.wordsCompleted = Number(serverBattle.wordsCompleted) || battleState.wordsCompleted || 0;
+  battleState.perfectWordsCount =
+    Number(serverBattle.perfectWordsCount) || battleState.perfectWordsCount || 0;
+  battleState.maxMultiplierReached = Math.max(
+    Number(battleState.maxMultiplierReached) || 1,
+    Number(serverBattle.maxMultiplierReached) || 1
+  );
+}
+
+async function animatePartyRoundEvents(payload) {
+  if (
+    !battleState ||
+    !battleState.isParty ||
+    battleState.battleId !== payload.battleId ||
+    currentScreen !== 'battle'
+  ) {
+    return;
+  }
+  const sessionId = battleState.sessionId;
+  const events = Array.isArray(payload.events) ? payload.events : [];
+  let handledBattleEnd = false;
+
+  for (const ev of events) {
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    if (battleState.turn === 'finished') return;
+
+    if (ev.type === 'oneshot_perfect') {
+      const unit = findPartyLocalUnit(ev.unitUid);
+      if (unit) {
+        unit.hp = ev.hp;
+        unit.atk = ev.atk;
+        if (ev.result?.atkBoostApplied) {
+          unit.oneShotPerfectCount = (unit.oneShotPerfectCount || 0) + 1;
+        }
+        renderBattleUnits();
+        if (ev.result?.healed > 0) {
+          spawnUnitFxOverlay(unit.uid, 'heal');
+        }
+        const boostLabel = ev.result?.atkBoostApplied ? '攻×1.1!' : '攻×1.1維持';
+        showUnitImpactAndPopup(
+          unit.uid,
+          ev.result?.healed > 0 ? `+${formatStat(ev.result.healed)}HP ${boostLabel}` : boostLabel,
+          'battle-float-oneshot',
+          false
+        );
+      }
+      continue;
+    }
+
+    if (ev.type === 'status_tick') {
+      const attacker = findPartyLocalUnit(ev.unitUid);
+      if (attacker) {
+        attacker.hp = ev.hp;
+        attacker.dead = ev.dead;
+        renderBattleUnits();
+        if (ev.statusOutcome?.burnDamage > 0 || ev.statusOutcome?.iceDamage > 0) {
+          playAttackHitSound(profile.volume, false);
+          (ev.statusFxList || [])
+            .filter((fx) => fx.kind === 'burn_tick' || fx.kind === 'ice_tick')
+            .forEach((fx) => spawnUnitFxOverlay(attacker.uid, fx.overlayKind));
+          if (ev.statusOutcome.burnDamage > 0) {
+            showUnitImpactAndPopup(
+              attacker.uid,
+              `-${formatStat(ev.statusOutcome.burnDamage)} (火傷!)`,
+              'battle-float-fire',
+              true,
+              'fire'
+            );
+          }
+          if (ev.statusOutcome.iceDamage > 0) {
+            showUnitImpactAndPopup(
+              attacker.uid,
+              `-${formatStat(ev.statusOutcome.iceDamage)} (氷!)`,
+              'battle-float-ice',
+              true,
+              'ice'
+            );
+          }
+          await battleDelay(280);
+          if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+        }
+        if (ev.statusOutcome?.died) {
+          playKnockoutSound(profile.volume);
+        } else if (ev.statusOutcome?.incapacitated) {
+          playErrorSound(profile.volume);
+          if (ev.statusOutcome.stunned) {
+            spawnThunderBoltFx(attacker.uid);
+            spawnUnitFxOverlay(attacker.uid, 'thunder-burst');
+          } else {
+            spawnUnitFxOverlay(attacker.uid, 'ice-freeze');
+          }
+          showUnitImpactAndPopup(
+            attacker.uid,
+            ev.statusOutcome.stunned ? 'スタン! 行動不能' : '凍結! 行動不能',
+            ev.statusOutcome.stunned ? 'battle-float-thunder' : 'battle-float-ice',
+            true,
+            ev.statusOutcome.stunned ? 'thunder' : 'ice'
+          );
+          await battleDelay(300);
+        }
+      }
+      continue;
+    }
+
+    if (ev.type === 'stone_harden') {
+      const unit = findPartyLocalUnit(ev.unitUid);
+      if (unit) {
+        unit.isHardened = true;
+        renderBattleUnits();
+        playHealSound(profile.volume);
+        showUnitImpactAndPopup(unit.uid, '固まる! (半減)', 'battle-float-shield', false);
+        await battleDelay(280);
+      }
+      continue;
+    }
+
+    if (ev.type === 'laser_charge') {
+      const unit = findPartyLocalUnit(ev.unitUid);
+      if (unit) {
+        unit.laserCharged = true;
+        renderBattleUnits();
+        playOpenSound(profile.volume);
+        spawnUnitFxOverlay(unit.uid, 'charge-flare', 'blue');
+        showUnitImpactAndPopup(unit.uid, 'レーザーチャージ!', 'battle-float-laser', false);
+        await battleDelay(300);
+      }
+      continue;
+    }
+
+    if (ev.type === 'red_laser_charge') {
+      const unit = findPartyLocalUnit(ev.unitUid);
+      if (unit) {
+        unit.turnCounter = (unit.turnCounter || 0) + 1;
+        renderBattleUnits();
+        playOpenSound(profile.volume);
+        spawnUnitFxOverlay(unit.uid, 'charge-flare', 'red');
+        showUnitImpactAndPopup(
+          unit.uid,
+          `赤レーザー充填中 (${ev.cycleStep}/3)`,
+          'battle-float-red-laser',
+          false
+        );
+        await battleDelay(300);
+      }
+      continue;
+    }
+
+    if (ev.type === 'bandage_self_heal') {
+      const unit = findPartyLocalUnit(ev.unitUid);
+      if (unit) {
+        unit.hp = ev.hp;
+        renderBattleUnits();
+        playHealSound(profile.volume);
+        spawnUnitFxOverlay(unit.uid, 'heal');
+        showUnitImpactAndPopup(
+          unit.uid,
+          ev.healed > 0 ? `+${formatStat(ev.healed)} (回復!)` : '自己回復 (満タン)',
+          'battle-float-heal',
+          false
+        );
+        await battleDelay(300);
+      }
+      continue;
+    }
+
+    if (ev.type === 'tree_grow') {
+      const unit = findPartyLocalUnit(ev.unitUid);
+      if (unit) {
+        unit.growthStage = ev.stage;
+        renderBattleUnits();
+        playOpenSound(profile.volume);
+        showUnitImpactAndPopup(
+          unit.uid,
+          ev.stage === 'seed' ? '種を植えた!' : '子葉が出た!',
+          'battle-float-heal',
+          false
+        );
+        await battleDelay(240);
+      }
+      continue;
+    }
+
+    if (ev.type === 'tree_bloom') {
+      const unit = findPartyLocalUnit(ev.unitUid);
+      if (unit && ev.flowerUnit) {
+        unit.growthStage = 'bloomed';
+        unit.flowerSpawned = true;
+        const hydratedFlower = hydratePartyUnitSvg(ev.flowerUnit);
+        const targetTeam = battleState.playerTeam.includes(unit)
+          ? battleState.playerTeam
+          : battleState.enemyTeam;
+        if (!targetTeam.some((u) => u.uid === hydratedFlower.uid)) {
+          const idx = targetTeam.indexOf(unit);
+          targetTeam.splice(idx >= 0 ? idx + 1 : targetTeam.length, 0, hydratedFlower);
+        }
+        renderBattleUnits();
+        playHealSound(profile.volume);
+        spawnUnitFxOverlay(hydratedFlower.uid, 'heal');
+        showUnitImpactAndPopup(unit.uid, '立派な花に成長!', 'battle-float-heal', false);
+        showUnitImpactAndPopup(hydratedFlower.uid, '花 +1体! (HP10/攻1)', 'battle-float-heal', false);
+        await battleDelay(300);
+      }
+      continue;
+    }
+
+    if (ev.type === 'attack_miss') {
+      const attEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${ev.attackerUid}"]`);
+      if (attEl) {
+        attEl.classList.add(ev.isPlayerAttacker ? 'battle-unit-lunge-left' : 'battle-unit-lunge-right');
+      }
+      await battleDelay(180);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+      renderBattleUnits();
+      playErrorSound(profile.volume);
+      showUnitImpactAndPopup(ev.defenderUid, 'MISS!', 'battle-float-miss', false);
+      continue;
+    }
+
+    if (ev.type === 'magician_cast' && ev.spell) {
+      spawnUnitFxOverlay(ev.attackerUid, 'magic-circle', ev.spell.id);
+      const spellPopupCls =
+        ev.spell.id === 'fire'
+          ? 'battle-float-fire'
+          : ev.spell.id === 'ice'
+            ? 'battle-float-ice'
+            : 'battle-float-thunder';
+      showUnitImpactAndPopup(ev.attackerUid, `魔法: ${ev.spell.label}!`, spellPopupCls, false);
+      await battleDelay(240);
+      continue;
+    }
+
+    if (ev.type === 'attack_parried' || ev.type === 'attack_hit') {
+      const attacker = findPartyLocalUnit(ev.attackerUid);
+      const defender = findPartyLocalUnit(ev.defenderUid);
+      const fxSpec = ev.fxSpec || {};
+      const attackerEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${ev.attackerUid}"]`);
+      if (attackerEl) {
+        if (fxSpec.kind === 'laser_beam') {
+          attackerEl.classList.add(
+            ev.isPlayerAttacker ? 'battle-unit-laser-recoil-left' : 'battle-unit-laser-recoil-right'
+          );
+        } else if (ev.isSuperJump) {
+          attackerEl.classList.add(
+            ev.isPlayerAttacker ? 'battle-unit-super-jump-left' : 'battle-unit-super-jump-right'
+          );
+        } else {
+          attackerEl.classList.add(
+            ev.isPlayerAttacker ? 'battle-unit-lunge-left' : 'battle-unit-lunge-right'
+          );
+        }
+      }
+
+      if (fxSpec.kind === 'laser_beam') {
+        spawnLaserBeamFx(ev.attackerUid, ev.defenderUid, fxSpec.beamVariant);
+      } else if (fxSpec.useThunderBolt) {
+        spawnThunderBoltFx(ev.defenderUid);
+      } else {
+        spawnProjectileFx(
+          ev.isPlayerAttacker,
+          fxSpec.projectileVariant || 'normal',
+          ev.attackerUid,
+          ev.defenderUid
+        );
+      }
+
+      await battleDelay(fxSpec.castDelayMs || 190);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+
+      if (ev.type === 'attack_parried') {
+        if (attacker) {
+          attacker.hp = ev.attackerHp;
+          attacker.dead = ev.attackerDead;
+        }
+        if (defender) {
+          defender.parryCounter = 0;
+        }
+        if (ev.attackerDead) playKnockoutSound(profile.volume);
+        else playOpenSound(profile.volume);
+        renderBattleUnits();
+        spawnUnitFxOverlay(ev.defenderUid, 'parry-slash');
+        spawnProjectileFx(!ev.isPlayerAttacker, 'parry', ev.defenderUid, ev.attackerUid);
+        showUnitImpactAndPopup(ev.defenderUid, 'パリィ!', 'battle-float-parry', false);
+        showUnitImpactAndPopup(
+          ev.attackerUid,
+          `-${formatStat(ev.reflectedDmg)} (パリィ返し!)`,
+          'battle-float-dmg',
+          true,
+          'parry'
+        );
+      } else {
+        if (attacker) {
+          attacker.attacksMade = (attacker.attacksMade || 0) + 1;
+          if (attacker.ballId === 'laser_ball') attacker.laserCharged = false;
+        }
+        if (defender) {
+          defender.hp = ev.defenderHp;
+          defender.dead = ev.defenderDead;
+          if (!ev.defenderDead && ev.chosenSpell) {
+            if (ev.chosenSpell.burnTurns > 0) defender.burnTurns = ev.chosenSpell.burnTurns;
+            if (ev.chosenSpell.iceTurns > 0) defender.iceTurns = ev.chosenSpell.iceTurns;
+            if (ev.chosenSpell.stunTurns > 0) defender.stunTurns = ev.chosenSpell.stunTurns;
+          }
+        }
+        const isStrongHit =
+          (ev.isPlayerAttacker && (ev.typingMultiplier || 1) > 1) ||
+          ev.isLaserShot ||
+          ev.isRedLaserShot ||
+          Boolean(ev.chosenSpell) ||
+          ev.isRubberCrit ||
+          ev.isSuperJump ||
+          ev.isBushAttack;
+        playAttackHitSound(profile.volume, isStrongHit);
+        if (ev.defenderDead) playKnockoutSound(profile.volume);
+        renderBattleUnits();
+
+        if (ev.chosenSpell && !ev.defenderDead) {
+          if (ev.chosenSpell.id === 'fire') spawnUnitFxOverlay(ev.defenderUid, 'burn-burst');
+          else if (ev.chosenSpell.id === 'ice') spawnUnitFxOverlay(ev.defenderUid, 'ice-burst');
+          else if (ev.chosenSpell.id === 'thunder') spawnUnitFxOverlay(ev.defenderUid, 'thunder-burst');
+        }
+
+        let dmgLabel = `-${formatStat(ev.dmg)}`;
+        if (ev.isLaserShot) dmgLabel += ' (レーザー2.5倍!)';
+        else if (ev.isRedLaserShot) dmgLabel += ' (赤レーザー!)';
+        else if (ev.chosenSpell) dmgLabel += ` (${ev.chosenSpell.label}!)`;
+        else if (ev.isRubberCrit) dmgLabel += ' (1.5倍!)';
+        else if (ev.isPlayerAttacker && (ev.typingMultiplier || 1) > 1) {
+          dmgLabel += ` (×${ev.typingMultiplier.toFixed(1)})`;
+        }
+        if (ev.wasHalved) dmgLabel += ' (半減)';
+
+        const dmgPopupClass = ev.isLaserShot
+          ? 'battle-float-laser'
+          : ev.isRedLaserShot
+            ? 'battle-float-red-laser'
+            : ev.chosenSpell
+              ? ev.chosenSpell.id === 'fire'
+                ? 'battle-float-fire'
+                : ev.chosenSpell.id === 'ice'
+                  ? 'battle-float-ice'
+                  : 'battle-float-thunder'
+              : isStrongHit
+                ? 'battle-float-crit'
+                : 'battle-float-dmg';
+
+        showUnitImpactAndPopup(ev.defenderUid, dmgLabel, dmgPopupClass, true, fxSpec.burstVariant || 'normal');
+        if (ev.bypassedByPierce) {
+          spawnUnitFxOverlay(ev.defenderUid, 'parry-pierce');
+          showUnitImpactAndPopup(ev.defenderUid, '貫通! パリィ無効', 'battle-float-laser', false);
+        } else if (!ev.defenderDead && ev.chosenSpell) {
+          if (ev.chosenSpell.id === 'fire') {
+            showUnitImpactAndPopup(ev.defenderUid, '火状態 (2ターン)!', 'battle-float-fire', false);
+          } else if (ev.chosenSpell.id === 'ice') {
+            showUnitImpactAndPopup(ev.defenderUid, '氷状態 (3ターン)!', 'battle-float-ice', false);
+          } else if (ev.chosenSpell.id === 'thunder') {
+            showUnitImpactAndPopup(ev.defenderUid, 'スタン (1ターン)!', 'battle-float-thunder', false);
+          }
+        }
+      }
+      continue;
+    }
+
+    if (ev.type === 'tree_clear') {
+      const unit = findPartyLocalUnit(ev.unitUid);
+      if (unit) {
+        unit.growthStage = 'none';
+        renderBattleUnits();
+        showUnitImpactAndPopup(
+          unit.uid,
+          ev.prevGrowthStage === 'sprout' ? '子葉が消えた...' : '種が消えた...',
+          'battle-float-miss',
+          false
+        );
+      }
+      continue;
+    }
+
+    if (ev.type === 'sponge_revive') {
+      await battleDelay(220);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+      const unit = findPartyLocalUnit(ev.unitUid);
+      if (unit) {
+        unit.revived = true;
+        unit.dead = false;
+        unit.hp = ev.hp;
+        renderBattleUnits();
+        playHealSound(profile.volume);
+        spawnUnitFxOverlay(unit.uid, 'heal');
+        showUnitImpactAndPopup(unit.uid, `復活! HP ${formatStat(unit.hp)}`, 'battle-float-heal', false);
+      }
+      continue;
+    }
+
+    if (ev.type === 'wood_wall_summon' && ev.wallUnit) {
+      await battleDelay(200);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+      const summoner = findPartyLocalUnit(ev.summonerUid);
+      const wallUnit = hydratePartyUnitSvg(ev.wallUnit);
+      if (summoner) {
+        const team = battleState.playerTeam.includes(summoner)
+          ? battleState.playerTeam
+          : battleState.enemyTeam;
+        if (!team.some((u) => u.uid === wallUnit.uid)) {
+          const idx = team.indexOf(summoner);
+          team.splice(idx >= 0 ? idx + 1 : 0, 0, wallUnit);
+        }
+      }
+      renderBattleUnits();
+      playHealSound(profile.volume);
+      showUnitImpactAndPopup(wallUnit.uid, `壁召喚! HP ${formatStat(wallUnit.hp)}`, 'battle-float-shield', false);
+      continue;
+    }
+
+    if (ev.type === 'spear_death_strike') {
+      await battleDelay(180);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+      let anyKilled = false;
+      for (const s of ev.strikes || []) {
+        const target = findPartyLocalUnit(s.targetUid);
+        if (target) {
+          target.hp = s.targetHp;
+          target.dead = s.targetDead;
+          if (s.targetDead) anyKilled = true;
+        }
+      }
+      if (anyKilled) playKnockoutSound(profile.volume);
+      else playAttackHitSound(profile.volume, true);
+      renderBattleUnits();
+      showUnitImpactAndPopup(ev.unitUid, '奥まで貫く!', 'battle-float-spear', false);
+      for (const s of ev.strikes || []) {
+        const suffix = s.wasHalved ? ' (半減)' : '';
+        showUnitImpactAndPopup(
+          s.targetUid,
+          `-${formatStat(s.damage)} (槍!)${suffix}`,
+          'battle-float-spear',
+          true
+        );
+      }
+      continue;
+    }
+
+    if (ev.type === 'plastic_explosion') {
+      const unitEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${ev.unitUid}"]`);
+      if (unitEl) unitEl.classList.add('battle-unit-swell');
+      await battleDelay(200);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+      const target = findPartyLocalUnit(ev.targetUid);
+      if (target) {
+        target.hp = ev.targetHp;
+        target.dead = ev.targetDead;
+      }
+      if (ev.targetDead) playKnockoutSound(profile.volume);
+      else playAttackHitSound(profile.volume, true);
+      renderBattleUnits();
+      showUnitImpactAndPopup(ev.unitUid, '大爆発!', 'battle-float-boom', true, 'fire');
+      showUnitImpactAndPopup(
+        ev.targetUid,
+        `-${formatStat(ev.damage)} (爆発!)`,
+        'battle-float-boom',
+        true,
+        'fire'
+      );
+      continue;
+    }
+
+    if (ev.type === 'bench_bandage_heal') {
+      for (const healed of ev.healedAllies || []) {
+        const ally = findPartyLocalUnit(healed.uid);
+        if (ally) ally.hp = healed.hp;
+      }
+      renderBattleUnits();
+      playHealSound(profile.volume);
+      spawnUnitFxOverlay(ev.bandageUid, 'heal');
+      showUnitImpactAndPopup(
+        ev.bandageUid,
+        (ev.healedAllies || []).length > 0 ? '味方15%回復!' : '支援回復 (満タン)',
+        'battle-float-heal',
+        false
+      );
+      for (const healed of ev.healedAllies || []) {
+        spawnHealWaveFx(ev.bandageUid, healed.uid);
+        spawnUnitFxOverlay(healed.uid, 'heal');
+        showUnitImpactAndPopup(healed.uid, `+${formatStat(healed.healed)} (支援!)`, 'battle-float-heal', false);
+      }
+      await battleDelay(240);
+      continue;
+    }
+
+    if (ev.type === 'enemy_turn_start') {
+      battleState.turn = 'enemy';
+      renderBattleHudStrip();
+      await battleDelay(280);
+      continue;
+    }
+
+    if (ev.type === 'next_word') {
+      await battleDelay(200);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+      syncLocalTeamsFromPartyPayload(payload.battle);
+      battleState.roundIndex = ev.roundIndex;
+      battleState.turn = 'player';
+      battleState.currentWord = ev.currentWord;
+      battleState.typedIndex = 0;
+      Object.assign(battleState, prepareNextTypingWord(battleState));
+      battleState.isResolvingTurn = false;
+      renderBattleTyping();
+      renderBattleUnits();
+      continue;
+    }
+
+    if (ev.type === 'battle_end') {
+      handledBattleEnd = true;
+      syncLocalTeamsFromPartyPayload(payload.battle);
+      renderBattleUnits();
+      await battleDelay(360);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+      openPartyBattleResultModal(ev.winner === 'player');
+      return;
+    }
+  }
+
+  if (payload.battle) {
+    syncLocalTeamsFromPartyPayload(payload.battle);
+  }
+  if (payload.finished && !handledBattleEnd) {
+    openPartyBattleResultModal(payload.winner === 'player');
+  } else if (!payload.finished) {
+    battleState.roundIndex = payload.roundIndex;
+    battleState.turn = 'player';
+    if (payload.battle?.currentWord && battleState.currentWord?.romaji !== payload.battle.currentWord.romaji) {
+      battleState.currentWord = payload.battle.currentWord;
+      battleState.typedIndex = 0;
+    }
+    battleState.isResolvingTurn = false;
+    renderBattleTyping();
+    renderBattleUnits();
+  }
+}
+
+async function animatePartyMistakeEvent(payload) {
+  if (
+    !battleState ||
+    !battleState.isParty ||
+    battleState.battleId !== payload.battleId ||
+    currentScreen !== 'battle'
+  ) {
+    return;
+  }
+  const events = Array.isArray(payload.events) ? payload.events : [];
+  for (const ev of events) {
+    if (ev.type === 'oneshot_mistake') {
+      const unit = findPartyLocalUnit(ev.unitUid);
+      if (unit) {
+        unit.hp = ev.hp;
+        unit.dead = ev.dead;
+        renderBattleUnits();
+        showUnitImpactAndPopup(
+          unit.uid,
+          ev.penalty?.lostAtkBoost ? '-1 (ミス! 攻×1.1消滅)' : '-1 (ミス!)',
+          'battle-float-dmg',
+          true
+        );
+        if (ev.dead) {
+          playKnockoutSound(profile.volume);
+        }
+      }
+    }
+  }
+  if (payload.battle) {
+    syncLocalTeamsFromPartyPayload(payload.battle);
+    renderBattleUnits();
+  }
+  if (payload.ended) {
+    await battleDelay(360);
+    if (!battleState || !battleState.isParty || currentScreen !== 'battle') return;
+    openPartyBattleResultModal(payload.winner === 'player');
+  }
+}
+
 function handleTypingChar(rawChar) {
   if (
     currentScreen !== 'battle' ||
@@ -2603,6 +3362,30 @@ function handleTypingChar(rawChar) {
       const completed = completeTypingWord(battleState);
       Object.assign(battleState, completed.state);
       playSaveSound(profile.volume);
+
+      if (battleState.isParty) {
+        battleState.isResolvingTurn = true;
+        renderBattleTyping();
+        submitPartyWordComplete(battleState.partyRoomId, {
+          battleId: battleState.battleId,
+          roundIndex: battleState.roundIndex,
+          typingMultiplier: completed.multiplier,
+          hadMistake: completed.hadMistake,
+        })
+          .then((res) => {
+            if (!res.ok && battleState && battleState.isParty && battleState.turn !== 'finished') {
+              battleState.isResolvingTurn = false;
+              renderBattleHudStrip();
+            }
+          })
+          .catch(() => {
+            if (battleState && battleState.isParty && battleState.turn !== 'finished') {
+              battleState.isResolvingTurn = false;
+              renderBattleHudStrip();
+            }
+          });
+        return;
+      }
 
       if (!completed.hadMistake) {
         const frontPlayer = battleState.playerTeam.find((u) => !u.dead && !u.isWall);
@@ -2648,6 +3431,17 @@ function handleTypingChar(rawChar) {
       battleTypingBox.classList.remove('typing-error-flash');
     }, 180);
 
+    if (battleState.isParty) {
+      const frontPlayer = battleState.playerTeam.find((u) => !u.dead && !u.isWall);
+      if (frontPlayer && frontPlayer.ballId === 'one_shot_ball') {
+        submitPartyMistake(battleState.partyRoomId, {
+          battleId: battleState.battleId,
+          roundIndex: battleState.roundIndex,
+        }).catch(() => {});
+      }
+      return;
+    }
+
     const frontPlayer = battleState.playerTeam.find((u) => !u.dead && !u.isWall);
     const oneShotPenalty = applyOneShotMistake(frontPlayer);
     if (oneShotPenalty.triggered) {
@@ -2667,12 +3461,52 @@ function handleTypingChar(rawChar) {
   }
 }
 
+function enterPartyBattleScreen(serverBattle) {
+  isMatchmaking = false;
+  resolvePendingMagicianChoice(null);
+  clearActiveBattleSnapshot();
+  battleResultModal.classList.add('hidden');
+  if (matchmakingOverlay) {
+    matchmakingOverlay.classList.remove('is-visible');
+    matchmakingOverlay.classList.add('hidden');
+  }
+  if (matchmakingTextEl) {
+    matchmakingTextEl.textContent = '相手を探しています';
+  }
+
+  battleSessionCounter += 1;
+  const hydrated = hydratePartyBattleState(serverBattle);
+  battleState = {
+    sessionId: battleSessionCounter,
+    partyRoomId: currentPartyRoom?.roomId || '',
+    ...hydrated,
+    typedIndex: 0,
+    ...createInitialTypingComboState(),
+    turn: 'player',
+    isResolvingTurn: false,
+    isParty: true,
+  };
+  partyAnimQueue = Promise.resolve();
+  currentScreen = 'battle';
+  applyScreenVisibility();
+  battleFxLayer.innerHTML = '';
+  renderBattleSpeed();
+  renderBattleTyping();
+  renderBattleUnits();
+  setTimeout(() => {
+    mobileTypingInput.focus();
+  }, 40);
+}
+
 function startVsMatchmaking() {
   if (isMatchmaking) return;
   isMatchmaking = true;
   resolvePendingMagicianChoice(null);
   clearActiveBattleSnapshot();
   battleResultModal.classList.add('hidden');
+  if (matchmakingTextEl) {
+    matchmakingTextEl.textContent = '相手を探しています';
+  }
   playOpenSound(profile.volume);
 
   matchmakingOverlay.classList.remove('hidden');
@@ -2695,6 +3529,7 @@ function startVsMatchmaking() {
 function applyScreenVisibility() {
   const isHome = currentScreen === 'home';
   const isMode = currentScreen === 'mode';
+  const isParty = currentScreen === 'party';
   const isEquip = currentScreen === 'equip';
   const isBattle = currentScreen === 'battle';
 
@@ -2702,6 +3537,7 @@ function applyScreenVisibility() {
   homeTopLeftActions.classList.toggle('hidden', !isHome);
   homeScreenEl.classList.toggle('hidden', !isHome);
   modeScreenEl.classList.toggle('hidden', !isMode);
+  if (partyScreenEl) partyScreenEl.classList.toggle('hidden', !isParty);
   equipScreenEl.classList.toggle('hidden', !isEquip);
   battleScreenEl.classList.toggle('hidden', !isBattle);
   equipBackBtn.classList.toggle('hidden', isHome || isBattle);
@@ -2731,10 +3567,478 @@ function resumeSavedBattle(restored) {
   }, 40);
 }
 
+function getCurrentPartyProfilePayload() {
+  return {
+    username: profile.username,
+    pixels: profile.pixels,
+    ownedBalls: profile.ownedBalls,
+    ballCounts: profile.ballCounts,
+    equippedBalls: profile.equippedBalls,
+    highestRarity: resolveMemberHighestRarity(profile, BALL_CATALOG),
+  };
+}
+
+function showPartyFeedback(message, isError = false) {
+  if (!partyFeedbackMsg) return;
+  if (!message) {
+    partyFeedbackMsg.textContent = '';
+    partyFeedbackMsg.classList.add('hidden');
+    partyFeedbackMsg.classList.remove('party-feedback-error');
+    return;
+  }
+  partyFeedbackMsg.textContent = message;
+  partyFeedbackMsg.classList.toggle('party-feedback-error', Boolean(isError));
+  partyFeedbackMsg.classList.remove('hidden');
+  if (partyFeedbackTimer) clearTimeout(partyFeedbackTimer);
+  partyFeedbackTimer = setTimeout(() => {
+    if (partyFeedbackMsg) {
+      partyFeedbackMsg.classList.add('hidden');
+    }
+  }, 4000);
+}
+
+function renderPartyHubView() {
+  if (!partyHubView || !partyRoomView || !partyRoomList) return;
+  partyHubView.classList.remove('hidden');
+  partyRoomView.classList.add('hidden');
+
+  partyRoomList.innerHTML = '';
+  if (!Array.isArray(partyRoomsList) || partyRoomsList.length === 0) {
+    const li = document.createElement('li');
+    li.className = 'party-empty-rooms';
+    li.textContent = '現在募集中の部屋はありません。「部屋を作る」で新しい部屋を作成できます。';
+    partyRoomList.appendChild(li);
+    return;
+  }
+
+  partyRoomsList.forEach((room) => {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'party-room-item-btn';
+    const isBusy = room.status !== 'waiting' || room.memberCount >= room.maxMembers;
+    btn.disabled = isPartyActionBusy || isBusy;
+
+    const main = document.createElement('div');
+    main.className = 'party-room-item-main';
+    const nameEl = document.createElement('span');
+    nameEl.className = 'party-room-item-name';
+    nameEl.textContent = room.roomName || '部屋';
+    const leaderEl = document.createElement('span');
+    leaderEl.className = 'party-room-item-leader';
+    leaderEl.textContent = `リーダー: ${room.leaderName || 'プレイヤー'}`;
+    main.appendChild(nameEl);
+    main.appendChild(leaderEl);
+
+    const right = document.createElement('div');
+    right.className = 'party-room-item-right';
+    const countBadge = document.createElement('span');
+    countBadge.className = 'party-count-badge';
+    countBadge.textContent = `${room.memberCount} / ${room.maxMembers}人`;
+    const statusBadge = document.createElement('span');
+    statusBadge.className = `party-room-status-tag ${isBusy ? 'party-room-status-busy' : ''}`.trim();
+    statusBadge.textContent =
+      room.status !== 'waiting' ? '対戦中' : room.memberCount >= room.maxMembers ? '満員' : '募集中';
+    right.appendChild(countBadge);
+    right.appendChild(statusBadge);
+
+    btn.appendChild(main);
+    btn.appendChild(right);
+    btn.addEventListener('click', () => {
+      handleJoinPartyRoom(room.roomId);
+    });
+    li.appendChild(btn);
+    partyRoomList.appendChild(li);
+  });
+}
+
+function renderPartyRoomView() {
+  if (!partyHubView || !partyRoomView || !currentPartyRoom) return;
+  partyHubView.classList.add('hidden');
+  partyRoomView.classList.remove('hidden');
+
+  const selfId = getPartyClientId();
+  const isLeader = currentPartyRoom.leaderId === selfId;
+  const members = Array.isArray(currentPartyRoom.members) ? currentPartyRoom.members : [];
+  const partyRarity = getPartyHighestRarity(members, BALL_CATALOG);
+  const rarityStyle = RARITY_STYLES[partyRarity] || RARITY_STYLES.common;
+
+  partyCurrentRoomName.textContent = currentPartyRoom.roomName || '部屋';
+  partyMemberCountBadge.textContent = `${members.length} / ${currentPartyRoom.maxMembers || 4}人`;
+  partyHighestRarityBadge.textContent = `敵レアリティ: ${rarityStyle.label}`;
+  partyHighestRarityBadge.style.backgroundColor = rarityStyle.cardBg;
+
+  partyMembersList.innerHTML = '';
+  members.forEach((member, idx) => {
+    const li = document.createElement('li');
+    li.className = `party-member-card ${idx === 0 ? 'party-member-card-leader' : ''}`.trim();
+
+    const left = document.createElement('div');
+    left.className = 'party-member-left';
+
+    const avatarFrame = document.createElement('span');
+    avatarFrame.className = 'party-member-avatar-frame';
+    const avatarCanvas = document.createElement('canvas');
+    avatarCanvas.width = GRID_SIZE;
+    avatarCanvas.height = GRID_SIZE;
+    avatarCanvas.className = 'pixelated party-member-avatar-canvas';
+    renderAvatarCanvas(
+      avatarCanvas,
+      Array.isArray(member.pixels) && member.pixels.length === TOTAL_PIXELS
+        ? member.pixels
+        : createDefaultPixels()
+    );
+    avatarFrame.appendChild(avatarCanvas);
+    left.appendChild(avatarFrame);
+
+    const info = document.createElement('div');
+    info.className = 'party-member-info';
+
+    const nameRow = document.createElement('div');
+    nameRow.className = 'party-member-name-row';
+    const nameEl = document.createElement('span');
+    nameEl.className = 'party-member-name';
+    nameEl.textContent = member.username || 'プレイヤー';
+    nameRow.appendChild(nameEl);
+
+    if (member.isAdminVerified) {
+      nameRow.appendChild(createVerifiedBadgeElement());
+    }
+
+    const roleTag = document.createElement('span');
+    roleTag.className = `party-role-tag ${idx === 0 ? 'party-role-tag-leader' : ''}`.trim();
+    roleTag.textContent = idx === 0 ? 'リーダー (1番下)' : `下から${idx + 1}番目`;
+    nameRow.appendChild(roleTag);
+
+    if (member.memberId === selfId) {
+      const selfTag = document.createElement('span');
+      selfTag.className = 'presence-self-tag';
+      selfTag.textContent = 'あなた';
+      nameRow.appendChild(selfTag);
+    }
+
+    const sub = document.createElement('div');
+    sub.className = 'party-member-sub';
+    const ballNames = (member.equippedBalls || [])
+      .map((id) => BALL_CATALOG[id]?.name || id)
+      .join('・');
+    const mRarityStyle = RARITY_STYLES[member.highestRarity] || RARITY_STYLES.common;
+    sub.textContent = `装備(${(member.equippedBalls || []).length}体): ${ballNames} / 最高: ${mRarityStyle.label}`;
+
+    info.appendChild(nameRow);
+    info.appendChild(sub);
+    left.appendChild(info);
+    li.appendChild(left);
+
+    if (isLeader && member.memberId !== selfId) {
+      const actions = document.createElement('div');
+      actions.className = 'party-member-actions';
+
+      const kickBtn = document.createElement('button');
+      kickBtn.type = 'button';
+      kickBtn.className = 'arcade-btn-sm mini-btn party-kick-btn';
+      kickBtn.textContent = 'キック';
+      kickBtn.disabled = isPartyActionBusy;
+      kickBtn.addEventListener('click', () => handleKickPartyMember(member.memberId));
+
+      const banBtn = document.createElement('button');
+      banBtn.type = 'button';
+      banBtn.className = 'arcade-btn-sm mini-btn party-ban-btn';
+      banBtn.textContent = 'バン';
+      banBtn.disabled = isPartyActionBusy;
+      banBtn.addEventListener('click', () => handleBanPartyMember(member.memberId));
+
+      actions.appendChild(kickBtn);
+      actions.appendChild(banBtn);
+      li.appendChild(actions);
+    }
+
+    partyMembersList.appendChild(li);
+  });
+
+  partyStartVsBtn.classList.toggle('hidden', !isLeader);
+  partyStartVsBtn.disabled = isPartyActionBusy || members.length === 0;
+  partyWaitingLeaderMsg.classList.toggle('hidden', isLeader);
+}
+
+function renderPartyScreen() {
+  if (!partyScreenEl) return;
+  if (currentPartyRoom) {
+    renderPartyRoomView();
+  } else {
+    renderPartyHubView();
+  }
+}
+
+function handlePartySseEvent(payload) {
+  if (!payload || typeof payload !== 'object') return;
+  switch (payload.type) {
+    case 'party_rooms_snapshot':
+      partyRoomsList = Array.isArray(payload.rooms) ? payload.rooms : [];
+      if (currentScreen === 'party' && !currentPartyRoom) {
+        renderPartyHubView();
+      }
+      break;
+    case 'party_room_update':
+      if (currentPartyRoom && currentPartyRoom.roomId === payload.roomId) {
+        currentPartyRoom = payload.room;
+        if (payload.event === 'member_joined' && payload.memberName) {
+          showPartyFeedback(`${payload.memberName}さんが参加しました。`);
+        } else if (payload.event === 'member_left' && payload.memberName) {
+          showPartyFeedback(`${payload.memberName}さんが退出しました。`);
+        } else if (payload.event === 'member_kicked' && payload.memberName) {
+          showPartyFeedback(`${payload.memberName}さんをキックしました。`);
+        } else if (payload.event === 'member_banned' && payload.memberName) {
+          showPartyFeedback(`${payload.memberName}さんをバンしました。`);
+        }
+        if (currentScreen === 'party') {
+          renderPartyScreen();
+        }
+      }
+      break;
+    case 'party_kicked':
+      if (currentPartyRoom && currentPartyRoom.roomId === payload.roomId) {
+        currentPartyRoom = null;
+        playErrorSound(profile.volume);
+        if (currentScreen === 'battle' && battleState?.isParty) {
+          currentScreen = 'party';
+          battleState = null;
+          applyScreenVisibility();
+        }
+        renderPartyScreen();
+        showPartyFeedback('リーダーからキックされました。', true);
+      }
+      break;
+    case 'party_banned':
+      if (currentPartyRoom && currentPartyRoom.roomId === payload.roomId) {
+        currentPartyRoom = null;
+        playErrorSound(profile.volume);
+        if (currentScreen === 'battle' && battleState?.isParty) {
+          currentScreen = 'party';
+          battleState = null;
+          applyScreenVisibility();
+        }
+        renderPartyScreen();
+        showPartyFeedback('この部屋からバンされました。', true);
+      }
+      break;
+    case 'party_battle_started':
+      if (payload.room) {
+        currentPartyRoom = payload.room;
+      }
+      if (payload.battle) {
+        playOpenSound(profile.volume);
+        enterPartyBattleScreen(payload.battle);
+      }
+      break;
+    case 'party_round_resolved':
+      if (payload.room) {
+        currentPartyRoom = payload.room;
+      }
+      partyAnimQueue = partyAnimQueue.then(() => animatePartyRoundEvents(payload)).catch(() => {});
+      break;
+    case 'party_battle_mistake':
+      if (payload.room) {
+        currentPartyRoom = payload.room;
+      }
+      partyAnimQueue = partyAnimQueue.then(() => animatePartyMistakeEvent(payload)).catch(() => {});
+      break;
+    case 'party_battle_aborted':
+      if (payload.room) {
+        currentPartyRoom = payload.room;
+      }
+      if (currentScreen === 'battle' && battleState && battleState.isParty && battleState.turn !== 'finished') {
+        openPartyAbortedResultModal(payload.leftMemberName);
+      } else if (currentScreen === 'party') {
+        renderPartyScreen();
+        showPartyFeedback(
+          `${payload.leftMemberName || 'メンバー'}さんが退出したためバトルが終了しました。`,
+          true
+        );
+      }
+      break;
+    default:
+      break;
+  }
+}
+
+function ensurePartyStreamConnected() {
+  if (!disconnectPartySse) {
+    disconnectPartySse = connectPartyStream(handlePartySseEvent);
+  }
+}
+
+async function refreshPartyRoomsFromServer() {
+  try {
+    const res = await fetchPartyRooms();
+    if (res.ok && res.data && Array.isArray(res.data.rooms)) {
+      partyRoomsList = res.data.rooms;
+      if (currentScreen === 'party' && !currentPartyRoom) {
+        renderPartyHubView();
+      }
+    }
+  } catch {
+    // Keep current list on transient error
+  }
+}
+
+async function leaveCurrentPartyRoomIfJoined() {
+  const room = currentPartyRoom;
+  currentPartyRoom = null;
+  if (!room) return;
+  try {
+    await leavePartyRoom(room.roomId);
+  } catch {
+    // Ignore leave network error
+  }
+}
+
+async function handleCreatePartyRoom() {
+  if (isPartyActionBusy) return;
+  isPartyActionBusy = true;
+  if (partyCreateBtn) partyCreateBtn.disabled = true;
+  ensurePartyStreamConnected();
+  showPartyFeedback('');
+  try {
+    const roomName = partyRoomNameInput ? partyRoomNameInput.value.trim() : '';
+    const res = await createPartyRoom({
+      roomName,
+      ...getCurrentPartyProfilePayload(),
+    });
+    if (!res.ok || !res.data?.ok || !res.data?.room) {
+      playErrorSound(profile.volume);
+      showPartyFeedback(res.data?.error || '部屋の作成に失敗しました。', true);
+      return;
+    }
+    playSaveSound(profile.volume);
+    if (partyRoomNameInput) partyRoomNameInput.value = '';
+    currentPartyRoom = res.data.room;
+    renderPartyScreen();
+  } catch {
+    playErrorSound(profile.volume);
+    showPartyFeedback('部屋の作成に失敗しました。', true);
+  } finally {
+    isPartyActionBusy = false;
+    if (partyCreateBtn) partyCreateBtn.disabled = false;
+  }
+}
+
+async function handleJoinPartyRoom(roomId) {
+  if (isPartyActionBusy || !roomId) return;
+  isPartyActionBusy = true;
+  ensurePartyStreamConnected();
+  showPartyFeedback('');
+  renderPartyHubView();
+  try {
+    const res = await joinPartyRoom(roomId, getCurrentPartyProfilePayload());
+    if (!res.ok || !res.data?.ok || !res.data?.room) {
+      playErrorSound(profile.volume);
+      showPartyFeedback(res.data?.error || '部屋に入れませんでした。', true);
+      await refreshPartyRoomsFromServer();
+      return;
+    }
+    playOpenSound(profile.volume);
+    currentPartyRoom = res.data.room;
+    renderPartyScreen();
+  } catch {
+    playErrorSound(profile.volume);
+    showPartyFeedback('部屋への参加に失敗しました。', true);
+  } finally {
+    isPartyActionBusy = false;
+    renderPartyScreen();
+  }
+}
+
+async function handleKickPartyMember(targetMemberId) {
+  if (isPartyActionBusy || !currentPartyRoom) return;
+  isPartyActionBusy = true;
+  renderPartyScreen();
+  try {
+    const res = await kickPartyMember(currentPartyRoom.roomId, targetMemberId);
+    if (!res.ok || !res.data?.ok) {
+      playErrorSound(profile.volume);
+      showPartyFeedback(res.data?.error || 'キックに失敗しました。', true);
+    } else if (res.data.room) {
+      playClickSound(profile.volume);
+      currentPartyRoom = res.data.room;
+    }
+  } catch {
+    playErrorSound(profile.volume);
+  } finally {
+    isPartyActionBusy = false;
+    renderPartyScreen();
+  }
+}
+
+async function handleBanPartyMember(targetMemberId) {
+  if (isPartyActionBusy || !currentPartyRoom) return;
+  isPartyActionBusy = true;
+  renderPartyScreen();
+  try {
+    const res = await banPartyMember(currentPartyRoom.roomId, targetMemberId);
+    if (!res.ok || !res.data?.ok) {
+      playErrorSound(profile.volume);
+      showPartyFeedback(res.data?.error || 'バンに失敗しました。', true);
+    } else if (res.data.room) {
+      playErrorSound(profile.volume);
+      currentPartyRoom = res.data.room;
+    }
+  } catch {
+    playErrorSound(profile.volume);
+  } finally {
+    isPartyActionBusy = false;
+    renderPartyScreen();
+  }
+}
+
+async function handleStartPartyBattleClick() {
+  if (isPartyActionBusy || !currentPartyRoom) return;
+  isPartyActionBusy = true;
+  if (partyStartVsBtn) partyStartVsBtn.disabled = true;
+  try {
+    const res = await startPartyBattle(currentPartyRoom.roomId);
+    if (!res.ok || !res.data?.ok) {
+      playErrorSound(profile.volume);
+      showPartyFeedback(res.data?.error || '対戦を開始できませんでした。', true);
+    }
+  } catch {
+    playErrorSound(profile.volume);
+    showPartyFeedback('対戦の開始に失敗しました。', true);
+  } finally {
+    isPartyActionBusy = false;
+    if (currentScreen === 'party') {
+      renderPartyScreen();
+    }
+  }
+}
+
+function syncCurrentPartyMemberProfile() {
+  if (!currentPartyRoom) return;
+  syncPartyProfile(currentPartyRoom.roomId, getCurrentPartyProfilePayload())
+    .then((res) => {
+      if (res.ok && res.data?.room) {
+        currentPartyRoom = res.data.room;
+        if (currentScreen === 'party') {
+          renderPartyScreen();
+        }
+      }
+    })
+    .catch(() => {});
+}
+
 function setScreen(screen) {
   currentScreen = screen;
   const isEquip = currentScreen === 'equip';
+  const isParty = currentScreen === 'party';
   const isBattle = currentScreen === 'battle';
+
+  if (!isBattle && !isParty && currentPartyRoom) {
+    leaveCurrentPartyRoomIfJoined();
+  }
+  if (!isBattle && !isParty && disconnectPartySse) {
+    disconnectPartySse();
+    disconnectPartySse = null;
+  }
 
   if (!isBattle) {
     resolvePendingMagicianChoice(null);
@@ -2742,9 +4046,19 @@ function setScreen(screen) {
     battleState = null;
     battleResultModal.classList.add('hidden');
     clearActiveBattleSnapshot();
+    if (battleScreenEl) {
+      battleScreenEl.classList.remove('battle-screen-stacked', 'battle-screen-stacked-dense');
+    }
   }
 
   applyScreenVisibility();
+
+  if (isParty) {
+    ensurePartyStreamConnected();
+    showPartyFeedback('');
+    renderPartyScreen();
+    refreshPartyRoomsFromServer();
+  }
 
   if (isEquip) {
     equipMode = 'equip';
@@ -2987,10 +4301,52 @@ openEquipBtn.addEventListener('click', () => {
 
 equipBackBtn.addEventListener('click', () => {
   playClickSound(profile.volume);
+  if (currentScreen === 'party') {
+    leaveCurrentPartyRoomIfJoined();
+    setScreen('mode');
+    return;
+  }
   setScreen('home');
 });
 
 modeVsBtn.addEventListener('click', startVsMatchmaking);
+if (modePartyBtn) {
+  modePartyBtn.addEventListener('click', () => {
+    playOpenSound(profile.volume);
+    setScreen('party');
+  });
+}
+
+if (partyCreateBtn) {
+  partyCreateBtn.addEventListener('click', handleCreatePartyRoom);
+}
+if (partyRoomNameInput) {
+  partyRoomNameInput.addEventListener('keydown', (e) => {
+    if (e.isComposing) return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleCreatePartyRoom();
+    }
+  });
+}
+if (partyRefreshRoomsBtn) {
+  partyRefreshRoomsBtn.addEventListener('click', () => {
+    playClickSound(profile.volume);
+    refreshPartyRoomsFromServer();
+  });
+}
+if (partyLeaveRoomBtn) {
+  partyLeaveRoomBtn.addEventListener('click', async () => {
+    playClickSound(profile.volume);
+    await leaveCurrentPartyRoomIfJoined();
+    showPartyFeedback('');
+    renderPartyScreen();
+    refreshPartyRoomsFromServer();
+  });
+}
+if (partyStartVsBtn) {
+  partyStartVsBtn.addEventListener('click', handleStartPartyBattleClick);
+}
 
 document.querySelectorAll('[data-dev-mode-btn]').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -3090,6 +4446,13 @@ battleRetryBtn.addEventListener('click', () => {
   startVsMatchmaking();
 });
 
+if (battleResultPartyRoomBtn) {
+  battleResultPartyRoomBtn.addEventListener('click', () => {
+    playClickSound(profile.volume);
+    setScreen('party');
+  });
+}
+
 battleResultEquipBtn.addEventListener('click', () => {
   playClickSound(profile.volume);
   setScreen('equip');
@@ -3126,6 +4489,7 @@ settingsSaveBtn.addEventListener('click', () => {
   renderHud();
   settingsModal.classList.add('hidden');
   triggerPresenceHeartbeat();
+  syncCurrentPartyMemberProfile();
 });
 
 tabBtnSettings.addEventListener('click', () => {
@@ -4030,7 +5394,10 @@ function startPresenceLifecycle() {
 
 let didUnloadCurrentTab = false;
 function handleTabUnload() {
-  if (currentScreen === 'battle' && battleState && battleState.turn !== 'finished') {
+  if (currentPartyRoom) {
+    sendPartyUnloadLeave();
+  }
+  if (currentScreen === 'battle' && battleState && !battleState.isParty && battleState.turn !== 'finished') {
     saveActiveBattleSnapshot();
   }
   if (didUnloadCurrentTab) return;
@@ -4050,7 +5417,7 @@ presenceModal.addEventListener('click', (e) => {
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
-    if (currentScreen === 'battle' && battleState && battleState.turn !== 'finished') {
+    if (currentScreen === 'battle' && battleState && !battleState.isParty && battleState.turn !== 'finished') {
       saveActiveBattleSnapshot();
     }
     return;

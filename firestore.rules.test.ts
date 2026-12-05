@@ -94,4 +94,12 @@ export const DIRTY_DOZEN_CASES = [
     payload: { visitorId: 'bot1', username: 'Bot', isOnline: true, presenceScope: 'public_lobby' },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    id: 13,
+    name: 'Direct Browser PartyRoom Spoofing Without Server Gate',
+    operation: 'create',
+    path: '/partyRooms/room_fake',
+    payload: { roomId: 'room_fake', roomName: 'Fake', leaderId: 'hacker', maxMembers: 4, memberCount: 1 },
+    expected: 'PERMISSION_DENIED',
+  },
 ];

@@ -6,6 +6,7 @@
 3. **Immutable Survey Records & Server Timestamps**: Survey `createdAt` must equal `request.time`. Updates and deletes on `/surveys/{surveyId}` are always denied (`false`).
 4. **Atomic 3-Per-Day Rate Limit**: Every `create` on `/surveys/{surveyId}` must occur in the same atomic `writeBatch` as creating or updating `/surveyQuotas/{visitorId}` (`updatedAt == request.time`), where `year/month/day` match server JST (`request.time + duration.value(9, 'h')`), `count` increments by 1 on the same JST date (or resets to 1 on a new JST date), and `1 <= count <= 3`.
 5. **Protected Presence & Midnight JST Reset**: `/presence/{visitorId}` may only be created or updated in an atomic `writeBatch` with `/presenceGates/{visitorId}` (carrying `serverAuth`). Client browsers can subscribe to `presenceScope == 'public_lobby'` in real time without ever receiving `serverAuth`, and cannot inject fake/test players or overwrite another visitor's status.
+6. **Authoritative Party Rooms & Terminal Locking**: `/partyRooms/{roomId}` enforces `maxMembers == 4`, bounded lists (`memberNames <= 4`, `bannedIds <= 50`), immutable `roomId`/`createdAt`/`serverAuth`, and terminal locking once `status == 'closed'`. All writes require `serverAuth` so clients cannot spoof kick/ban lists or leader state.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
 1. **Direct Client Survey Create**: Browser DevTools runs `addDoc(collection(db, 'surveys'), ...)` without `serverAuth` -> `PERMISSION_DENIED`.
@@ -17,6 +18,6 @@
 7. **Client Timestamp Forgery**: Passing backdated/future `createdAt`, `updatedAt`, or `lastSeenAt` instead of `request.time` -> `PERMISSION_DENIED`.
 8. **Shadow / Ghost Field Injection**: Injecting extra field `isAdmin: true` or `role: "superadmin"` -> `PERMISSION_DENIED`.
 9. **Oversized Content DoS**: Submitting `content` > 300 chars or `authorName`/`username` > 20 chars -> `PERMISSION_DENIED`.
-10. **Path Variable Poisoning**: Writing `/surveys/bad$id!!` or `/presence/bad$id!!` -> `PERMISSION_DENIED`.
+10. **Path Variable Poisoning**: Writing `/surveys/bad$id!!` or `/presence/bad$id!!` or `/partyRooms/bad$id!!` -> `PERMISSION_DENIED`.
 11. **Non-Admin Survey Scraping or Direct Presence Gate Read**: Calling `getDocs(collection(db, 'surveys'))` without `adminChannel`, or reading `/presenceGates` -> `PERMISSION_DENIED`.
-12. **Fake Presence Injection / Self-Admin Escalation**: Browser calls `setDoc(doc(db, 'presence', 'bot1'), ...)` or `setDoc(doc(db, 'admins', 'me'), ...)` -> `PERMISSION_DENIED`.
+12. **Fake Presence Injection / Party Room Tampering**: Browser calls `setDoc(doc(db, 'presence', 'bot1'), ...)`, `setDoc(doc(db, 'admins', 'me'), ...)`, or mutates a `closed` `/partyRooms/{roomId}` without `serverAuth` -> `PERMISSION_DENIED`.

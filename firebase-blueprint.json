@@ -234,6 +234,96 @@
         }
       },
       "required": ["visitorId", "serverAuth", "updatedAt"]
+    },
+    "PartyRoom": {
+      "title": "PartyRoom",
+      "description": "Real-time multiplayer party room state synchronized by the authoritative server.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "description": "Unique room identifier.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomName": {
+          "type": "string",
+          "description": "Display name for the party room.",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "leaderId": {
+          "type": "string",
+          "description": "Member identifier of the current room leader.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "leaderName": {
+          "type": "string",
+          "description": "Display name of the current leader.",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "maxMembers": {
+          "type": "integer",
+          "description": "Maximum allowed players in the party (always 4)."
+        },
+        "memberCount": {
+          "type": "integer",
+          "description": "Current number of players in the room (0 to 4)."
+        },
+        "memberNames": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Ordered list of current member display names."
+        },
+        "bannedIds": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Identifiers banned from rejoining this room."
+        },
+        "status": {
+          "type": "string",
+          "description": "Room lifecycle state.",
+          "enum": ["waiting", "in_battle", "closed"]
+        },
+        "lobbyScope": {
+          "type": "string",
+          "description": "Query visibility scope for active rooms.",
+          "enum": ["public_party", "closed_party"]
+        },
+        "serverAuth": {
+          "type": "string",
+          "description": "Server-only write gate proof.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the room was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest room update."
+        }
+      },
+      "required": [
+        "roomId",
+        "roomName",
+        "leaderId",
+        "leaderName",
+        "maxMembers",
+        "memberCount",
+        "memberNames",
+        "bannedIds",
+        "status",
+        "lobbyScope",
+        "serverAuth",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -256,6 +346,10 @@
     "/presenceGates/{visitorId}": {
       "schema": { "$ref": "#/entities/PresenceGate" },
       "description": "Server-only atomic batch gate preventing browser tampering of presence records."
+    },
+    "/partyRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/PartyRoom" },
+      "description": "Real-time party rooms synced by the server for cooperative VS mode."
     }
   }
 }

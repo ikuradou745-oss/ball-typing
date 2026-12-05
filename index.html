@@ -179,7 +179,92 @@
             <span class="mode-btn-main">エンドレスモード</span>
             <span class="mode-btn-sub">開発中</span>
           </button>
+
+          <button id="mode-party-btn" type="button" class="arcade-btn mode-btn mode-btn-party">
+            <span class="mode-btn-main">パーティー</span>
+            <span class="mode-btn-sub">最大4人で協力対戦</span>
+          </button>
         </nav>
+      </main>
+
+      <!-- Party Screen (Create / Join / Room Lobby) -->
+      <main id="party-screen" class="party-stage hidden" aria-label="パーティー画面">
+        <div class="arcade-card party-board">
+          <div class="party-board-header">
+            <h1 id="party-screen-title" class="party-board-title arcade-outline-white">パーティー</h1>
+            <span id="party-live-indicator" class="presence-live-pill">
+              <span class="presence-dot-online" aria-hidden="true"></span>
+              <span>リアルタイム同期</span>
+            </span>
+          </div>
+
+          <p id="party-feedback-msg" class="party-feedback hidden" role="status" aria-live="polite"></p>
+
+          <!-- Hub View: 「部屋を作る」 & 「部屋に入る」 -->
+          <div id="party-hub-view" class="party-hub-view">
+            <section class="party-section-card party-create-card" aria-labelledby="party-create-heading">
+              <div class="party-section-top">
+                <h2 id="party-create-heading" class="party-section-title">部屋を作る</h2>
+                <span class="party-section-badge">最大4人・作成者がリーダー</span>
+              </div>
+              <div class="party-create-row">
+                <input
+                  id="party-room-name-input"
+                  type="text"
+                  maxlength="24"
+                  placeholder="部屋名（空欄なら自分の名前の部屋）"
+                  aria-label="部屋名"
+                  class="text-input party-room-name-input"
+                />
+                <button id="party-create-btn" type="button" class="arcade-btn btn-gold party-create-btn">
+                  部屋を作る
+                </button>
+              </div>
+            </section>
+
+            <section class="party-section-card party-join-card" aria-labelledby="party-join-heading">
+              <div class="party-section-top">
+                <h2 id="party-join-heading" class="party-section-title">部屋に入る</h2>
+                <button id="party-refresh-rooms-btn" type="button" class="arcade-btn-sm mini-btn">
+                  部屋を探す
+                </button>
+              </div>
+              <p class="party-join-hint">リアルタイムで部屋が表示されます。入りたい部屋をクリックすると参加できます。</p>
+              <ul id="party-room-list" class="party-room-list" aria-live="polite"></ul>
+            </section>
+          </div>
+
+          <!-- Room Lobby View -->
+          <div id="party-room-view" class="party-room-view hidden">
+            <div class="party-room-banner">
+              <div class="party-room-meta">
+                <h2 id="party-current-room-name" class="party-current-room-name">部屋</h2>
+                <div class="party-room-tags">
+                  <span id="party-member-count-badge" class="party-count-badge">1 / 4人</span>
+                  <span id="party-highest-rarity-badge" class="party-rarity-badge">敵レアリティ: コモン</span>
+                </div>
+              </div>
+              <button id="party-leave-room-btn" type="button" class="arcade-btn-sm mini-btn mini-btn-danger">
+                退出する
+              </button>
+            </div>
+
+            <div class="party-rule-banner">
+              下から順にリーダー→参加順で配置され、先頭（一番下）から攻撃します。再読み込みすると退出扱いになります。
+            </div>
+
+            <ul id="party-members-list" class="party-members-list" aria-label="参加メンバー一覧"></ul>
+
+            <div class="party-room-footer">
+              <button id="party-start-vs-btn" type="button" class="arcade-btn btn-green party-start-vs-btn hidden">
+                対戦モードを開始
+              </button>
+              <p id="party-waiting-leader-msg" class="party-waiting-msg hidden">
+                リーダーが対戦モードを開始するのを待っています...
+              </p>
+            </div>
+          </div>
+        </div>
       </main>
 
       <!-- Equip Screen Stage -->
@@ -684,6 +769,9 @@
         <div id="battle-result-footer" class="modal-footer modal-footer-center">
           <button id="battle-retry-btn" type="button" class="arcade-btn btn-gold battle-result-btn">
             もう一度戦う
+          </button>
+          <button id="battle-result-party-room-btn" type="button" class="arcade-btn btn-gold battle-result-btn hidden">
+            部屋に戻る
           </button>
           <button id="battle-result-equip-btn" type="button" class="arcade-btn btn-green battle-result-btn hidden">
             装備画面へ

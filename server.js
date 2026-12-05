@@ -33,6 +33,18 @@ import {
   splitPresenceRecords,
 } from './lib/presenceHelpers.js';
 import { verifyAdminCodeDigest } from './lib/adminAuthHelpers.js';
+import { BALL_CATALOG } from './assets/ballImages.js';
+import {
+  PARTY_BANNED_LIMIT,
+  PARTY_LOBBY_SCOPE,
+  PARTY_MAX_MEMBERS,
+  applyPartyBattleMistake,
+  createPartyBattleState,
+  resolveMemberHighestRarity,
+  sanitizeEquippedBalls,
+  sanitizePartyRoomName,
+  simulatePartyCombatRound,
+} from './lib/partyHelpers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -111,8 +123,8 @@ function loadOrCreateServerSecret() {
 const SESSION_SECRET = loadOrCreateServerSecret();
 const failedCodeAttempts = new Map();
 
-app.use(express.json({ limit: '8kb' }));
-app.use(express.text({ type: 'text/plain', limit: '8kb' }));
+app.use(express.json({ limit: '64kb' }));
+app.use(express.text({ type: 'text/plain', limit: '16kb' }));
 
 // Block HTTP access to server scripts, security files, rules, tests, and local server data
 const BLOCKED_STATIC_PATHS = new Set([
@@ -927,6 +939,750 @@ app.post('/api/presence/leave', async (req, res) => {
   }
 
   res.json({ ok: true });
+});
+
+// =========================================================================
+// Real-Time Multiplayer Party Rooms, SSE Stream & Authoritative Battle API
+// =========================================================================
+const partyRooms = new Map();
+const partyStreams = new Map();
+const pendingDisconnectTimers = new Map();
+
+function sanitizeClientTokenId(raw) {
+  if (typeof raw !== 'string') return '';
+  const clean = raw.trim();
+  return /^[a-zA-Z0-9_\-]{6,128}$/.test(clean) ? clean : '';
+}
+
+function sanitizeAvatarPixels(rawPixels) {
+  if (!Array.isArray(rawPixels) || rawPixels.length !== 256) return null;
+  return rawPixels.map((c) => (typeof c === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(c) ? c : '#FFFFFF'));
+}
+
+function parseBeaconOrJsonBody(req) {
+  let body = req.body;
+  if (typeof body === 'string') {
+    try {
+      body = JSON.parse(body);
+    } catch {
+      body = {};
+    }
+  }
+  return body && typeof body === 'object' ? body : {};
+}
+
+function serializePartyMember(m, idx) {
+  return {
+    memberId: m.memberId,
+    username: m.username,
+    isAdminVerified: Boolean(m.isAdminVerified),
+    pixels: m.pixels || null,
+    equippedBalls: [...m.equippedBalls],
+    highestRarity: m.highestRarity,
+    orderIndex: idx,
+    isLeader: idx === 0,
+  };
+}
+
+function serializePartyRoom(room, { includeBattle = true } = {}) {
+  const members = room.members.map((m, idx) => serializePartyMember(m, idx));
+  return {
+    roomId: room.roomId,
+    roomName: room.roomName,
+    leaderId: room.leaderId,
+    leaderName: room.leaderName,
+    maxMembers: PARTY_MAX_MEMBERS,
+    memberCount: members.length,
+    status: room.status,
+    members,
+    ...(includeBattle && room.battle ? { battle: room.battle } : {}),
+  };
+}
+
+function getPublicPartyRoomsList() {
+  const list = [];
+  for (const room of partyRooms.values()) {
+    if (room.members.length === 0) continue;
+    list.push(serializePartyRoom(room, { includeBattle: false }));
+  }
+  list.sort((a, b) => {
+    const ra = partyRooms.get(a.roomId);
+    const rb = partyRooms.get(b.roomId);
+    return (rb?.createdAtMs || 0) - (ra?.createdAtMs || 0);
+  });
+  return list;
+}
+
+function sendSsePayload(streamEntry, payload) {
+  if (!streamEntry || !streamEntry.res || streamEntry.res.writableEnded) return;
+  try {
+    streamEntry.res.write(`data: ${JSON.stringify(payload)}\n\n`);
+  } catch {
+    // Broken SSE pipe cleaned up on close
+  }
+}
+
+function sendPartyEventToClient(clientId, payload) {
+  const entry = partyStreams.get(clientId);
+  if (entry) {
+    sendSsePayload(entry, payload);
+  }
+}
+
+function broadcastToRoom(room, payload, excludeMemberId = '') {
+  if (!room) return;
+  for (const member of room.members) {
+    if (excludeMemberId && member.memberId === excludeMemberId) continue;
+    sendPartyEventToClient(member.memberId, payload);
+  }
+}
+
+function broadcastPartyLobby() {
+  const rooms = getPublicPartyRoomsList();
+  const payload = { type: 'party_rooms_snapshot', rooms };
+  for (const streamEntry of partyStreams.values()) {
+    sendSsePayload(streamEntry, payload);
+  }
+}
+
+async function syncPartyRoomToFirestore(room, { isClosed = false } = {}) {
+  if (!firestoreDb || !room) return;
+  try {
+    const roomRef = doc(firestoreDb, 'partyRooms', room.roomId);
+    const bannedIds = Array.from(new Set([...room.bannedTabKeys, ...room.bannedVisitorIds])).slice(
+      0,
+      PARTY_BANNED_LIMIT
+    );
+    const memberNames = room.members.slice(0, PARTY_MAX_MEMBERS).map((m) => m.username);
+    const basePayload = {
+      roomId: room.roomId,
+      roomName: room.roomName,
+      leaderId: room.leaderId,
+      leaderName: room.leaderName,
+      maxMembers: PARTY_MAX_MEMBERS,
+      memberCount: memberNames.length,
+      memberNames,
+      bannedIds,
+      status: isClosed ? 'closed' : room.status,
+      lobbyScope: isClosed ? 'closed_party' : PARTY_LOBBY_SCOPE,
+      serverAuth: FIRESTORE_SERVER_AUTH,
+      updatedAt: serverTimestamp(),
+    };
+    if (!room.syncedToFirestore) {
+      room.syncedToFirestore = true;
+      await setDoc(roomRef, {
+        ...basePayload,
+        createdAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(roomRef, {
+        roomName: basePayload.roomName,
+        leaderId: basePayload.leaderId,
+        leaderName: basePayload.leaderName,
+        memberCount: basePayload.memberCount,
+        memberNames: basePayload.memberNames,
+        bannedIds: basePayload.bannedIds,
+        status: basePayload.status,
+        lobbyScope: basePayload.lobbyScope,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (err) {
+    console.warn('Firestore party room sync warning:', err?.message || err);
+  }
+}
+
+function removeClientFromAnyParty(clientId, { tabProfileKey = '', targetRoomId = '', reason = 'left' } = {}) {
+  let changed = false;
+  for (const [roomId, room] of partyRooms.entries()) {
+    if (targetRoomId && roomId !== targetRoomId) continue;
+    const idx = room.members.findIndex(
+      (m) =>
+        (clientId && m.memberId === clientId) ||
+        (!clientId && tabProfileKey && m.tabProfileKey === tabProfileKey)
+    );
+    if (idx === -1) continue;
+
+    const [removed] = room.members.splice(idx, 1);
+    changed = true;
+    const wasInBattle = room.status === 'in_battle' && room.battle && room.battle.status === 'active';
+
+    if (wasInBattle) {
+      room.battle.status = 'aborted';
+      room.battle.turn = 'finished';
+      room.battle.abortedReason = 'member_left';
+      room.battle.leftMemberName = removed.username;
+      room.status = 'waiting';
+    }
+
+    if (room.members.length === 0) {
+      partyRooms.delete(roomId);
+      syncPartyRoomToFirestore(room, { isClosed: true });
+      continue;
+    }
+
+    if (room.leaderId === removed.memberId || room.members[0].memberId !== room.leaderId) {
+      room.leaderId = room.members[0].memberId;
+      room.leaderName = room.members[0].username;
+      room.leaderVisitorId = room.members[0].visitorId || '';
+    }
+
+    const serialized = serializePartyRoom(room, { includeBattle: false });
+    if (wasInBattle) {
+      broadcastToRoom(room, {
+        type: 'party_battle_aborted',
+        roomId,
+        reason,
+        leftMemberName: removed.username,
+        room: serialized,
+      });
+      room.battle = null;
+    } else {
+      broadcastToRoom(room, {
+        type: 'party_room_update',
+        roomId,
+        event: 'member_left',
+        memberName: removed.username,
+        room: serialized,
+      });
+    }
+    syncPartyRoomToFirestore(room);
+  }
+
+  if (changed) {
+    broadcastPartyLobby();
+  }
+  return changed;
+}
+
+app.get('/api/party/stream', (req, res) => {
+  const clientId = sanitizeClientTokenId(String(req.query.clientId || ''));
+  const tabProfileKey = sanitizeClientTokenId(String(req.query.tabProfileKey || ''));
+  if (!clientId) {
+    res.status(400).json({ ok: false, error: 'clientIdが必要です。' });
+    return;
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  const existingTimer = pendingDisconnectTimers.get(clientId);
+  if (existingTimer) {
+    clearTimeout(existingTimer);
+    pendingDisconnectTimers.delete(clientId);
+  }
+
+  const existingStream = partyStreams.get(clientId);
+  if (existingStream && existingStream.keepAliveTimer) {
+    clearInterval(existingStream.keepAliveTimer);
+  }
+
+  const keepAliveTimer = setInterval(() => {
+    if (!res.writableEnded) {
+      try {
+        res.write(': keepalive\n\n');
+      } catch {
+        // Ignore closed stream
+      }
+    }
+  }, 15000);
+
+  const entry = {
+    res,
+    clientId,
+    tabProfileKey,
+    keepAliveTimer,
+    connectedAt: Date.now(),
+  };
+  partyStreams.set(clientId, entry);
+
+  sendSsePayload(entry, {
+    type: 'party_rooms_snapshot',
+    rooms: getPublicPartyRoomsList(),
+  });
+
+  req.on('close', () => {
+    clearInterval(keepAliveTimer);
+    const current = partyStreams.get(clientId);
+    if (current === entry) {
+      partyStreams.delete(clientId);
+      const timer = setTimeout(() => {
+        pendingDisconnectTimers.delete(clientId);
+        if (!partyStreams.has(clientId)) {
+          removeClientFromAnyParty(clientId, { reason: 'disconnect' });
+        }
+      }, 2500);
+      pendingDisconnectTimers.set(clientId, timer);
+    }
+  });
+});
+
+app.get('/api/party/rooms', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, rooms: getPublicPartyRoomsList() });
+});
+
+app.post('/api/party/rooms', async (req, res) => {
+  const { visitorId, visitorKey } = getOrIssueVisitor(req, res);
+  const body = req.body || {};
+  const clientId = sanitizeClientTokenId(body.clientId);
+  const tabProfileKey = sanitizeClientTokenId(body.tabProfileKey) || clientId;
+  if (!clientId) {
+    res.status(400).json({ ok: false, error: 'クライアントIDが不正です。' });
+    return;
+  }
+
+  removeClientFromAnyParty(clientId, { reason: 'switch_room' });
+
+  const username = sanitizePresenceUsername(body.username);
+  const isAdminVerified = await isAdminRequestAsync(req);
+  const equippedBalls = sanitizeEquippedBalls(body.equippedBalls, BALL_CATALOG);
+  const highestRarity = resolveMemberHighestRarity(
+    {
+      ownedBalls: body.ownedBalls,
+      ballCounts: body.ballCounts,
+      equippedBalls,
+    },
+    BALL_CATALOG
+  );
+  const roomId = `room_${crypto.randomBytes(6).toString('hex')}`;
+  const roomName = sanitizePartyRoomName(body.roomName, username);
+
+  const leaderMember = {
+    memberId: clientId,
+    tabProfileKey,
+    visitorId,
+    username,
+    isAdminVerified,
+    pixels: sanitizeAvatarPixels(body.pixels),
+    equippedBalls,
+    highestRarity,
+    joinedAtMs: Date.now(),
+  };
+
+  const room = {
+    roomId,
+    roomName,
+    leaderId: clientId,
+    leaderName: username,
+    leaderVisitorId: visitorId,
+    maxMembers: PARTY_MAX_MEMBERS,
+    status: 'waiting',
+    members: [leaderMember],
+    bannedTabKeys: new Set(),
+    bannedVisitorIds: new Set(),
+    battle: null,
+    createdAtMs: Date.now(),
+    syncedToFirestore: false,
+  };
+
+  partyRooms.set(roomId, room);
+  const serialized = serializePartyRoom(room, { includeBattle: false });
+  broadcastPartyLobby();
+  syncPartyRoomToFirestore(room);
+
+  res.status(201).json({ ok: true, room: serialized, visitorKey });
+});
+
+app.post('/api/party/rooms/:roomId/join', async (req, res) => {
+  const { visitorId, visitorKey } = getOrIssueVisitor(req, res);
+  const roomId = sanitizeClientTokenId(req.params.roomId);
+  const room = roomId ? partyRooms.get(roomId) : null;
+  if (!room) {
+    res.status(404).json({ ok: false, error: '指定された部屋が見つかりません。' });
+    return;
+  }
+
+  const body = req.body || {};
+  const clientId = sanitizeClientTokenId(body.clientId);
+  const tabProfileKey = sanitizeClientTokenId(body.tabProfileKey) || clientId;
+  if (!clientId) {
+    res.status(400).json({ ok: false, error: 'クライアントIDが不正です。' });
+    return;
+  }
+
+  if (
+    room.bannedTabKeys.has(tabProfileKey) ||
+    (visitorId && room.bannedVisitorIds.has(visitorId))
+  ) {
+    res.status(403).json({ ok: false, error: 'この部屋からはバンされているため入れません。' });
+    return;
+  }
+
+  const existingIdx = room.members.findIndex((m) => m.memberId === clientId);
+  if (existingIdx !== -1) {
+    res.json({ ok: true, room: serializePartyRoom(room), visitorKey });
+    return;
+  }
+
+  if (room.status !== 'waiting') {
+    res.status(409).json({ ok: false, error: 'バトル中のため入室できません。' });
+    return;
+  }
+
+  if (room.members.length >= PARTY_MAX_MEMBERS) {
+    res.status(409).json({ ok: false, error: 'この部屋は満員（最大4人）です。' });
+    return;
+  }
+
+  removeClientFromAnyParty(clientId, { reason: 'switch_room' });
+
+  const username = sanitizePresenceUsername(body.username);
+  const isAdminVerified = await isAdminRequestAsync(req);
+  const equippedBalls = sanitizeEquippedBalls(body.equippedBalls, BALL_CATALOG);
+  const highestRarity = resolveMemberHighestRarity(
+    {
+      ownedBalls: body.ownedBalls,
+      ballCounts: body.ballCounts,
+      equippedBalls,
+    },
+    BALL_CATALOG
+  );
+
+  room.members.push({
+    memberId: clientId,
+    tabProfileKey,
+    visitorId,
+    username,
+    isAdminVerified,
+    pixels: sanitizeAvatarPixels(body.pixels),
+    equippedBalls,
+    highestRarity,
+    joinedAtMs: Date.now(),
+  });
+
+  const serialized = serializePartyRoom(room, { includeBattle: false });
+  broadcastToRoom(room, {
+    type: 'party_room_update',
+    roomId,
+    event: 'member_joined',
+    memberName: username,
+    room: serialized,
+  });
+  broadcastPartyLobby();
+  syncPartyRoomToFirestore(room);
+
+  res.json({ ok: true, room: serialized, visitorKey });
+});
+
+app.post('/api/party/rooms/:roomId/leave', (req, res) => {
+  const roomId = sanitizeClientTokenId(req.params.roomId);
+  const body = parseBeaconOrJsonBody(req);
+  const clientId = sanitizeClientTokenId(body.clientId);
+  const tabProfileKey = sanitizeClientTokenId(body.tabProfileKey);
+  removeClientFromAnyParty(clientId, { tabProfileKey, targetRoomId: roomId, reason: 'left' });
+  res.json({ ok: true });
+});
+
+app.post('/api/party/leave', (req, res) => {
+  const body = parseBeaconOrJsonBody(req);
+  const clientId = sanitizeClientTokenId(body.clientId);
+  const tabProfileKey = sanitizeClientTokenId(body.tabProfileKey);
+  removeClientFromAnyParty(clientId, { tabProfileKey, reason: 'unload' });
+  res.json({ ok: true });
+});
+
+app.post('/api/party/rooms/:roomId/sync-profile', async (req, res) => {
+  const roomId = sanitizeClientTokenId(req.params.roomId);
+  const room = roomId ? partyRooms.get(roomId) : null;
+  if (!room) {
+    res.status(404).json({ ok: false, error: '部屋が見つかりません。' });
+    return;
+  }
+  const body = req.body || {};
+  const clientId = sanitizeClientTokenId(body.clientId);
+  const member = room.members.find((m) => m.memberId === clientId);
+  if (!member) {
+    res.status(403).json({ ok: false, error: '部屋に参加していません。' });
+    return;
+  }
+
+  member.username = sanitizePresenceUsername(body.username);
+  member.isAdminVerified = await isAdminRequestAsync(req);
+  const px = sanitizeAvatarPixels(body.pixels);
+  if (px) member.pixels = px;
+  member.equippedBalls = sanitizeEquippedBalls(body.equippedBalls, BALL_CATALOG);
+  member.highestRarity = resolveMemberHighestRarity(
+    {
+      ownedBalls: body.ownedBalls,
+      ballCounts: body.ballCounts,
+      equippedBalls: member.equippedBalls,
+    },
+    BALL_CATALOG
+  );
+  if (room.leaderId === member.memberId) {
+    room.leaderName = member.username;
+  }
+
+  const serialized = serializePartyRoom(room, { includeBattle: false });
+  broadcastToRoom(room, {
+    type: 'party_room_update',
+    roomId,
+    event: 'profile_updated',
+    room: serialized,
+  });
+  broadcastPartyLobby();
+  syncPartyRoomToFirestore(room);
+  res.json({ ok: true, room: serialized });
+});
+
+app.post('/api/party/rooms/:roomId/kick', (req, res) => {
+  const roomId = sanitizeClientTokenId(req.params.roomId);
+  const room = roomId ? partyRooms.get(roomId) : null;
+  if (!room) {
+    res.status(404).json({ ok: false, error: '部屋が見つかりません。' });
+    return;
+  }
+  const body = req.body || {};
+  const clientId = sanitizeClientTokenId(body.clientId);
+  const targetMemberId = sanitizeClientTokenId(body.targetMemberId);
+  if (room.leaderId !== clientId) {
+    res.status(403).json({ ok: false, error: 'リーダーのみ操作できます。' });
+    return;
+  }
+  if (!targetMemberId || targetMemberId === clientId) {
+    res.status(400).json({ ok: false, error: '対象メンバーが不正です。' });
+    return;
+  }
+  if (room.status !== 'waiting') {
+    res.status(409).json({ ok: false, error: 'バトル中はキックできません。' });
+    return;
+  }
+
+  const idx = room.members.findIndex((m) => m.memberId === targetMemberId);
+  if (idx === -1) {
+    res.status(404).json({ ok: false, error: 'メンバーが見つかりません。' });
+    return;
+  }
+  const [kicked] = room.members.splice(idx, 1);
+  sendPartyEventToClient(kicked.memberId, {
+    type: 'party_kicked',
+    roomId,
+    roomName: room.roomName,
+  });
+
+  const serialized = serializePartyRoom(room, { includeBattle: false });
+  broadcastToRoom(room, {
+    type: 'party_room_update',
+    roomId,
+    event: 'member_kicked',
+    memberName: kicked.username,
+    room: serialized,
+  });
+  broadcastPartyLobby();
+  syncPartyRoomToFirestore(room);
+  res.json({ ok: true, room: serialized });
+});
+
+app.post('/api/party/rooms/:roomId/ban', (req, res) => {
+  const roomId = sanitizeClientTokenId(req.params.roomId);
+  const room = roomId ? partyRooms.get(roomId) : null;
+  if (!room) {
+    res.status(404).json({ ok: false, error: '部屋が見つかりません。' });
+    return;
+  }
+  const body = req.body || {};
+  const clientId = sanitizeClientTokenId(body.clientId);
+  const targetMemberId = sanitizeClientTokenId(body.targetMemberId);
+  if (room.leaderId !== clientId) {
+    res.status(403).json({ ok: false, error: 'リーダーのみ操作できます。' });
+    return;
+  }
+  if (!targetMemberId || targetMemberId === clientId) {
+    res.status(400).json({ ok: false, error: '対象メンバーが不正です。' });
+    return;
+  }
+  if (room.status !== 'waiting') {
+    res.status(409).json({ ok: false, error: 'バトル中はバンできません。' });
+    return;
+  }
+
+  const idx = room.members.findIndex((m) => m.memberId === targetMemberId);
+  if (idx === -1) {
+    res.status(404).json({ ok: false, error: 'メンバーが見つかりません。' });
+    return;
+  }
+  const [banned] = room.members.splice(idx, 1);
+  if (banned.tabProfileKey) {
+    room.bannedTabKeys.add(banned.tabProfileKey);
+  }
+  if (banned.visitorId && banned.visitorId !== room.leaderVisitorId) {
+    room.bannedVisitorIds.add(banned.visitorId);
+  }
+
+  sendPartyEventToClient(banned.memberId, {
+    type: 'party_banned',
+    roomId,
+    roomName: room.roomName,
+  });
+
+  const serialized = serializePartyRoom(room, { includeBattle: false });
+  broadcastToRoom(room, {
+    type: 'party_room_update',
+    roomId,
+    event: 'member_banned',
+    memberName: banned.username,
+    room: serialized,
+  });
+  broadcastPartyLobby();
+  syncPartyRoomToFirestore(room);
+  res.json({ ok: true, room: serialized });
+});
+
+app.post('/api/party/rooms/:roomId/start', (req, res) => {
+  const roomId = sanitizeClientTokenId(req.params.roomId);
+  const room = roomId ? partyRooms.get(roomId) : null;
+  if (!room) {
+    res.status(404).json({ ok: false, error: '部屋が見つかりません。' });
+    return;
+  }
+  const body = req.body || {};
+  const clientId = sanitizeClientTokenId(body.clientId);
+  if (room.leaderId !== clientId) {
+    res.status(403).json({ ok: false, error: '対戦を開始できるのはリーダーのみです。' });
+    return;
+  }
+  if (room.status !== 'waiting') {
+    res.status(409).json({ ok: false, error: 'すでに対戦中です。' });
+    return;
+  }
+  if (room.members.length === 0) {
+    res.status(400).json({ ok: false, error: 'メンバーがいません。' });
+    return;
+  }
+
+  const battleId = `pb_${crypto.randomBytes(6).toString('hex')}`;
+  room.status = 'in_battle';
+  room.battle = createPartyBattleState(room, BALL_CATALOG, battleId);
+
+  const serialized = serializePartyRoom(room, { includeBattle: false });
+  broadcastToRoom(room, {
+    type: 'party_battle_started',
+    roomId,
+    room: serialized,
+    battle: room.battle,
+  });
+  broadcastPartyLobby();
+  syncPartyRoomToFirestore(room);
+
+  res.json({ ok: true, room: serialized, battle: room.battle });
+});
+
+app.post('/api/party/rooms/:roomId/battle/word', (req, res) => {
+  const roomId = sanitizeClientTokenId(req.params.roomId);
+  const room = roomId ? partyRooms.get(roomId) : null;
+  if (!room || room.status !== 'in_battle' || !room.battle || room.battle.status !== 'active') {
+    res.status(409).json({ ok: false, alreadyResolved: true });
+    return;
+  }
+
+  const body = req.body || {};
+  const clientId = sanitizeClientTokenId(body.clientId);
+  const member = room.members.find((m) => m.memberId === clientId);
+  if (!member) {
+    res.status(403).json({ ok: false, error: 'パーティーメンバーではありません。' });
+    return;
+  }
+
+  const battleId = sanitizeClientTokenId(body.battleId);
+  const roundIndex = Number(body.roundIndex);
+  if (battleId !== room.battle.battleId || roundIndex !== room.battle.roundIndex) {
+    res.json({ ok: true, alreadyResolved: true, battle: room.battle });
+    return;
+  }
+
+  const roundResult = simulatePartyCombatRound(room.battle, {
+    typingMultiplier: Number(body.typingMultiplier) || 1,
+    hadMistake: Boolean(body.hadMistake),
+    actorName: member.username,
+  });
+
+  if (roundResult.finished) {
+    room.status = 'waiting';
+  }
+
+  const serialized = serializePartyRoom(room, { includeBattle: false });
+  broadcastToRoom(room, {
+    type: 'party_round_resolved',
+    roomId,
+    battleId: room.battle.battleId,
+    roundIndex: room.battle.roundIndex,
+    actorMemberId: member.memberId,
+    actorName: member.username,
+    events: roundResult.events,
+    finished: roundResult.finished,
+    winner: roundResult.winner,
+    battle: room.battle,
+    room: serialized,
+  });
+
+  if (roundResult.finished) {
+    room.battle = null;
+    broadcastPartyLobby();
+    syncPartyRoomToFirestore(room);
+  }
+
+  res.json({ ok: true, alreadyResolved: false, finished: roundResult.finished });
+});
+
+app.post('/api/party/rooms/:roomId/battle/mistake', (req, res) => {
+  const roomId = sanitizeClientTokenId(req.params.roomId);
+  const room = roomId ? partyRooms.get(roomId) : null;
+  if (!room || room.status !== 'in_battle' || !room.battle || room.battle.status !== 'active') {
+    res.json({ ok: true, triggered: false });
+    return;
+  }
+
+  const body = req.body || {};
+  const clientId = sanitizeClientTokenId(body.clientId);
+  const member = room.members.find((m) => m.memberId === clientId);
+  if (!member) {
+    res.status(403).json({ ok: false, error: 'パーティーメンバーではありません。' });
+    return;
+  }
+
+  const battleId = sanitizeClientTokenId(body.battleId);
+  const roundIndex = Number(body.roundIndex);
+  if (battleId !== room.battle.battleId || roundIndex !== room.battle.roundIndex) {
+    res.json({ ok: true, triggered: false });
+    return;
+  }
+
+  const penaltyRes = applyPartyBattleMistake(room.battle);
+  if (!penaltyRes.triggered) {
+    res.json({ ok: true, triggered: false });
+    return;
+  }
+
+  if (penaltyRes.ended) {
+    room.status = 'waiting';
+  }
+
+  const serialized = serializePartyRoom(room, { includeBattle: false });
+  broadcastToRoom(room, {
+    type: 'party_battle_mistake',
+    roomId,
+    battleId: room.battle.battleId,
+    roundIndex: room.battle.roundIndex,
+    actorMemberId: member.memberId,
+    actorName: member.username,
+    events: penaltyRes.events,
+    ended: penaltyRes.ended,
+    winner: penaltyRes.winner || null,
+    battle: room.battle,
+    room: serialized,
+  });
+
+  if (penaltyRes.ended) {
+    room.battle = null;
+    broadcastPartyLobby();
+    syncPartyRoomToFirestore(room);
+  }
+
+  res.json({ ok: true, triggered: true, ended: penaltyRes.ended });
 });
 
 app.use(express.static(__dirname));

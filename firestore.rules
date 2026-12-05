@@ -137,6 +137,37 @@ service cloud.firestore {
         gateAfter.updatedAt == request.time;
     }
 
+    function isValidPartyRoom(data, roomId) {
+      return data.keys().hasAll(['roomId', 'roomName', 'leaderId', 'leaderName', 'maxMembers', 'memberCount', 'memberNames', 'bannedIds', 'status', 'lobbyScope', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['roomId', 'roomName', 'leaderId', 'leaderName', 'maxMembers', 'memberCount', 'memberNames', 'bannedIds', 'status', 'lobbyScope', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        isValidId(data.roomId) &&
+        data.roomId == roomId &&
+        data.roomName is string &&
+        data.roomName.size() >= 1 &&
+        data.roomName.size() <= 24 &&
+        isValidId(data.leaderId) &&
+        data.leaderName is string &&
+        data.leaderName.size() >= 1 &&
+        data.leaderName.size() <= 20 &&
+        data.maxMembers is int &&
+        data.maxMembers == 4 &&
+        data.memberCount is int &&
+        data.memberCount >= 0 &&
+        data.memberCount <= 4 &&
+        data.memberNames is list &&
+        data.memberNames.size() <= 4 &&
+        (data.memberNames.size() == 0 || (data.memberNames[0] is string && data.memberNames[0].size() >= 1 && data.memberNames[0].size() <= 20)) &&
+        data.bannedIds is list &&
+        data.bannedIds.size() <= 50 &&
+        (data.bannedIds.size() == 0 || (data.bannedIds[0] is string && data.bannedIds[0].size() >= 1 && data.bannedIds[0].size() <= 128)) &&
+        data.status in ['waiting', 'in_battle', 'closed'] &&
+        data.lobbyScope in ['public_party', 'closed_party'] &&
+        isServerAuth(data.serverAuth) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
     // Connection validation probe (get only for exact 'connection' doc)
     match /test/{docId} {
       allow get: if isValidId(docId) && docId == 'connection';
@@ -217,6 +248,26 @@ service cloud.firestore {
         ((incoming().dayKey == existing().dayKey && incoming().lastLoginAt == existing().lastLoginAt) ||
           (incoming().dayKey != existing().dayKey && incoming().lastLoginAt == request.time)) &&
         (isPresenceGateSynchronized(visitorId) || incoming().isAdminVerified == existing().isAdminVerified);
+      allow delete: if false;
+    }
+
+    // Server-authoritative real-time multiplayer party rooms
+    match /partyRooms/{roomId} {
+      allow get: if false;
+      allow list: if resource.data.lobbyScope == 'public_party';
+      allow create: if isValidId(roomId) &&
+        isValidPartyRoom(incoming(), roomId) &&
+        incoming().createdAt == request.time &&
+        incoming().status == 'waiting' &&
+        incoming().lobbyScope == 'public_party';
+      allow update: if isValidId(roomId) &&
+        isValidPartyRoom(incoming(), roomId) &&
+        existing().status != 'closed' &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['roomName', 'leaderId', 'leaderName', 'memberCount', 'memberNames', 'bannedIds', 'status', 'lobbyScope', 'updatedAt']) &&
+        incoming().roomId == existing().roomId &&
+        incoming().maxMembers == existing().maxMembers &&
+        incoming().serverAuth == existing().serverAuth &&
+        incoming().createdAt == existing().createdAt;
       allow delete: if false;
     }
   }

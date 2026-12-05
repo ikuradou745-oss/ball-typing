@@ -1119,3 +1119,159 @@ export async function subscribePresence(onRecords, onError) {
     return () => {};
   }
 }
+
+// =========================================================================
+// Party Mode Real-Time SSE & API Client
+// =========================================================================
+const PARTY_TAB_PROFILE_STORAGE = 'ball_typing_party_tab_profile_v1';
+let memoryPartyClientId = '';
+let partyEventSource = null;
+
+export function getPartyClientId() {
+  if (!memoryPartyClientId) {
+    memoryPartyClientId = `pc_${generateRandomHexId24()}`;
+  }
+  return memoryPartyClientId;
+}
+
+export function getPartyTabProfileKey() {
+  try {
+    let key = sessionStorage.getItem(PARTY_TAB_PROFILE_STORAGE);
+    if (!key || !/^[a-zA-Z0-9_\-]{6,128}$/.test(key)) {
+      key = `pt_${generateRandomHexId24()}`;
+      sessionStorage.setItem(PARTY_TAB_PROFILE_STORAGE, key);
+    }
+    return key;
+  } catch {
+    return getPartyClientId();
+  }
+}
+
+export function connectPartyStream(onEvent) {
+  const clientId = getPartyClientId();
+  const tabProfileKey = getPartyTabProfileKey();
+  if (partyEventSource) {
+    return () => disconnectPartyStream();
+  }
+  try {
+    const url = `/api/party/stream?clientId=${encodeURIComponent(clientId)}&tabProfileKey=${encodeURIComponent(tabProfileKey)}`;
+    const es = new EventSource(url);
+    partyEventSource = es;
+    es.onmessage = (evt) => {
+      if (!evt.data) return;
+      try {
+        const parsed = JSON.parse(evt.data);
+        if (onEvent) onEvent(parsed);
+      } catch {
+        // Ignore malformed SSE payload
+      }
+    };
+  } catch {
+    // Ignore EventSource errors
+  }
+  return () => disconnectPartyStream();
+}
+
+export function disconnectPartyStream() {
+  if (partyEventSource) {
+    try {
+      partyEventSource.close();
+    } catch {
+      // Ignore
+    }
+    partyEventSource = null;
+  }
+}
+
+async function callPartyApi(url, method = 'GET', bodyObj = null) {
+  const options = {
+    method,
+    cache: 'no-store',
+    credentials: 'same-origin',
+    headers: buildAuthHeaders(bodyObj ? { 'Content-Type': 'application/json' } : {}),
+  };
+  if (bodyObj) {
+    options.body = JSON.stringify({
+      ...bodyObj,
+      clientId: getPartyClientId(),
+      tabProfileKey: getPartyTabProfileKey(),
+    });
+  }
+  const resp = await fetch(url, options);
+  const data = await resp.json().catch(() => null);
+  if (data && data.visitorKey) {
+    writeStorageKey(VISITOR_WEB_KEY_STORAGE, data.visitorKey);
+  }
+  return { ok: resp.ok, status: resp.status, data };
+}
+
+export async function fetchPartyRooms() {
+  return callPartyApi('/api/party/rooms', 'GET');
+}
+
+export async function createPartyRoom(payload) {
+  return callPartyApi('/api/party/rooms', 'POST', payload);
+}
+
+export async function joinPartyRoom(roomId, payload) {
+  return callPartyApi(`/api/party/rooms/${encodeURIComponent(roomId)}/join`, 'POST', payload);
+}
+
+export async function leavePartyRoom(roomId) {
+  return callPartyApi(`/api/party/rooms/${encodeURIComponent(roomId)}/leave`, 'POST', {});
+}
+
+export function sendPartyUnloadLeave() {
+  if (!memoryPartyClientId) return;
+  const payload = JSON.stringify({
+    clientId: memoryPartyClientId,
+    tabProfileKey: getPartyTabProfileKey(),
+  });
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+      const sent = navigator.sendBeacon(
+        '/api/party/leave',
+        new Blob([payload], { type: 'text/plain;charset=UTF-8' })
+      );
+      if (sent) return;
+    }
+  } catch {
+    // Fallback below
+  }
+  try {
+    fetch('/api/party/leave', {
+      method: 'POST',
+      keepalive: true,
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+      body: payload,
+    }).catch(() => {});
+  } catch {
+    // Ignore unload errors
+  }
+}
+
+export async function syncPartyProfile(roomId, payload) {
+  return callPartyApi(`/api/party/rooms/${encodeURIComponent(roomId)}/sync-profile`, 'POST', payload);
+}
+
+export async function kickPartyMember(roomId, targetMemberId) {
+  return callPartyApi(`/api/party/rooms/${encodeURIComponent(roomId)}/kick`, 'POST', { targetMemberId });
+}
+
+export async function banPartyMember(roomId, targetMemberId) {
+  return callPartyApi(`/api/party/rooms/${encodeURIComponent(roomId)}/ban`, 'POST', { targetMemberId });
+}
+
+export async function startPartyBattle(roomId) {
+  return callPartyApi(`/api/party/rooms/${encodeURIComponent(roomId)}/start`, 'POST', {});
+}
+
+export async function submitPartyWordComplete(roomId, payload) {
+  return callPartyApi(`/api/party/rooms/${encodeURIComponent(roomId)}/battle/word`, 'POST', payload);
+}
+
+export async function submitPartyMistake(roomId, payload) {
+  return callPartyApi(`/api/party/rooms/${encodeURIComponent(roomId)}/battle/mistake`, 'POST', payload);
+}
+

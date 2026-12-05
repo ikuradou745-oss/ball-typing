@@ -575,7 +575,7 @@ export const BALL_CATALOG = {
     piercing: false,
     isPhysical: true,
     abilityTitle: '特殊能力',
-    ability: '5回に1度、攻撃時に「炎攻撃（1.5倍＋2T火：毎T1ダメ）」「氷攻撃（3T氷：毎T0.8ダメ＋35%行動不能）」「雷攻撃（1.3倍＋1Tスタン：行動不能）」の3つから選んで攻撃できる。',
+    ability: '5回に1度、攻撃時に「炎攻撃（1.5倍＋2T火：毎T1ダメ）」「氷攻撃（3T氷：毎T0.8ダメ＋35%行動不能）」「雷攻撃（1.3倍＋1Tスタン：行動不能）」の順番で自動発動する。',
     svg: createMagicianBallSvg(),
   },
 };
