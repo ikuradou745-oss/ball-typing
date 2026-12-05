@@ -9,12 +9,29 @@ import {
   initializeFirestore,
   onSnapshot,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
   where,
   writeBatch,
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+import { BALL_CATALOG } from './assets/ballImages.js';
+import {
+  PARTY_LOBBY_SCOPE,
+  applyStaticBattleMistake,
+  applyStaticBattleWord,
+  applyStaticJoinPartyRoom,
+  applyStaticKickOrBanMember,
+  applyStaticLeavePartyRoom,
+  applyStaticStartBattle,
+  applyStaticSyncProfile,
+  buildStaticPartyMemberRecord,
+  buildStaticPartyUnloadCommitBody,
+  createStaticPartyRoomDoc,
+  normalizeStaticPartyRoom,
+  sanitizePartyTokenId,
+} from './lib/partyHelpers.js';
 import {
   SURVEY_CONTENT_MAX,
   SURVEY_DAILY_LIMIT,
@@ -73,6 +90,7 @@ export const OperationType = Object.freeze({
 
 let appInstance = null;
 let dbInstance = null;
+let firebaseConfigInstance = null;
 let initPromise = null;
 let connectionTested = false;
 let serverClockOffsetMs = 0;
@@ -350,6 +368,7 @@ export async function ensureFirebase() {
         throw new Error('Firebase設定ファイルが見つかりません。');
       }
       const firebaseConfig = await resp.json();
+      firebaseConfigInstance = firebaseConfig;
       appInstance = initializeApp(firebaseConfig);
       try {
         dbInstance = firebaseConfig.firestoreDatabaseId
@@ -1121,11 +1140,25 @@ export async function subscribePresence(onRecords, onError) {
 }
 
 // =========================================================================
-// Party Mode Real-Time SSE & API Client
+// Party Mode Real-Time Stream & API Client (Server SSE + Static Firestore)
 // =========================================================================
 const PARTY_TAB_PROFILE_STORAGE = 'ball_typing_party_tab_profile_v1';
+const PARTY_STATIC_SESSION_STORAGE = 'ball_typing_static_party_session_v1';
+const PARTY_STALE_ROOM_WINDOW_MS = 60 * 60 * 1000;
+
 let memoryPartyClientId = '';
 let partyEventSource = null;
+let partyBackendProbePromise = null;
+let partyStreamDisposed = false;
+let partyEventCallback = null;
+
+let staticLobbyUnsubscribe = null;
+let staticRoomUnsubscribe = null;
+let activeStaticRoomId = '';
+let cachedActiveStaticRoomRaw = null;
+const lastHandledStaticSeqByRoom = new Map();
+const minAcceptedSeqByRoom = new Map();
+let staticBootCleanupStarted = false;
 
 export function getPartyClientId() {
   if (!memoryPartyClientId) {
@@ -1147,32 +1180,385 @@ export function getPartyTabProfileKey() {
   }
 }
 
-export function connectPartyStream(onEvent) {
-  const clientId = getPartyClientId();
-  const tabProfileKey = getPartyTabProfileKey();
-  if (partyEventSource) {
-    return () => disconnectPartyStream();
+function readStaticPartySession() {
+  try {
+    const raw = sessionStorage.getItem(PARTY_STATIC_SESSION_STORAGE);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.roomId || !parsed.memberId) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function saveStaticPartySession(info) {
+  try {
+    if (!info || !info.roomId) {
+      sessionStorage.removeItem(PARTY_STATIC_SESSION_STORAGE);
+      return;
+    }
+    sessionStorage.setItem(PARTY_STATIC_SESSION_STORAGE, JSON.stringify(info));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function emitStaticPartyEvent(payload) {
+  if (typeof partyEventCallback === 'function' && payload) {
+    try {
+      partyEventCallback(payload);
+    } catch {
+      // Keep snapshot stream resilient
+    }
+  }
+}
+
+function stopStaticRoomListener() {
+  if (typeof staticRoomUnsubscribe === 'function') {
+    try {
+      staticRoomUnsubscribe();
+    } catch {
+      // Ignore
+    }
+    staticRoomUnsubscribe = null;
+  }
+}
+
+function clearStaticJoinedRoomTracking() {
+  stopStaticRoomListener();
+  activeStaticRoomId = '';
+  cachedActiveStaticRoomRaw = null;
+  saveStaticPartySession(null);
+}
+
+function processActiveStaticRoomSnapshot(rawDoc) {
+  if (!rawDoc || !activeStaticRoomId || rawDoc.roomId !== activeStaticRoomId) return;
+  cachedActiveStaticRoomRaw = rawDoc;
+  const normalizedRoom = normalizeStaticPartyRoom(rawDoc, { includeBattle: false });
+  const normalizedWithBattle = normalizeStaticPartyRoom(rawDoc, { includeBattle: true });
+  const selfId = getPartyClientId();
+  const selfTabKey = getPartyTabProfileKey();
+  const selfVisitorId = getOrCreateClientPresenceId();
+  const lastEvent =
+    rawDoc.lastEvent && typeof rawDoc.lastEvent === 'object' ? rawDoc.lastEvent : null;
+  const seq = Number(lastEvent?.seq ?? rawDoc.eventSeq) || 0;
+  const minSeq = minAcceptedSeqByRoom.get(rawDoc.roomId) ?? 0;
+  if (seq < minSeq) {
+    return;
+  }
+  const prevSeq = lastHandledStaticSeqByRoom.get(rawDoc.roomId) ?? -1;
+
+  const stillMember = (normalizedRoom.members || []).some((m) => m.memberId === selfId);
+  if (!stillMember) {
+    const wasBanned =
+      Array.isArray(rawDoc.bannedIds) &&
+      (rawDoc.bannedIds.includes(selfTabKey) ||
+        (selfVisitorId && rawDoc.bannedIds.includes(selfVisitorId)));
+    const isKickedEvent =
+      lastEvent?.type === 'party_kicked' && lastEvent?.targetMemberId === selfId;
+    const isBannedEvent =
+      lastEvent?.type === 'party_banned' && lastEvent?.targetMemberId === selfId;
+    const targetRoomId = activeStaticRoomId;
+    clearStaticJoinedRoomTracking();
+    if (isBannedEvent || wasBanned) {
+      emitStaticPartyEvent({
+        type: 'party_banned',
+        roomId: targetRoomId,
+        roomName: normalizedRoom.roomName,
+      });
+    } else if (isKickedEvent || rawDoc.status !== 'closed') {
+      emitStaticPartyEvent({
+        type: 'party_kicked',
+        roomId: targetRoomId,
+        roomName: normalizedRoom.roomName,
+      });
+    }
+    return;
+  }
+
+  saveStaticPartySession({
+    roomId: normalizedRoom.roomId,
+    memberId: selfId,
+    tabProfileKey: selfTabKey,
+    username: normalizedRoom.members.find((m) => m.memberId === selfId)?.username || 'プレイヤー',
+  });
+
+  if (seq <= prevSeq) {
+    return;
+  }
+  lastHandledStaticSeqByRoom.set(rawDoc.roomId, seq);
+
+  const evType = lastEvent?.type || 'none';
+  if (evType === 'party_battle_started' && normalizedWithBattle?.battle) {
+    emitStaticPartyEvent({
+      type: 'party_battle_started',
+      roomId: rawDoc.roomId,
+      room: normalizedRoom,
+      battle: normalizedWithBattle.battle,
+    });
+    return;
+  }
+
+  if (evType === 'party_round_resolved' && normalizedWithBattle?.battle) {
+    emitStaticPartyEvent({
+      type: 'party_round_resolved',
+      roomId: rawDoc.roomId,
+      battleId: lastEvent.battleId,
+      roundIndex: lastEvent.roundIndex,
+      actorMemberId: lastEvent.actorMemberId,
+      actorName: lastEvent.actorName,
+      events: Array.isArray(lastEvent.events) ? lastEvent.events : [],
+      finished: Boolean(lastEvent.finished),
+      winner: lastEvent.winner || null,
+      battle: normalizedWithBattle.battle,
+      room: normalizedRoom,
+    });
+    return;
+  }
+
+  if (evType === 'party_battle_mistake' && normalizedWithBattle?.battle) {
+    emitStaticPartyEvent({
+      type: 'party_battle_mistake',
+      roomId: rawDoc.roomId,
+      battleId: lastEvent.battleId,
+      roundIndex: lastEvent.roundIndex,
+      actorMemberId: lastEvent.actorMemberId,
+      actorName: lastEvent.actorName,
+      events: Array.isArray(lastEvent.events) ? lastEvent.events : [],
+      ended: Boolean(lastEvent.ended),
+      winner: lastEvent.winner || null,
+      battle: normalizedWithBattle.battle,
+      room: normalizedRoom,
+    });
+    return;
+  }
+
+  if (evType === 'party_battle_aborted') {
+    emitStaticPartyEvent({
+      type: 'party_battle_aborted',
+      roomId: rawDoc.roomId,
+      reason: lastEvent.reason || 'left',
+      leftMemberName: lastEvent.leftMemberName || 'メンバー',
+      room: normalizedRoom,
+    });
+    return;
+  }
+
+  if (evType === 'party_kicked' || evType === 'party_banned') {
+    emitStaticPartyEvent({
+      type: 'party_room_update',
+      roomId: rawDoc.roomId,
+      event: evType === 'party_banned' ? 'member_banned' : 'member_kicked',
+      memberName: lastEvent.memberName || '',
+      room: normalizedRoom,
+    });
+    return;
+  }
+
+  if (evType === 'party_room_update') {
+    emitStaticPartyEvent({
+      type: 'party_room_update',
+      roomId: rawDoc.roomId,
+      event: lastEvent.event || 'updated',
+      memberName: lastEvent.memberName || '',
+      room: normalizedRoom,
+    });
+    return;
+  }
+
+  emitStaticPartyEvent({
+    type: 'party_room_update',
+    roomId: rawDoc.roomId,
+    event: 'updated',
+    room: normalizedRoom,
+  });
+}
+
+async function startStaticRoomListener(roomId, initialRawDoc = null) {
+  stopStaticRoomListener();
+  activeStaticRoomId = roomId;
+  if (initialRawDoc) {
+    const initialSeq = Number(initialRawDoc.eventSeq) || 0;
+    cachedActiveStaticRoomRaw = initialRawDoc;
+    lastHandledStaticSeqByRoom.set(roomId, initialSeq);
+    minAcceptedSeqByRoom.set(roomId, initialSeq);
   }
   try {
-    const url = `/api/party/stream?clientId=${encodeURIComponent(clientId)}&tabProfileKey=${encodeURIComponent(tabProfileKey)}`;
-    const es = new EventSource(url);
-    partyEventSource = es;
-    es.onmessage = (evt) => {
-      if (!evt.data) return;
-      try {
-        const parsed = JSON.parse(evt.data);
-        if (onEvent) onEvent(parsed);
-      } catch {
-        // Ignore malformed SSE payload
+    const { db } = await ensureFirebase();
+    if (activeStaticRoomId !== roomId) return;
+    staticRoomUnsubscribe = onSnapshot(
+      doc(db, 'partyRooms', roomId),
+      (snap) => {
+        if (!snap.exists()) return;
+        processActiveStaticRoomSnapshot(snap.data());
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.GET, `partyRooms/${roomId}`);
+        } catch {
+          // Reported cleanly
+        }
       }
-    };
+    );
   } catch {
-    // Ignore EventSource errors
+    // Ignore transient listener attach error
   }
+}
+
+async function startStaticLobbyListener() {
+  if (staticLobbyUnsubscribe || partyStreamDisposed) return;
+  try {
+    const { db } = await ensureFirebase();
+    if (partyStreamDisposed || staticLobbyUnsubscribe) return;
+    const q = query(
+      collection(db, 'partyRooms'),
+      where('lobbyScope', '==', PARTY_LOBBY_SCOPE)
+    );
+    staticLobbyUnsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const nowMs = getSyncedNowMs();
+        const rooms = [];
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          if (
+            !data ||
+            data.status === 'closed' ||
+            (Number(data.memberCount) || 0) <= 0 ||
+            !Array.isArray(data.members) ||
+            data.members.length === 0
+          ) {
+            return;
+          }
+          const room = normalizeStaticPartyRoom(data, { includeBattle: false });
+          if (
+            room &&
+            room.updatedAtMs > 0 &&
+            nowMs - room.updatedAtMs > PARTY_STALE_ROOM_WINDOW_MS
+          ) {
+            return;
+          }
+          if (room) rooms.push(room);
+        });
+        rooms.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+        emitStaticPartyEvent({ type: 'party_rooms_snapshot', rooms });
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'partyRooms');
+        } catch {
+          // Keep lobby alive
+        }
+      }
+    );
+  } catch {
+    // Ignore lobby listener attach error
+  }
+}
+
+async function ensurePartyBackendMode() {
+  if (detectedBackendMode !== 'unknown') {
+    return detectedBackendMode;
+  }
+  if (!partyBackendProbePromise) {
+    partyBackendProbePromise = fetchBackendJson('/api/party/rooms', {
+      cache: 'no-store',
+      credentials: 'same-origin',
+    })
+      .then(() => detectedBackendMode)
+      .catch(() => {
+        if (detectedBackendMode === 'unknown') {
+          detectedBackendMode = 'static';
+        }
+        return detectedBackendMode;
+      });
+  }
+  return partyBackendProbePromise;
+}
+
+export async function cleanupStaleStaticPartyOnBoot() {
+  if (staticBootCleanupStarted) return;
+  staticBootCleanupStarted = true;
+  const stale = readStaticPartySession();
+  if (!stale || !stale.roomId || !stale.memberId) return;
+  // Same in-memory clientId means page did not reload
+  if (stale.memberId === getPartyClientId()) return;
+
+  const mode = await ensurePartyBackendMode();
+  if (mode !== 'static') {
+    saveStaticPartySession(null);
+    return;
+  }
+
+  saveStaticPartySession(null);
+  try {
+    const { db } = await ensureFirebase();
+    const roomRef = doc(db, 'partyRooms', stale.roomId);
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) return;
+      const leaveRes = applyStaticLeavePartyRoom(snap.data(), {
+        clientId: stale.memberId,
+        tabProfileKey: stale.tabProfileKey || '',
+        reason: 'reload',
+      });
+      if (!leaveRes.changed) return;
+      tx.update(roomRef, {
+        ...leaveRes.nextDoc,
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch {
+    // Ignore stale room cleanup failure
+  }
+}
+
+export function connectPartyStream(onEvent) {
+  partyEventCallback = onEvent;
+  partyStreamDisposed = false;
+
+  if (partyEventSource || staticLobbyUnsubscribe) {
+    return () => disconnectPartyStream();
+  }
+
+  (async () => {
+    const mode = await ensurePartyBackendMode();
+    if (partyStreamDisposed) return;
+
+    if (mode === 'server') {
+      const clientId = getPartyClientId();
+      const tabProfileKey = getPartyTabProfileKey();
+      try {
+        const url = `/api/party/stream?clientId=${encodeURIComponent(clientId)}&tabProfileKey=${encodeURIComponent(tabProfileKey)}`;
+        const es = new EventSource(url);
+        partyEventSource = es;
+        es.onmessage = (evt) => {
+          if (!evt.data) return;
+          try {
+            const parsed = JSON.parse(evt.data);
+            if (partyEventCallback) partyEventCallback(parsed);
+          } catch {
+            // Ignore malformed SSE payload
+          }
+        };
+      } catch {
+        // Ignore EventSource errors
+      }
+      return;
+    }
+
+    await cleanupStaleStaticPartyOnBoot();
+    if (partyStreamDisposed) return;
+    await startStaticLobbyListener();
+  })();
+
   return () => disconnectPartyStream();
 }
 
 export function disconnectPartyStream() {
+  partyStreamDisposed = true;
+  partyEventCallback = null;
   if (partyEventSource) {
     try {
       partyEventSource.close();
@@ -1181,6 +1567,15 @@ export function disconnectPartyStream() {
     }
     partyEventSource = null;
   }
+  if (typeof staticLobbyUnsubscribe === 'function') {
+    try {
+      staticLobbyUnsubscribe();
+    } catch {
+      // Ignore
+    }
+    staticLobbyUnsubscribe = null;
+  }
+  clearStaticJoinedRoomTracking();
 }
 
 async function callPartyApi(url, method = 'GET', bodyObj = null) {
@@ -1197,81 +1592,548 @@ async function callPartyApi(url, method = 'GET', bodyObj = null) {
       tabProfileKey: getPartyTabProfileKey(),
     });
   }
-  const resp = await fetch(url, options);
-  const data = await resp.json().catch(() => null);
-  if (data && data.visitorKey) {
-    writeStorageKey(VISITOR_WEB_KEY_STORAGE, data.visitorKey);
+  const result = await fetchBackendJson(url, options);
+  if (!result.backendAvailable) {
+    return { backendAvailable: false, ok: false, status: result.status, data: null };
   }
-  return { ok: resp.ok, status: resp.status, data };
+  if (result.data && result.data.visitorKey) {
+    writeStorageKey(VISITOR_WEB_KEY_STORAGE, result.data.visitorKey);
+  }
+  return { backendAvailable: true, ok: result.ok, status: result.status, data: result.data };
+}
+
+function buildSelfStaticMember(payload = {}) {
+  return buildStaticPartyMemberRecord(
+    {
+      ...payload,
+      clientId: getPartyClientId(),
+      tabProfileKey: getPartyTabProfileKey(),
+      visitorId: getOrCreateClientPresenceId(),
+      isAdminVerified: Boolean(knownAdminAuthenticated || isStaticAdminClientActive()),
+      lastActiveAtMs: Date.now(),
+    },
+    BALL_CATALOG
+  );
+}
+
+async function staticLeaveRoomById(roomId, reason = 'left') {
+  const cleanRoomId = sanitizePartyTokenId(roomId);
+  if (!cleanRoomId) return { ok: true };
+  const clientId = getPartyClientId();
+  const tabProfileKey = getPartyTabProfileKey();
+
+  if (activeStaticRoomId === cleanRoomId) {
+    clearStaticJoinedRoomTracking();
+  }
+
+  try {
+    const { db } = await ensureFirebase();
+    const roomRef = doc(db, 'partyRooms', cleanRoomId);
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) return;
+      const leaveRes = applyStaticLeavePartyRoom(snap.data(), {
+        clientId,
+        tabProfileKey,
+        reason,
+      });
+      if (!leaveRes.changed) return;
+      tx.update(roomRef, {
+        ...leaveRes.nextDoc,
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (err) {
+    console.warn('Static party leave warning:', err?.message || err);
+  }
+  return { ok: true, status: 200, data: { ok: true } };
 }
 
 export async function fetchPartyRooms() {
-  return callPartyApi('/api/party/rooms', 'GET');
+  const mode = await ensurePartyBackendMode();
+  if (mode === 'server') {
+    const res = await callPartyApi('/api/party/rooms', 'GET');
+    if (res.backendAvailable) return res;
+  }
+
+  try {
+    await cleanupStaleStaticPartyOnBoot();
+    const { db } = await ensureFirebase();
+    const nowMs = getSyncedNowMs();
+    const snap = await getDocs(
+      query(collection(db, 'partyRooms'), where('lobbyScope', '==', PARTY_LOBBY_SCOPE))
+    );
+    const rooms = [];
+    snap.forEach((docSnap) => {
+      const data = docSnap.data();
+      if (
+        !data ||
+        data.status === 'closed' ||
+        (Number(data.memberCount) || 0) <= 0 ||
+        !Array.isArray(data.members) ||
+        data.members.length === 0
+      ) {
+        return;
+      }
+      const room = normalizeStaticPartyRoom(data, { includeBattle: false });
+      if (room && room.updatedAtMs > 0 && nowMs - room.updatedAtMs > PARTY_STALE_ROOM_WINDOW_MS) {
+        return;
+      }
+      if (room) rooms.push(room);
+    });
+    rooms.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+    return { ok: true, status: 200, data: { ok: true, rooms } };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'partyRooms');
+  }
 }
 
 export async function createPartyRoom(payload) {
-  return callPartyApi('/api/party/rooms', 'POST', payload);
+  const mode = await ensurePartyBackendMode();
+  if (mode === 'server') {
+    const res = await callPartyApi('/api/party/rooms', 'POST', payload);
+    if (res.backendAvailable) return res;
+  }
+
+  await cleanupStaleStaticPartyOnBoot();
+  if (activeStaticRoomId) {
+    await staticLeaveRoomById(activeStaticRoomId, 'switch_room');
+  }
+
+  const roomId = `room_${generateRandomHexId24().slice(0, 12)}`;
+  const leaderMember = buildSelfStaticMember(payload);
+  const rawDoc = createStaticPartyRoomDoc({
+    roomId,
+    roomName: payload?.roomName,
+    leaderMember,
+    serverAuth: FIRESTORE_SERVER_AUTH,
+  });
+
+  try {
+    const { db } = await ensureFirebase();
+    await setDoc(doc(db, 'partyRooms', roomId), {
+      ...rawDoc,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `partyRooms/${roomId}`);
+  }
+
+  saveStaticPartySession({
+    roomId,
+    memberId: leaderMember.memberId,
+    tabProfileKey: leaderMember.tabProfileKey,
+    username: leaderMember.username,
+  });
+  await startStaticRoomListener(roomId, rawDoc);
+  const normalized = normalizeStaticPartyRoom(rawDoc, { includeBattle: false });
+  return { ok: true, status: 201, data: { ok: true, room: normalized } };
 }
 
 export async function joinPartyRoom(roomId, payload) {
-  return callPartyApi(`/api/party/rooms/${encodeURIComponent(roomId)}/join`, 'POST', payload);
+  const mode = await ensurePartyBackendMode();
+  if (mode === 'server') {
+    const res = await callPartyApi(`/api/party/rooms/${encodeURIComponent(roomId)}/join`, 'POST', payload);
+    if (res.backendAvailable) return res;
+  }
+
+  await cleanupStaleStaticPartyOnBoot();
+  const cleanRoomId = sanitizePartyTokenId(roomId);
+  if (!cleanRoomId) {
+    return { ok: false, status: 400, data: { ok: false, error: '部屋IDが不正です。' } };
+  }
+
+  if (activeStaticRoomId && activeStaticRoomId !== cleanRoomId) {
+    await staticLeaveRoomById(activeStaticRoomId, 'switch_room');
+  }
+
+  const memberRecord = buildSelfStaticMember(payload);
+  try {
+    const { db } = await ensureFirebase();
+    const roomRef = doc(db, 'partyRooms', cleanRoomId);
+    const txOutcome = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) {
+        return { ok: false, status: 404, error: '指定された部屋が見つかりません。' };
+      }
+      const joinRes = applyStaticJoinPartyRoom(snap.data(), memberRecord);
+      if (!joinRes.ok) {
+        return joinRes;
+      }
+      if (!joinRes.alreadyJoined) {
+        tx.update(roomRef, {
+          ...joinRes.nextDoc,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      return { ok: true, status: 200, docData: joinRes.nextDoc };
+    });
+
+    if (!txOutcome.ok) {
+      return {
+        ok: false,
+        status: txOutcome.status || 400,
+        data: { ok: false, error: txOutcome.error || '部屋に入れませんでした。' },
+      };
+    }
+
+    saveStaticPartySession({
+      roomId: cleanRoomId,
+      memberId: memberRecord.memberId,
+      tabProfileKey: memberRecord.tabProfileKey,
+      username: memberRecord.username,
+    });
+    await startStaticRoomListener(cleanRoomId, txOutcome.docData);
+    const normalized = normalizeStaticPartyRoom(txOutcome.docData, { includeBattle: false });
+    return { ok: true, status: 200, data: { ok: true, room: normalized } };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `partyRooms/${cleanRoomId}`);
+  }
 }
 
 export async function leavePartyRoom(roomId) {
-  return callPartyApi(`/api/party/rooms/${encodeURIComponent(roomId)}/leave`, 'POST', {});
+  const mode = await ensurePartyBackendMode();
+  if (mode === 'server') {
+    const res = await callPartyApi(`/api/party/rooms/${encodeURIComponent(roomId)}/leave`, 'POST', {});
+    if (res.backendAvailable) return res;
+  }
+  return staticLeaveRoomById(roomId || activeStaticRoomId, 'left');
 }
 
 export function sendPartyUnloadLeave() {
   if (!memoryPartyClientId) return;
-  const payload = JSON.stringify({
-    clientId: memoryPartyClientId,
-    tabProfileKey: getPartyTabProfileKey(),
-  });
-  try {
-    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
-      const sent = navigator.sendBeacon(
-        '/api/party/leave',
-        new Blob([payload], { type: 'text/plain;charset=UTF-8' })
-      );
-      if (sent) return;
+
+  if (detectedBackendMode === 'server') {
+    const payload = JSON.stringify({
+      clientId: memoryPartyClientId,
+      tabProfileKey: getPartyTabProfileKey(),
+    });
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+        const sent = navigator.sendBeacon(
+          '/api/party/leave',
+          new Blob([payload], { type: 'text/plain;charset=UTF-8' })
+        );
+        if (sent) return;
+      }
+    } catch {
+      // Fallback below
     }
-  } catch {
-    // Fallback below
+    try {
+      fetch('/api/party/leave', {
+        method: 'POST',
+        keepalive: true,
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+        body: payload,
+      }).catch(() => {});
+    } catch {
+      // Ignore unload errors
+    }
+    return;
   }
-  try {
-    fetch('/api/party/leave', {
-      method: 'POST',
-      keepalive: true,
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-      body: payload,
-    }).catch(() => {});
-  } catch {
-    // Ignore unload errors
+
+  // Static mode (GitHub Pages): keep sessionStorage intact so reload boot cleanup acts as backup,
+  // AND fire a keepalive Firestore REST :commit for immediate tab-close / reload exit!
+  if (activeStaticRoomId && cachedActiveStaticRoomRaw && firebaseConfigInstance) {
+    try {
+      const commitBody = buildStaticPartyUnloadCommitBody({
+        projectId: firebaseConfigInstance.projectId,
+        databaseId: firebaseConfigInstance.firestoreDatabaseId || '(default)',
+        roomDoc: cachedActiveStaticRoomRaw,
+        clientId: memoryPartyClientId,
+        tabProfileKey: getPartyTabProfileKey(),
+      });
+      if (commitBody) {
+        const dbName = encodeURIComponent(firebaseConfigInstance.firestoreDatabaseId || '(default)');
+        const projectId = encodeURIComponent(firebaseConfigInstance.projectId);
+        const apiKey = encodeURIComponent(firebaseConfigInstance.apiKey || '');
+        const commitUrl = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${dbName}/documents:commit?key=${apiKey}`;
+        fetch(commitUrl, {
+          method: 'POST',
+          keepalive: true,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(commitBody),
+        }).catch(() => {});
+      }
+    } catch {
+      // Boot sessionStorage cleanup handles reload fallback
+    }
   }
 }
 
 export async function syncPartyProfile(roomId, payload) {
-  return callPartyApi(`/api/party/rooms/${encodeURIComponent(roomId)}/sync-profile`, 'POST', payload);
+  const mode = await ensurePartyBackendMode();
+  if (mode === 'server') {
+    const res = await callPartyApi(
+      `/api/party/rooms/${encodeURIComponent(roomId)}/sync-profile`,
+      'POST',
+      payload
+    );
+    if (res.backendAvailable) return res;
+  }
+
+  const cleanRoomId = sanitizePartyTokenId(roomId);
+  if (!cleanRoomId) return { ok: false, status: 400, data: { ok: false } };
+  const memberPatch = buildSelfStaticMember(payload);
+
+  try {
+    const { db } = await ensureFirebase();
+    const roomRef = doc(db, 'partyRooms', cleanRoomId);
+    const txOutcome = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) {
+        return { ok: false, status: 404, error: '部屋が見つかりません。' };
+      }
+      const syncRes = applyStaticSyncProfile(snap.data(), {
+        clientId: memberPatch.memberId,
+        memberPatch,
+      });
+      if (!syncRes.ok) return syncRes;
+      tx.update(roomRef, {
+        ...syncRes.nextDoc,
+        updatedAt: serverTimestamp(),
+      });
+      return { ok: true, status: 200, docData: syncRes.nextDoc };
+    });
+    if (!txOutcome.ok) {
+      return { ok: false, status: txOutcome.status, data: { ok: false, error: txOutcome.error } };
+    }
+    cachedActiveStaticRoomRaw = txOutcome.docData;
+    lastHandledStaticSeqByRoom.set(cleanRoomId, Number(txOutcome.docData.eventSeq) || 0);
+    return {
+      ok: true,
+      status: 200,
+      data: { ok: true, room: normalizeStaticPartyRoom(txOutcome.docData, { includeBattle: false }) },
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `partyRooms/${cleanRoomId}`);
+  }
+}
+
+async function staticKickOrBanMember(roomId, targetMemberId, actionMode) {
+  const cleanRoomId = sanitizePartyTokenId(roomId);
+  if (!cleanRoomId) {
+    return { ok: false, status: 400, data: { ok: false, error: '部屋IDが不正です。' } };
+  }
+  const actorClientId = getPartyClientId();
+  try {
+    const { db } = await ensureFirebase();
+    const roomRef = doc(db, 'partyRooms', cleanRoomId);
+    const txOutcome = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) {
+        return { ok: false, status: 404, error: '部屋が見つかりません。' };
+      }
+      const res = applyStaticKickOrBanMember(snap.data(), {
+        actorClientId,
+        targetMemberId,
+        mode: actionMode,
+      });
+      if (!res.ok) return res;
+      tx.update(roomRef, {
+        ...res.nextDoc,
+        updatedAt: serverTimestamp(),
+      });
+      return { ok: true, status: 200, docData: res.nextDoc };
+    });
+    if (!txOutcome.ok) {
+      return { ok: false, status: txOutcome.status, data: { ok: false, error: txOutcome.error } };
+    }
+    cachedActiveStaticRoomRaw = txOutcome.docData;
+    return {
+      ok: true,
+      status: 200,
+      data: { ok: true, room: normalizeStaticPartyRoom(txOutcome.docData, { includeBattle: false }) },
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `partyRooms/${cleanRoomId}`);
+  }
 }
 
 export async function kickPartyMember(roomId, targetMemberId) {
-  return callPartyApi(`/api/party/rooms/${encodeURIComponent(roomId)}/kick`, 'POST', { targetMemberId });
+  const mode = await ensurePartyBackendMode();
+  if (mode === 'server') {
+    const res = await callPartyApi(
+      `/api/party/rooms/${encodeURIComponent(roomId)}/kick`,
+      'POST',
+      { targetMemberId }
+    );
+    if (res.backendAvailable) return res;
+  }
+  return staticKickOrBanMember(roomId, targetMemberId, 'kick');
 }
 
 export async function banPartyMember(roomId, targetMemberId) {
-  return callPartyApi(`/api/party/rooms/${encodeURIComponent(roomId)}/ban`, 'POST', { targetMemberId });
+  const mode = await ensurePartyBackendMode();
+  if (mode === 'server') {
+    const res = await callPartyApi(
+      `/api/party/rooms/${encodeURIComponent(roomId)}/ban`,
+      'POST',
+      { targetMemberId }
+    );
+    if (res.backendAvailable) return res;
+  }
+  return staticKickOrBanMember(roomId, targetMemberId, 'ban');
 }
 
 export async function startPartyBattle(roomId) {
-  return callPartyApi(`/api/party/rooms/${encodeURIComponent(roomId)}/start`, 'POST', {});
+  const mode = await ensurePartyBackendMode();
+  if (mode === 'server') {
+    const res = await callPartyApi(`/api/party/rooms/${encodeURIComponent(roomId)}/start`, 'POST', {});
+    if (res.backendAvailable) return res;
+  }
+
+  const cleanRoomId = sanitizePartyTokenId(roomId);
+  const actorClientId = getPartyClientId();
+  const battleId = `pb_${generateRandomHexId24().slice(0, 12)}`;
+
+  try {
+    const { db } = await ensureFirebase();
+    const roomRef = doc(db, 'partyRooms', cleanRoomId);
+    const txOutcome = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) {
+        return { ok: false, status: 404, error: '部屋が見つかりません。' };
+      }
+      const startRes = applyStaticStartBattle(snap.data(), {
+        actorClientId,
+        battleId,
+        catalog: BALL_CATALOG,
+      });
+      if (!startRes.ok) return startRes;
+      tx.update(roomRef, {
+        ...startRes.nextDoc,
+        updatedAt: serverTimestamp(),
+      });
+      return { ok: true, status: 200, docData: startRes.nextDoc, battle: startRes.battle };
+    });
+
+    if (!txOutcome.ok) {
+      return { ok: false, status: txOutcome.status, data: { ok: false, error: txOutcome.error } };
+    }
+    cachedActiveStaticRoomRaw = txOutcome.docData;
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        ok: true,
+        room: normalizeStaticPartyRoom(txOutcome.docData, { includeBattle: false }),
+        battle: txOutcome.battle,
+      },
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `partyRooms/${cleanRoomId}`);
+  }
 }
 
 export async function submitPartyWordComplete(roomId, payload) {
-  return callPartyApi(`/api/party/rooms/${encodeURIComponent(roomId)}/battle/word`, 'POST', payload);
+  const mode = await ensurePartyBackendMode();
+  if (mode === 'server') {
+    const res = await callPartyApi(
+      `/api/party/rooms/${encodeURIComponent(roomId)}/battle/word`,
+      'POST',
+      payload
+    );
+    if (res.backendAvailable) return res;
+  }
+
+  const cleanRoomId = sanitizePartyTokenId(roomId);
+  const clientId = getPartyClientId();
+  try {
+    const { db } = await ensureFirebase();
+    const roomRef = doc(db, 'partyRooms', cleanRoomId);
+    const txOutcome = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) {
+        return { ok: false, status: 404, alreadyResolved: true };
+      }
+      const res = applyStaticBattleWord(snap.data(), {
+        clientId,
+        battleId: payload?.battleId,
+        roundIndex: payload?.roundIndex,
+        typingMultiplier: payload?.typingMultiplier,
+        hadMistake: payload?.hadMistake,
+      });
+      if (!res.ok) return res;
+      if (res.alreadyResolved) return res;
+      tx.update(roomRef, {
+        ...res.nextDoc,
+        updatedAt: serverTimestamp(),
+      });
+      return { ok: true, status: 200, alreadyResolved: false, finished: res.finished, docData: res.nextDoc };
+    });
+
+    if (!txOutcome.ok) {
+      return { ok: false, status: txOutcome.status || 409, data: { ok: false, alreadyResolved: true } };
+    }
+    if (txOutcome.docData) {
+      cachedActiveStaticRoomRaw = txOutcome.docData;
+    }
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        ok: true,
+        alreadyResolved: Boolean(txOutcome.alreadyResolved),
+        finished: Boolean(txOutcome.finished),
+      },
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `partyRooms/${cleanRoomId}`);
+  }
 }
 
 export async function submitPartyMistake(roomId, payload) {
-  return callPartyApi(`/api/party/rooms/${encodeURIComponent(roomId)}/battle/mistake`, 'POST', payload);
+  const mode = await ensurePartyBackendMode();
+  if (mode === 'server') {
+    const res = await callPartyApi(
+      `/api/party/rooms/${encodeURIComponent(roomId)}/battle/mistake`,
+      'POST',
+      payload
+    );
+    if (res.backendAvailable) return res;
+  }
+
+  const cleanRoomId = sanitizePartyTokenId(roomId);
+  const clientId = getPartyClientId();
+  try {
+    const { db } = await ensureFirebase();
+    const roomRef = doc(db, 'partyRooms', cleanRoomId);
+    const txOutcome = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) {
+        return { ok: true, triggered: false };
+      }
+      const res = applyStaticBattleMistake(snap.data(), {
+        clientId,
+        battleId: payload?.battleId,
+        roundIndex: payload?.roundIndex,
+      });
+      if (!res.ok || !res.triggered) return res;
+      tx.update(roomRef, {
+        ...res.nextDoc,
+        updatedAt: serverTimestamp(),
+      });
+      return { ok: true, triggered: true, ended: Boolean(res.ended), docData: res.nextDoc };
+    });
+
+    if (txOutcome.docData) {
+      cachedActiveStaticRoomRaw = txOutcome.docData;
+    }
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        ok: true,
+        triggered: Boolean(txOutcome.triggered),
+        ended: Boolean(txOutcome.ended),
+      },
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `partyRooms/${cleanRoomId}`);
+  }
 }
+
 

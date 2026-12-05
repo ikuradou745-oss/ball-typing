@@ -40,10 +40,12 @@ import {
   PARTY_MAX_MEMBERS,
   applyPartyBattleMistake,
   createPartyBattleState,
+  encodeAvatarHex,
   resolveMemberHighestRarity,
   sanitizeEquippedBalls,
   sanitizePartyRoomName,
   simulatePartyCombatRound,
+  stripUndefinedDeep,
 } from './lib/partyHelpers.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1053,7 +1055,24 @@ async function syncPartyRoomToFirestore(room, { isClosed = false } = {}) {
       0,
       PARTY_BANNED_LIMIT
     );
-    const memberNames = room.members.slice(0, PARTY_MAX_MEMBERS).map((m) => m.username);
+    const activeMembers = isClosed ? [] : room.members.slice(0, PARTY_MAX_MEMBERS);
+    const memberNames = activeMembers.map((m) => m.username);
+    const members = activeMembers.map((m) => ({
+      memberId: m.memberId,
+      tabProfileKey: m.tabProfileKey || m.memberId,
+      visitorId: m.visitorId || '',
+      username: m.username,
+      isAdminVerified: Boolean(m.isAdminVerified),
+      avatarHex: encodeAvatarHex(m.pixels),
+      equippedBalls: [...m.equippedBalls],
+      highestRarity: m.highestRarity || 'common',
+    }));
+    const nextEventSeq = Number(room.eventSeq) || 0;
+    const battlePayload =
+      !isClosed && room.battle && room.battle.status && room.battle.status !== 'none'
+        ? stripUndefinedDeep(room.battle)
+        : { status: 'none' };
+    const lastEventPayload = { seq: nextEventSeq, type: 'server_sync' };
     const basePayload = {
       roomId: room.roomId,
       roomName: room.roomName,
@@ -1062,9 +1081,13 @@ async function syncPartyRoomToFirestore(room, { isClosed = false } = {}) {
       maxMembers: PARTY_MAX_MEMBERS,
       memberCount: memberNames.length,
       memberNames,
+      members,
       bannedIds,
       status: isClosed ? 'closed' : room.status,
       lobbyScope: isClosed ? 'closed_party' : PARTY_LOBBY_SCOPE,
+      battle: battlePayload,
+      eventSeq: nextEventSeq,
+      lastEvent: lastEventPayload,
       serverAuth: FIRESTORE_SERVER_AUTH,
       updatedAt: serverTimestamp(),
     };
@@ -1081,9 +1104,13 @@ async function syncPartyRoomToFirestore(room, { isClosed = false } = {}) {
         leaderName: basePayload.leaderName,
         memberCount: basePayload.memberCount,
         memberNames: basePayload.memberNames,
+        members: basePayload.members,
         bannedIds: basePayload.bannedIds,
         status: basePayload.status,
         lobbyScope: basePayload.lobbyScope,
+        battle: basePayload.battle,
+        eventSeq: basePayload.eventSeq,
+        lastEvent: basePayload.lastEvent,
         updatedAt: serverTimestamp(),
       });
     }

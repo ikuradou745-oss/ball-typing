@@ -14,6 +14,7 @@ import {
   SURVEY_CONTENT_MAX,
   SURVEY_DAILY_LIMIT,
   banPartyMember,
+  cleanupStaleStaticPartyOnBoot,
   connectPartyStream,
   createPartyRoom,
   disconnectPartyStream,
@@ -3920,6 +3921,9 @@ async function handleCreatePartyRoom() {
   } finally {
     isPartyActionBusy = false;
     if (partyCreateBtn) partyCreateBtn.disabled = false;
+    if (currentScreen === 'party') {
+      renderPartyScreen();
+    }
   }
 }
 
@@ -5450,6 +5454,7 @@ if (savedBattleOnLoad) {
   openBattleResumeModal(savedBattleOnLoad);
 }
 ensureFirebase().catch(() => {});
+cleanupStaleStaticPartyOnBoot().catch(() => {});
 const initialStatusSeq = ++adminStatusReqSeq;
 fetchAdminStatus()
   .then((authed) => {

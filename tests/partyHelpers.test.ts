@@ -5,12 +5,27 @@ import { TYPING_WORDS } from '../lib/typingComboHelpers.js';
 import { advancePityOnBattleWin, normalizePityWins } from '../lib/ballProgressHelpers.js';
 import {
   PARTY_MAX_MEMBERS,
+  applyStaticBattleMistake,
+  applyStaticBattleWord,
+  applyStaticJoinPartyRoom,
+  applyStaticKickOrBanMember,
+  applyStaticLeavePartyRoom,
+  applyStaticStartBattle,
+  applyStaticSyncProfile,
   buildPartyEnemyTeamBalls,
+  buildStaticPartyMemberRecord,
+  buildStaticPartyUnloadCommitBody,
   createPartyBattleState,
+  createStaticPartyRoomDoc,
+  decodeAvatarHex,
+  encodeAvatarHex,
   getPartyHighestRarity,
   groupUnitsIntoRows,
+  normalizeStaticPartyRoom,
   sanitizePartyRoomName,
   simulatePartyCombatRound,
+  stripUndefinedDeep,
+  toFirestoreRestValue,
 } from '../lib/partyHelpers.js';
 
 test('TYPING_WORDS contains only the 8 updated Japanese food words', () => {
@@ -162,4 +177,227 @@ test('simulatePartyCombatRound triggers Magician Ball sequentially fire -> ice -
 test('sanitizePartyRoomName trims and falls back to leader room name', () => {
   assert.equal(sanitizePartyRoomName('   みんなで遊ぶ部屋 \n', 'Aさん'), 'みんなで遊ぶ部屋');
   assert.equal(sanitizePartyRoomName('', 'Aさん'), 'Aさんの部屋');
+});
+
+test('encodeAvatarHex and decodeAvatarHex round-trip 16x16 pixel grids and stripUndefinedDeep cleans undefined', () => {
+  const pixels = Array.from({ length: 256 }, (_, idx) => (idx % 2 === 0 ? '#123abc' : '#f0e'));
+  const hex = encodeAvatarHex(pixels);
+  assert.equal(hex.length, 1536);
+  const decoded = decodeAvatarHex(hex);
+  assert.equal(decoded?.length, 256);
+  assert.equal(decoded?.[0], '#123ABC');
+  assert.equal(decoded?.[1], '#FF00EE');
+
+  const fakeTimestamp = { seconds: 1700000000, nanoseconds: 0, toMillis: () => 1700000000000 };
+  const cleaned = stripUndefinedDeep({
+    a: 1,
+    b: undefined,
+    createdAt: fakeTimestamp,
+    nested: { ok: true, drop: undefined },
+    arr: [1, undefined],
+  });
+  assert.deepEqual(cleaned, {
+    a: 1,
+    createdAt: fakeTimestamp,
+    nested: { ok: true },
+    arr: [1, null],
+  });
+  assert.equal(cleaned.createdAt, fakeTimestamp);
+});
+
+test('static Firestore room lifecycle supports create, join (max 4), kick vs ban, profile sync, battle round/mistake, and leave abort/close', () => {
+  const makeMember = (id, tabKey, visitorId, name, extra = {}) =>
+    buildStaticPartyMemberRecord(
+      {
+        clientId: id,
+        tabProfileKey: tabKey,
+        visitorId,
+        username: name,
+        equippedBalls: extra.equippedBalls || ['sponge_ball'],
+        ownedBalls: extra.ownedBalls || ['sponge_ball'],
+        pixels: Array(256).fill('#112233'),
+      },
+      BALL_CATALOG
+    );
+
+  const leader = makeMember('pc_leader', 'pt_leader', 'vis_leader', 'Aさん');
+  let roomDoc = createStaticPartyRoomDoc({
+    roomId: 'room_test_1',
+    roomName: '静的部屋',
+    leaderMember: leader,
+    serverAuth: 'bt_srv_auth_test',
+  });
+  assert.equal(roomDoc.status, 'waiting');
+  assert.equal(roomDoc.memberCount, 1);
+  assert.deepEqual(roomDoc.battle, { status: 'none' });
+
+  // Joiners B, C, D succeed; E fails at max 4
+  const b = makeMember('pc_b', 'pt_b', 'vis_b', 'Bさん', {
+    equippedBalls: ['laser_ball'],
+    ownedBalls: ['sponge_ball', 'laser_ball'],
+  });
+  const c = makeMember('pc_c', 'pt_c', 'vis_c', 'Cさん');
+  const d = makeMember('pc_d', 'pt_d', 'vis_d', 'Dさん');
+  const e = makeMember('pc_e', 'pt_e', 'vis_e', 'Eさん');
+
+  for (const m of [b, c, d]) {
+    const res = applyStaticJoinPartyRoom(roomDoc, m);
+    assert.equal(res.ok, true);
+    roomDoc = res.nextDoc;
+  }
+  assert.equal(roomDoc.memberCount, 4);
+
+  const fullRes = applyStaticJoinPartyRoom(roomDoc, e);
+  assert.equal(fullRes.ok, false);
+  assert.equal(fullRes.status, 409);
+
+  // Kick D (can rejoin with a new memberId)
+  const kickRes = applyStaticKickOrBanMember(roomDoc, {
+    actorClientId: 'pc_leader',
+    targetMemberId: 'pc_d',
+    mode: 'kick',
+  });
+  assert.equal(kickRes.ok, true);
+  roomDoc = kickRes.nextDoc;
+  assert.equal(roomDoc.lastEvent.type, 'party_kicked');
+  const rejoinAfterKick = applyStaticJoinPartyRoom(
+    roomDoc,
+    makeMember('pc_d2', 'pt_d', 'vis_d', 'Dさん')
+  );
+  assert.equal(rejoinAfterKick.ok, true);
+  roomDoc = rejoinAfterKick.nextDoc;
+
+  // Ban C (cannot rejoin even with new memberId or different tab with same visitorId)
+  const banRes = applyStaticKickOrBanMember(roomDoc, {
+    actorClientId: 'pc_leader',
+    targetMemberId: 'pc_c',
+    mode: 'ban',
+  });
+  assert.equal(banRes.ok, true);
+  roomDoc = banRes.nextDoc;
+  assert.equal(roomDoc.lastEvent.type, 'party_banned');
+  const blockedJoin = applyStaticJoinPartyRoom(
+    roomDoc,
+    makeMember('pc_c2', 'pt_other', 'vis_c', 'Cさん')
+  );
+  assert.equal(blockedJoin.ok, false);
+  assert.equal(blockedJoin.status, 403);
+
+  // Profile sync updates leader equipped balls
+  const syncRes = applyStaticSyncProfile(roomDoc, {
+    clientId: 'pc_leader',
+    memberPatch: makeMember('pc_leader', 'pt_leader', 'vis_leader', 'A改', {
+      equippedBalls: ['rubber_ball'],
+    }),
+  });
+  assert.equal(syncRes.ok, true);
+  roomDoc = syncRes.nextDoc;
+  assert.equal(roomDoc.leaderName, 'A改');
+
+  // Start battle
+  const startRes = applyStaticStartBattle(roomDoc, {
+    actorClientId: 'pc_leader',
+    battleId: 'pb_static_1',
+    catalog: BALL_CATALOG,
+    rng: () => 0,
+  });
+  assert.equal(startRes.ok, true);
+  roomDoc = startRes.nextDoc;
+  assert.equal(roomDoc.status, 'in_battle');
+  assert.equal(roomDoc.lastEvent.type, 'party_battle_started');
+
+  // Duplicate roundIndex submission resolves idempotently
+  const round0Res = applyStaticBattleWord(roomDoc, {
+    clientId: 'pc_b',
+    battleId: 'pb_static_1',
+    roundIndex: 0,
+    typingMultiplier: 1.5,
+    hadMistake: false,
+    rng: () => 0.5,
+  });
+  assert.equal(round0Res.ok, true);
+  assert.equal(round0Res.alreadyResolved, false);
+  roomDoc = round0Res.nextDoc;
+
+  const staleRes = applyStaticBattleWord(roomDoc, {
+    clientId: 'pc_leader',
+    battleId: 'pb_static_1',
+    roundIndex: 0,
+  });
+  assert.equal(staleRes.alreadyResolved, true);
+
+  // Mistake check executes safely even if front unit isn't one-shot (triggered false cleanly)
+  const mistakeRes = applyStaticBattleMistake(roomDoc, {
+    clientId: 'pc_leader',
+    battleId: 'pb_static_1',
+    roundIndex: roomDoc.battle.roundIndex,
+  });
+  assert.equal(mistakeRes.ok, true);
+
+  // Member D2 leaves during battle -> battle aborts immediately, room returns to waiting
+  const leaveAbort = applyStaticLeavePartyRoom(roomDoc, {
+    clientId: 'pc_d2',
+    reason: 'reload',
+  });
+  assert.equal(leaveAbort.changed, true);
+  assert.equal(leaveAbort.wasInBattle, true);
+  roomDoc = leaveAbort.nextDoc;
+  assert.equal(roomDoc.status, 'waiting');
+  assert.equal(roomDoc.lastEvent.type, 'party_battle_aborted');
+
+  // Leader leaves -> B promoted to leader; then B leaves -> room closes preserving valid leaderId/leaderName
+  const leaderLeave = applyStaticLeavePartyRoom(roomDoc, { clientId: 'pc_leader' });
+  roomDoc = leaderLeave.nextDoc;
+  assert.equal(roomDoc.leaderId, 'pc_b');
+  assert.equal(roomDoc.memberCount, 1);
+
+  const normalizedMid = normalizeStaticPartyRoom(roomDoc);
+  assert.equal(normalizedMid?.members[0].isLeader, true);
+
+  const lastLeave = applyStaticLeavePartyRoom(roomDoc, { clientId: 'pc_b' });
+  roomDoc = lastLeave.nextDoc;
+  assert.equal(roomDoc.status, 'closed');
+  assert.equal(roomDoc.lobbyScope, 'closed_party');
+  assert.equal(roomDoc.memberCount, 0);
+  assert.equal(roomDoc.leaderId, 'pc_b');
+});
+
+test('buildStaticPartyUnloadCommitBody and toFirestoreRestValue produce valid Firestore REST commit payload', () => {
+  assert.deepEqual(toFirestoreRestValue(42), { integerValue: '42' });
+  assert.deepEqual(toFirestoreRestValue(1.5), { doubleValue: 1.5 });
+  assert.deepEqual(toFirestoreRestValue(true), { booleanValue: true });
+  assert.deepEqual(toFirestoreRestValue(null), { nullValue: null });
+
+  const leader = buildStaticPartyMemberRecord(
+    {
+      clientId: 'pc_1',
+      tabProfileKey: 'pt_1',
+      visitorId: 'vis_1',
+      username: 'Aさん',
+      equippedBalls: ['sponge_ball'],
+    },
+    BALL_CATALOG
+  );
+  const roomDoc = createStaticPartyRoomDoc({
+    roomId: 'room_rest_1',
+    roomName: 'RESTテスト',
+    leaderMember: leader,
+    serverAuth: 'bt_srv',
+  });
+
+  const commitBody = buildStaticPartyUnloadCommitBody({
+    projectId: 'emergent-joy-52ts5',
+    databaseId: 'ai-studio-db',
+    roomDoc,
+    clientId: 'pc_1',
+    tabProfileKey: 'pt_1',
+  });
+  assert.ok(commitBody);
+  assert.equal(commitBody.writes.length, 1);
+  assert.equal(
+    commitBody.writes[0].update.name,
+    'projects/emergent-joy-52ts5/databases/ai-studio-db/documents/partyRooms/room_rest_1'
+  );
+  assert.equal(commitBody.writes[0].update.fields.status.stringValue, 'closed');
+  assert.equal(commitBody.writes[0].updateTransforms[0].setToServerValue, 'REQUEST_TIME');
 });

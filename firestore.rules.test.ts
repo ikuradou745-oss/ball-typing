@@ -96,10 +96,26 @@ export const DIRTY_DOZEN_CASES = [
   },
   {
     id: 13,
-    name: 'Direct Browser PartyRoom Spoofing Without Server Gate',
+    name: 'Direct Browser PartyRoom Spoofing Without App Gate',
     operation: 'create',
     path: '/partyRooms/room_fake',
     payload: { roomId: 'room_fake', roomName: 'Fake', leaderId: 'hacker', maxMembers: 4, memberCount: 1 },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 14,
+    name: 'Mutating Terminal Closed PartyRoom Rejected',
+    operation: 'update',
+    path: '/partyRooms/room_closed',
+    payload: { status: 'waiting', lobbyScope: 'public_party' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 15,
+    name: 'PartyRoom Member Overflow (>4) Rejected',
+    operation: 'update',
+    path: '/partyRooms/room_active',
+    payload: { memberCount: 5 },
     expected: 'PERMISSION_DENIED',
   },
 ];

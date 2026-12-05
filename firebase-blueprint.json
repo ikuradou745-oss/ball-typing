@@ -237,7 +237,7 @@
     },
     "PartyRoom": {
       "title": "PartyRoom",
-      "description": "Real-time multiplayer party room state synchronized by the authoritative server.",
+      "description": "Real-time multiplayer party room state synchronized in Firestore for cooperative VS mode.",
       "type": "object",
       "properties": {
         "roomId": {
@@ -277,6 +277,11 @@
           "items": { "type": "string" },
           "description": "Ordered list of current member display names."
         },
+        "members": {
+          "type": "array",
+          "items": { "type": "object" },
+          "description": "Ordered list (leader first) of party member profiles and equipped balls."
+        },
         "bannedIds": {
           "type": "array",
           "items": { "type": "string" },
@@ -292,9 +297,21 @@
           "description": "Query visibility scope for active rooms.",
           "enum": ["public_party", "closed_party"]
         },
+        "battle": {
+          "type": "object",
+          "description": "Current cooperative party battle state map (status='none' when idle)."
+        },
+        "eventSeq": {
+          "type": "integer",
+          "description": "Monotonically increasing sequence number for room and battle events."
+        },
+        "lastEvent": {
+          "type": "object",
+          "description": "Latest room or battle transition event payload for real-time clients."
+        },
         "serverAuth": {
           "type": "string",
-          "description": "Server-only write gate proof.",
+          "description": "Application write gate proof.",
           "minLength": 1,
           "maxLength": 128
         },
@@ -317,9 +334,13 @@
         "maxMembers",
         "memberCount",
         "memberNames",
+        "members",
         "bannedIds",
         "status",
         "lobbyScope",
+        "battle",
+        "eventSeq",
+        "lastEvent",
         "serverAuth",
         "createdAt",
         "updatedAt"

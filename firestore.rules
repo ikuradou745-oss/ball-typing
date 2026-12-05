@@ -137,9 +137,79 @@ service cloud.firestore {
         gateAfter.updatedAt == request.time;
     }
 
+    function isValidPartyMemberEntry(m) {
+      return m is map &&
+        m.keys().hasAll(['memberId', 'tabProfileKey', 'visitorId', 'username', 'isAdminVerified', 'avatarHex', 'equippedBalls', 'highestRarity']) &&
+        m.keys().hasOnly(['memberId', 'tabProfileKey', 'visitorId', 'username', 'isAdminVerified', 'avatarHex', 'equippedBalls', 'highestRarity', 'lastActiveAtMs']) &&
+        isValidId(m.memberId) &&
+        isValidId(m.tabProfileKey) &&
+        m.visitorId is string &&
+        m.visitorId.size() <= 128 &&
+        m.username is string &&
+        m.username.size() >= 1 &&
+        m.username.size() <= 20 &&
+        m.isAdminVerified is bool &&
+        m.avatarHex is string &&
+        m.avatarHex.size() <= 1600 &&
+        m.equippedBalls is list &&
+        m.equippedBalls.size() >= 1 &&
+        m.equippedBalls.size() <= 4 &&
+        m.equippedBalls[0] is string &&
+        m.equippedBalls[0].size() >= 1 &&
+        m.equippedBalls[0].size() <= 64 &&
+        m.highestRarity in ['common', 'uncommon', 'rare', 'super_rare', 'legend'];
+    }
+
+    function isIdlePartyBattle(b) {
+      return b is map &&
+        b.keys().hasAll(['status']) &&
+        b.keys().hasOnly(['status']) &&
+        b.status == 'none';
+    }
+
+    function isActivePartyBattle(b) {
+      return b is map &&
+        b.keys().hasAll(['battleId', 'isParty', 'status', 'roundIndex', 'turn', 'enemyRarity', 'playerTeam', 'enemyTeam', 'currentWord', 'wordsCompleted', 'perfectWordsCount', 'maxMultiplierReached']) &&
+        b.keys().hasOnly(['battleId', 'isParty', 'status', 'roundIndex', 'turn', 'enemyRarity', 'playerTeam', 'enemyTeam', 'currentWord', 'wordsCompleted', 'perfectWordsCount', 'maxMultiplierReached', 'winner', 'abortedReason', 'leftMemberName']) &&
+        b.status in ['active', 'finished', 'aborted'] &&
+        isValidId(b.battleId) &&
+        b.isParty is bool &&
+        b.isParty == true &&
+        b.roundIndex is int &&
+        b.roundIndex >= 0 &&
+        b.roundIndex <= 10000 &&
+        b.turn is string &&
+        b.turn.size() >= 1 &&
+        b.turn.size() <= 32 &&
+        b.enemyRarity in ['common', 'uncommon', 'rare', 'super_rare', 'legend'] &&
+        b.playerTeam is list &&
+        b.playerTeam.size() >= 1 &&
+        b.playerTeam.size() <= 40 &&
+        b.enemyTeam is list &&
+        b.enemyTeam.size() >= 1 &&
+        b.enemyTeam.size() <= 40 &&
+        b.currentWord is map;
+    }
+
+    function isValidPartyBattleMap(b) {
+      return isIdlePartyBattle(b) || isActivePartyBattle(b);
+    }
+
+    function isValidPartyEventMap(ev) {
+      return ev is map &&
+        ev.keys().hasAll(['seq', 'type']) &&
+        ev.keys().hasOnly(['seq', 'type', 'event', 'memberName', 'targetMemberId', 'actorMemberId', 'actorName', 'battleId', 'roundIndex', 'events', 'finished', 'ended', 'winner', 'leftMemberName', 'reason', 'roomName']) &&
+        ev.seq is int &&
+        ev.seq >= 0 &&
+        ev.type is string &&
+        ev.type.size() >= 1 &&
+        ev.type.size() <= 40 &&
+        (!('events' in ev) || (ev.events is list && ev.events.size() <= 50));
+    }
+
     function isValidPartyRoom(data, roomId) {
-      return data.keys().hasAll(['roomId', 'roomName', 'leaderId', 'leaderName', 'maxMembers', 'memberCount', 'memberNames', 'bannedIds', 'status', 'lobbyScope', 'serverAuth', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['roomId', 'roomName', 'leaderId', 'leaderName', 'maxMembers', 'memberCount', 'memberNames', 'bannedIds', 'status', 'lobbyScope', 'serverAuth', 'createdAt', 'updatedAt']) &&
+      return data.keys().hasAll(['roomId', 'roomName', 'leaderId', 'leaderName', 'maxMembers', 'memberCount', 'memberNames', 'members', 'bannedIds', 'status', 'lobbyScope', 'battle', 'eventSeq', 'lastEvent', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['roomId', 'roomName', 'leaderId', 'leaderName', 'maxMembers', 'memberCount', 'memberNames', 'members', 'bannedIds', 'status', 'lobbyScope', 'battle', 'eventSeq', 'lastEvent', 'serverAuth', 'createdAt', 'updatedAt']) &&
         isValidId(data.roomId) &&
         data.roomId == roomId &&
         data.roomName is string &&
@@ -155,13 +225,24 @@ service cloud.firestore {
         data.memberCount >= 0 &&
         data.memberCount <= 4 &&
         data.memberNames is list &&
+        data.memberNames.size() == data.memberCount &&
         data.memberNames.size() <= 4 &&
         (data.memberNames.size() == 0 || (data.memberNames[0] is string && data.memberNames[0].size() >= 1 && data.memberNames[0].size() <= 20)) &&
+        data.members is list &&
+        data.members.size() == data.memberCount &&
+        data.members.size() <= 4 &&
+        (data.members.size() == 0 || (isValidPartyMemberEntry(data.members[0]) && data.members[0].memberId == data.leaderId)) &&
         data.bannedIds is list &&
         data.bannedIds.size() <= 50 &&
         (data.bannedIds.size() == 0 || (data.bannedIds[0] is string && data.bannedIds[0].size() >= 1 && data.bannedIds[0].size() <= 128)) &&
         data.status in ['waiting', 'in_battle', 'closed'] &&
         data.lobbyScope in ['public_party', 'closed_party'] &&
+        ((data.status == 'closed' && data.lobbyScope == 'closed_party' && data.memberCount == 0) ||
+          (data.status != 'closed' && data.lobbyScope == 'public_party' && data.memberCount >= 1)) &&
+        isValidPartyBattleMap(data.battle) &&
+        data.eventSeq is int &&
+        data.eventSeq >= 0 &&
+        isValidPartyEventMap(data.lastEvent) &&
         isServerAuth(data.serverAuth) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
@@ -251,23 +332,52 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Server-authoritative real-time multiplayer party rooms
+    // Real-time multiplayer party rooms (supports both Express server sync and direct browser Firestore sync)
     match /partyRooms/{roomId} {
-      allow get: if false;
+      allow get: if isValidId(roomId) &&
+        (resource == null || resource.data.lobbyScope in ['public_party', 'closed_party']);
       allow list: if resource.data.lobbyScope == 'public_party';
       allow create: if isValidId(roomId) &&
         isValidPartyRoom(incoming(), roomId) &&
         incoming().createdAt == request.time &&
         incoming().status == 'waiting' &&
-        incoming().lobbyScope == 'public_party';
+        incoming().lobbyScope == 'public_party' &&
+        incoming().memberCount == 1 &&
+        incoming().eventSeq == 0;
       allow update: if isValidId(roomId) &&
         isValidPartyRoom(incoming(), roomId) &&
         existing().status != 'closed' &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['roomName', 'leaderId', 'leaderName', 'memberCount', 'memberNames', 'bannedIds', 'status', 'lobbyScope', 'updatedAt']) &&
         incoming().roomId == existing().roomId &&
         incoming().maxMembers == existing().maxMembers &&
         incoming().serverAuth == existing().serverAuth &&
-        incoming().createdAt == existing().createdAt;
+        incoming().createdAt == existing().createdAt && (
+          // Action: Room membership, kick/ban, profile sync, battle finish/abort, or closing empty room
+          (incoming().status in ['waiting', 'closed'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'roomName',
+              'leaderId',
+              'leaderName',
+              'memberCount',
+              'memberNames',
+              'members',
+              'bannedIds',
+              'status',
+              'lobbyScope',
+              'battle',
+              'eventSeq',
+              'lastEvent',
+              'updatedAt'
+            ])) ||
+          // Action: Start battle or resolve cooperative typing combat round / mistake
+          (incoming().status == 'in_battle' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'battle',
+              'eventSeq',
+              'lastEvent',
+              'updatedAt'
+            ]))
+        );
       allow delete: if false;
     }
   }
