@@ -145,6 +145,17 @@
             装備
           </button>
         </nav>
+
+        <!-- Christmas Event Widget -->
+        <div class="christmas-event-card arcade-card">
+          <div class="christmas-event-header">🎄クリスマスイベント🎄</div>
+          <div class="christmas-event-desc">今日ログインした人が15人を超えたら制作スタート！！</div>
+          <div id="christmas-progress-wrap" class="christmas-progress-wrap">
+            <div id="christmas-progress-bar" class="christmas-progress-bar" style="width: 0%;"></div>
+            <span id="christmas-progress-text" class="christmas-progress-text">0 / 15 人</span>
+          </div>
+          <div id="christmas-achieved-badge" class="christmas-achieved-badge hidden">達成！</div>
+        </div>
       </main>
 
       <!-- Mode Selection Screen -->
@@ -1299,6 +1310,17 @@
     <div id="admin-title-banner" class="admin-title-banner hidden" role="status" aria-live="assertive">
       <p id="admin-title-banner-text" class="admin-title-banner-text arcade-outline-white"></p>
       <p id="admin-title-banner-meta" class="admin-title-banner-meta"></p>
+    </div>
+
+    <!-- Real-Time Admin /link Viewer Overlay -->
+    <div id="admin-link-overlay" class="admin-link-overlay hidden" role="region" aria-label="リンク表示エリア">
+      <div id="admin-link-card" class="admin-link-card size-max">
+        <div class="admin-link-header">
+          <span id="admin-link-title" class="admin-link-title">リンク表示</span>
+          <button id="admin-link-dismiss-btn" type="button" class="arcade-btn-sm mini-btn mini-btn-danger" aria-label="閉じる">✕</button>
+        </div>
+        <div id="admin-link-body" class="admin-link-body"></div>
+      </div>
     </div>
 
     <!-- Real-Time /giveball Notification Toast -->

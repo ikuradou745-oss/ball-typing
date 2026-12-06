@@ -289,3 +289,47 @@ test('buildAdminCommandDoc, normalizeAdminCommandDoc, and shouldProcessAdminComm
     true
   );
 });
+
+test('parseAdminCommandScript parses /link command with content, size, visibility, and duration', () => {
+  const parsed = parseAdminCommandScript(
+    [
+      '/start true',
+      '/link Youtube max true 10000',
+      '/link https://www.youtube.com/embed/test large false',
+      '/link SimpleText medium true',
+    ].join('\n'),
+    BALL_CATALOG
+  );
+
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.commands.length, 3);
+
+  assert.equal(parsed.commands[0].type, 'link');
+  assert.equal(parsed.commands[0].linkContent, 'Youtube');
+  assert.equal(parsed.commands[0].linkSize, 'max');
+  assert.equal(parsed.commands[0].linkVisible, true);
+  assert.equal(parsed.commands[0].durationSec, 10000);
+
+  assert.equal(parsed.commands[1].linkContent, 'https://www.youtube.com/embed/test');
+  assert.equal(parsed.commands[1].linkSize, 'large');
+  assert.equal(parsed.commands[1].linkVisible, false);
+  assert.equal(parsed.commands[1].durationSec, 0); // infinite
+
+  const linkDoc = buildAdminCommandDoc({
+    commandId: 'cmd_link_1',
+    type: 'link',
+    linkContent: 'Youtube',
+    linkSize: 'max',
+    linkVisible: true,
+    durationSec: 10000,
+    issuerVisitorId: 'admin_1',
+    issuerName: '管理者',
+    serverAuth: 'srv',
+    adminChannel: 'ch',
+  });
+  assert.equal(linkDoc.type, 'link');
+  assert.equal(linkDoc.targetVisitorId, 'admin_1'); // self only
+  assert.equal(linkDoc.linkVisible, true);
+  assert.equal(linkDoc.durationSec, 10000);
+});
+

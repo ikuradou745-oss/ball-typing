@@ -4851,3 +4851,155 @@ body {
     animation: none;
   }
 }
+
+/* Christmas Event Widget */
+.christmas-event-card {
+  margin-top: 16px;
+  width: min(92vw, 320px);
+  padding: 12px 16px;
+  border-radius: 14px;
+  background-color: #fffdf7;
+  text-align: center;
+}
+
+.christmas-event-header {
+  font-size: 15px;
+  font-weight: 900;
+  color: #dc2626;
+  margin-bottom: 4px;
+}
+
+.christmas-event-desc {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #334155;
+  margin-bottom: 8px;
+}
+
+.christmas-progress-wrap {
+  position: relative;
+  width: 100%;
+  height: 22px;
+  background-color: #e2e8f0;
+  border: 2.5px solid #000000;
+  border-radius: 999px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.christmas-progress-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background-color: #22c55e;
+  transition: width 0.3s ease;
+}
+
+.christmas-progress-text {
+  position: relative;
+  z-index: 2;
+  font-size: 11px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.christmas-achieved-badge {
+  padding: 4px 14px;
+  background-color: #f6c116;
+  color: #000000;
+  border: 2.5px solid #000000;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 900;
+  display: inline-block;
+  box-shadow: 0 3px 0 #000000;
+}
+
+/* Admin Link Overlay */
+.admin-link-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background-color: rgba(0, 0, 0, 0.75);
+}
+
+.admin-link-card {
+  display: flex;
+  flex-direction: column;
+  background-color: #fffdf7;
+  border: 4px solid #000000;
+  border-radius: 18px;
+  box-shadow: 0 12px 0 #000000;
+  overflow: hidden;
+  transition: all 0.2s ease;
+}
+
+.admin-link-card.size-max {
+  width: 96vw;
+  height: 90vh;
+  max-width: 1400px;
+}
+
+.admin-link-card.size-large {
+  width: min(90vw, 900px);
+  height: 70vh;
+}
+
+.admin-link-card.size-medium {
+  width: min(85vw, 650px);
+  height: 50vh;
+}
+
+.admin-link-card.size-small {
+  width: min(80vw, 450px);
+  height: 35vh;
+}
+
+.admin-link-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background-color: #1e293b;
+  color: #ffffff;
+  border-bottom: 3px solid #000000;
+}
+
+.admin-link-title {
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.admin-link-body {
+  position: relative;
+  flex: 1;
+  background-color: #000000;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-link-body iframe,
+.admin-link-body embed,
+.admin-link-body object {
+  width: 100%;
+  height: 100%;
+  border: none;
+}
+
+.admin-link-content-text {
+  color: #ffffff;
+  font-size: 24px;
+  font-weight: 900;
+  text-align: center;
+  padding: 24px;
+  word-break: break-all;
+}

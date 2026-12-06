@@ -717,6 +717,17 @@ const adminTitleBannerText = document.getElementById('admin-title-banner-text');
 const adminTitleBannerMeta = document.getElementById('admin-title-banner-meta');
 const adminGrantToast = document.getElementById('admin-grant-toast');
 
+const christmasProgressBar = document.getElementById('christmas-progress-bar');
+const christmasProgressText = document.getElementById('christmas-progress-text');
+const christmasProgressWrap = document.getElementById('christmas-progress-wrap');
+const christmasAchievedBadge = document.getElementById('christmas-achieved-badge');
+
+const adminLinkOverlay = document.getElementById('admin-link-overlay');
+const adminLinkCard = document.getElementById('admin-link-card');
+const adminLinkTitle = document.getElementById('admin-link-title');
+const adminLinkBody = document.getElementById('admin-link-body');
+const adminLinkDismissBtn = document.getElementById('admin-link-dismiss-btn');
+
 const presenceModal = document.getElementById('presence-modal');
 const presenceXBtn = document.getElementById('presence-x-btn');
 const presenceCloseBtn = document.getElementById('presence-close-btn');
@@ -5088,6 +5099,82 @@ function grantBallToLocalPlayer(ballId, ballName, issuerName = '') {
   );
 }
 
+let adminLinkTimer = null;
+
+function showAdminLinkViewer(linkContent, linkSize, linkVisible, durationSec, issuerName = '') {
+  if (!adminLinkOverlay || !adminLinkCard || !adminLinkBody) return;
+  if (!linkVisible) {
+    closeAdminLinkViewer();
+    return;
+  }
+
+  if (adminLinkTimer) {
+    clearTimeout(adminLinkTimer);
+    adminLinkTimer = null;
+  }
+
+  adminLinkCard.className = `admin-link-card size-${linkSize || 'max'}`;
+  if (adminLinkTitle) {
+    adminLinkTitle.textContent = issuerName ? `管理者（${issuerName}）のリンク` : '管理者リンク';
+  }
+
+  adminLinkBody.innerHTML = '';
+  const cleanContent = String(linkContent || '').trim();
+
+  if (/^https?:\/\//i.test(cleanContent)) {
+    const iframe = document.createElement('iframe');
+    iframe.src = cleanContent;
+    iframe.sandbox = 'allow-scripts allow-same-origin allow-forms allow-popups';
+    adminLinkBody.appendChild(iframe);
+  } else {
+    const lower = cleanContent.toLowerCase();
+    if (lower === 'youtube' || lower.includes('youtube')) {
+      const iframe = document.createElement('iframe');
+      iframe.src = 'https://www.youtube.com/embed?autoplay=1';
+      iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
+      adminLinkBody.appendChild(iframe);
+    } else {
+      const div = document.createElement('div');
+      div.className = 'admin-link-content-text';
+      div.textContent = cleanContent;
+      adminLinkBody.appendChild(div);
+    }
+  }
+
+  adminLinkOverlay.classList.remove('hidden');
+  playOpenSound(profile.volume);
+
+  const dur = Number(durationSec) || 0;
+  if (dur > 0) {
+    adminLinkTimer = setTimeout(() => {
+      closeAdminLinkViewer();
+      adminLinkTimer = null;
+    }, dur * 1000);
+  }
+}
+
+function closeAdminLinkViewer() {
+  if (!adminLinkOverlay) return;
+  adminLinkOverlay.classList.add('hidden');
+  if (adminLinkBody) {
+    adminLinkBody.innerHTML = '';
+  }
+  if (adminLinkTimer) {
+    clearTimeout(adminLinkTimer);
+    adminLinkTimer = null;
+  }
+  playClickSound(profile.volume);
+}
+
+if (adminLinkDismissBtn) {
+  adminLinkDismissBtn.addEventListener('click', closeAdminLinkViewer);
+}
+if (adminLinkOverlay) {
+  adminLinkOverlay.addEventListener('click', (e) => {
+    if (e.target === adminLinkOverlay) closeAdminLinkViewer();
+  });
+}
+
 function executeIncomingAdminCommand(cmd) {
   const selfVisitorId = getSelfVisitorId();
   if (
@@ -5105,6 +5192,8 @@ function executeIncomingAdminCommand(cmd) {
     grantBallToLocalPlayer(cmd.ballId, cmd.ballName, cmd.issuerName);
   } else if (cmd.type === 'title') {
     showAdminTitleBanner(cmd.titleText, cmd.durationSec, cmd.issuerName);
+  } else if (cmd.type === 'link') {
+    showAdminLinkViewer(cmd.linkContent, cmd.linkSize, cmd.linkVisible, cmd.durationSec, cmd.issuerName);
   }
 }
 
@@ -5168,6 +5257,25 @@ async function handleAdminCommandExecute() {
     const preparedItems = [];
 
     for (const cmd of parsed.commands) {
+      if (cmd.type === 'link') {
+        const commandId = generateClientAdminCommandId();
+        const docDraft = buildAdminCommandDoc({
+          commandId,
+          type: 'link',
+          selectorType: 'self',
+          targetVisitorId: selfVisitorId,
+          targetName: profile.username,
+          linkContent: cmd.linkContent,
+          linkSize: cmd.linkSize,
+          linkVisible: cmd.linkVisible,
+          durationSec: cmd.durationSec,
+          issuerVisitorId: initialActorId,
+          issuerName: profile.username,
+        });
+        preparedItems.push({ docDraft, isSelfTarget: true, needsRemoteBroadcast: false });
+        continue;
+      }
+
       const targetRes = resolveSelectorTargets(cmd.selector, {
         selfVisitorId,
         selfUsername: profile.username,
@@ -5232,6 +5340,8 @@ async function handleAdminCommandExecute() {
         grantBallToLocalPlayer(d.ballId, d.ballName, d.issuerName);
       } else if (d.type === 'title') {
         showAdminTitleBanner(d.titleText, d.durationSec, d.issuerName);
+      } else if (d.type === 'link') {
+        showAdminLinkViewer(d.linkContent, d.linkSize, d.linkVisible, d.durationSec, d.issuerName);
       }
     }
 
@@ -5646,6 +5756,23 @@ function renderPresenceLists() {
     todayLogins.forEach((record) => {
       presenceTodayList.appendChild(buildPresenceListItem(record, false));
     });
+  }
+
+  const validChristmasLogins = todayLogins.filter((r) => r && r.username !== 'プレイヤー1');
+  const christmasCount = validChristmasLogins.length;
+  const isChristmasReached = christmasCount >= 15;
+  if (christmasProgressBar) {
+    const pct = Math.min(100, Math.round((christmasCount / 15) * 100));
+    christmasProgressBar.style.width = `${pct}%`;
+  }
+  if (christmasProgressText) {
+    christmasProgressText.textContent = `${christmasCount} / 15 人`;
+  }
+  if (christmasProgressWrap) {
+    christmasProgressWrap.classList.toggle('hidden', isChristmasReached);
+  }
+  if (christmasAchievedBadge) {
+    christmasAchievedBadge.classList.toggle('hidden', !isChristmasReached);
   }
 }
 
