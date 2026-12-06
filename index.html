@@ -992,8 +992,13 @@
               <span>管理者認証が付与されています</span>
             </div>
             <p class="admin-panel-desc">
-              名前の横に認証マークが表示され、アンケート一覧を閲覧できます。
+              名前の横に認証マークが表示され、アンケート一覧の閲覧や管理者コマンドが使えます。
             </p>
+            <div class="crown-command-entry">
+              <button id="open-admin-command-btn" type="button" class="arcade-btn btn-blue admin-command-entry-btn">
+                管理者コマンド
+              </button>
+            </div>
             <div class="survey-actions-row">
               <button id="crown-logout-btn" type="button" class="arcade-btn btn-white">
                 認証を解除する
@@ -1190,6 +1195,114 @@
         </div>
       </div>
     </div>
+
+    <!-- Admin Command Script & Manual Modal -->
+    <div
+      id="admin-command-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="admin-command-title"
+    >
+      <div class="arcade-card admin-cmd-dialog">
+        <div class="modal-header modal-header-between">
+          <h2 id="admin-command-title" class="modal-title arcade-outline-white">管理者コマンド</h2>
+          <button
+            id="admin-command-x-btn"
+            type="button"
+            class="arcade-btn-sm btn-close-x"
+            aria-label="閉じる"
+          >
+            <svg viewBox="0 0 24 24" class="icon-svg" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="admin-cmd-body">
+          <section class="admin-cmd-editor-card" aria-label="コマンドスクリプト入力">
+            <div class="admin-cmd-editor-header">
+              <label for="admin-cmd-script-input" class="field-label">スクリプト入力</label>
+              <span id="admin-cmd-mode-status" class="admin-cmd-status-tag admin-cmd-status-stopped">
+                コマンド停止中（/start true が必要）
+              </span>
+            </div>
+
+            <textarea
+              id="admin-cmd-script-input"
+              rows="6"
+              maxlength="4000"
+              spellcheck="false"
+              placeholder="/start true&#10;/giveball @m スポンジボール&#10;/title @a イベント開始！ 5"
+              class="admin-cmd-textarea"
+            ></textarea>
+
+            <p id="admin-cmd-feedback" class="survey-feedback hidden" role="status" aria-live="polite"></p>
+
+            <div class="admin-cmd-footer-bar">
+              <button id="admin-command-close-btn" type="button" class="arcade-btn btn-white admin-cmd-close-btn">
+                閉じる
+              </button>
+              <button id="admin-cmd-exec-btn" type="button" class="arcade-btn btn-green admin-cmd-exec-btn hidden">
+                実行
+              </button>
+            </div>
+          </section>
+
+          <section id="admin-cmd-manual" class="admin-cmd-manual" aria-label="管理者コマンド取扱書">
+            <h3 class="admin-cmd-manual-heading">取扱書（コマンドの使い方）</h3>
+
+            <div class="guide-card">
+              <h4 class="guide-card-title">1. /start（コマンドの有効化・停止）</h4>
+              <p class="guide-card-text">
+                まず先頭に <code>/start true</code> を書かないと、その後のコマンドは動作しません。<br />
+                <code>/start true</code> を入力すると右下に「<strong>実行</strong>」ボタンが出現し、<code>/start false</code> を入力するとコマンド機能が停止して「実行」ボタンが消えます。
+              </p>
+            </div>
+
+            <div class="guide-card">
+              <h4 class="guide-card-title">2. セレクター（対象プレイヤーの指定）</h4>
+              <ul class="admin-cmd-manual-list">
+                <li><code>@m</code> … 自分自身</li>
+                <li><code>@a</code> … 全員（オンライン中の全員）</li>
+                <li><code>@y[name=プレイヤー名]</code> … 指定した名前のプレイヤー（例：<code>@y[name=たろう]</code>）</li>
+              </ul>
+            </div>
+
+            <div class="guide-card guide-card-accent">
+              <h4 class="guide-card-title">3. 使用できるコマンド</h4>
+              <ul class="admin-cmd-manual-list">
+                <li>
+                  <code>/giveball &lt;セレクター&gt; &lt;ボール名&gt;</code><br />
+                  指定した対象にボールを1個付与します。（<code>@m</code>・<code>@y[name=...]</code>・<code>@a</code> 対応）<br />
+                  例：<code>/giveball @m マジシャンボール</code>
+                </li>
+                <li>
+                  <code>/title &lt;セレクター&gt; &lt;内容&gt; [表示時間]</code><br />
+                  指定した対象の画面に文字メッセージを大きく表示します。時間未指定は<strong>5秒間</strong>、最後に半角スペースと数字を入れると<strong>1〜15秒</strong>で指定できます。（空白を含む文章は <code>"..."</code> で囲むと安全です）<br />
+                  例：<code>/title @a イベント開始！ 8</code>
+                </li>
+              </ul>
+            </div>
+
+            <div class="guide-card">
+              <h4 class="guide-card-title">4. 指定できるボール名一覧</h4>
+              <div id="admin-cmd-ball-list" class="admin-cmd-ball-list"></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <!-- Real-Time Admin /title Floating Banner -->
+    <div id="admin-title-banner" class="admin-title-banner hidden" role="status" aria-live="assertive">
+      <p id="admin-title-banner-text" class="admin-title-banner-text arcade-outline-white"></p>
+      <p id="admin-title-banner-meta" class="admin-title-banner-meta"></p>
+    </div>
+
+    <!-- Real-Time /giveball Notification Toast -->
+    <div id="admin-grant-toast" class="admin-grant-toast hidden" role="status" aria-live="polite"></div>
 
     <script type="module" src="./app.js"></script>
   </body>

@@ -345,6 +345,113 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AdminCommand": {
+      "title": "AdminCommand",
+      "description": "Real-time administrator command events (/giveball, /title) validated in Firestore rules.",
+      "type": "object",
+      "properties": {
+        "commandId": {
+          "type": "string",
+          "description": "Unique identifier for the command event.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "type": {
+          "type": "string",
+          "description": "Executable command type.",
+          "enum": ["giveball", "title"]
+        },
+        "selectorType": {
+          "type": "string",
+          "description": "Target selector category.",
+          "enum": ["self", "all", "player"]
+        },
+        "targetVisitorId": {
+          "type": "string",
+          "description": "Target player visitorId, or '*' when selectorType is 'all'.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "targetName": {
+          "type": "string",
+          "description": "Display name of target or '全員'.",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "ballId": {
+          "type": "string",
+          "description": "Catalog ball ID for /giveball (empty for /title).",
+          "maxLength": 64
+        },
+        "ballName": {
+          "type": "string",
+          "description": "Catalog Japanese ball name for /giveball (empty for /title).",
+          "maxLength": 40
+        },
+        "titleText": {
+          "type": "string",
+          "description": "Title banner text for /title (empty for /giveball).",
+          "maxLength": 120
+        },
+        "durationSec": {
+          "type": "integer",
+          "description": "Banner display duration in seconds (1-15 for /title, 0 for /giveball).",
+          "minimum": 0,
+          "maximum": 15
+        },
+        "issuerVisitorId": {
+          "type": "string",
+          "description": "Admin visitorId registered in /admins/{visitorId} with verified=true.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "issuerName": {
+          "type": "string",
+          "description": "Username of the admin who issued the command.",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "commandScope": {
+          "type": "string",
+          "description": "Public command stream scope.",
+          "enum": ["public_command"]
+        },
+        "adminChannel": {
+          "type": "string",
+          "description": "Shared admin channel token.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "serverAuth": {
+          "type": "string",
+          "description": "Application write gate proof.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the command was dispatched."
+        }
+      },
+      "required": [
+        "commandId",
+        "type",
+        "selectorType",
+        "targetVisitorId",
+        "targetName",
+        "ballId",
+        "ballName",
+        "titleText",
+        "durationSec",
+        "issuerVisitorId",
+        "issuerName",
+        "commandScope",
+        "adminChannel",
+        "serverAuth",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -371,6 +478,10 @@
     "/partyRooms/{roomId}": {
       "schema": { "$ref": "#/entities/PartyRoom" },
       "description": "Real-time party rooms synced by the server for cooperative VS mode."
+    },
+    "/adminCommands/{commandId}": {
+      "schema": { "$ref": "#/entities/AdminCommand" },
+      "description": "Real-time administrator command events (/giveball, /title) for online clients."
     }
   }
 }

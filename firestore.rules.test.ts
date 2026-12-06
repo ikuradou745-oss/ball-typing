@@ -118,4 +118,20 @@ export const DIRTY_DOZEN_CASES = [
     payload: { memberCount: 5 },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    id: 16,
+    name: 'Unverified Admin Command Dispatch Rejected',
+    operation: 'create',
+    path: '/adminCommands/cmd_fake',
+    payload: { commandId: 'cmd_fake', type: 'giveball', issuerVisitorId: 'unverified_user', ballId: 'magician_ball' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 17,
+    name: 'AdminCommand Duration Overflow (>15s) or Update Rejected',
+    operation: 'create',
+    path: '/adminCommands/cmd_overflow',
+    payload: { commandId: 'cmd_overflow', type: 'title', titleText: 'Hi', durationSec: 30 },
+    expected: 'PERMISSION_DENIED',
+  },
 ];

@@ -249,6 +249,50 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
+    function isValidAdminCommand(data, commandId) {
+      return data.keys().hasAll(['commandId', 'type', 'selectorType', 'targetVisitorId', 'targetName', 'ballId', 'ballName', 'titleText', 'durationSec', 'issuerVisitorId', 'issuerName', 'commandScope', 'adminChannel', 'serverAuth', 'createdAt']) &&
+        data.keys().hasOnly(['commandId', 'type', 'selectorType', 'targetVisitorId', 'targetName', 'ballId', 'ballName', 'titleText', 'durationSec', 'issuerVisitorId', 'issuerName', 'commandScope', 'adminChannel', 'serverAuth', 'createdAt']) &&
+        isValidId(data.commandId) &&
+        data.commandId == commandId &&
+        data.type in ['giveball', 'title'] &&
+        data.selectorType in ['self', 'all', 'player'] &&
+        ((data.targetVisitorId == '*' && data.selectorType == 'all') ||
+          (isValidId(data.targetVisitorId) && data.selectorType != 'all')) &&
+        data.targetName is string &&
+        data.targetName.size() >= 1 &&
+        data.targetName.size() <= 20 &&
+        data.ballId is string &&
+        data.ballId.size() <= 64 &&
+        data.ballName is string &&
+        data.ballName.size() <= 40 &&
+        data.titleText is string &&
+        data.titleText.size() <= 120 &&
+        data.durationSec is int &&
+        data.durationSec >= 0 &&
+        data.durationSec <= 15 &&
+        ((data.type == 'giveball' &&
+          data.ballId.size() >= 1 &&
+          data.ballName.size() >= 1 &&
+          data.titleText.size() == 0 &&
+          data.durationSec == 0) ||
+          (data.type == 'title' &&
+            data.titleText.size() >= 1 &&
+            data.durationSec >= 1 &&
+            data.durationSec <= 15 &&
+            data.ballId.size() == 0 &&
+            data.ballName.size() == 0)) &&
+        isValidId(data.issuerVisitorId) &&
+        data.issuerName is string &&
+        data.issuerName.size() >= 1 &&
+        data.issuerName.size() <= 20 &&
+        data.commandScope is string &&
+        data.commandScope == 'public_command' &&
+        isAdminChannel(data.adminChannel) &&
+        isServerAuth(data.serverAuth) &&
+        data.createdAt is timestamp &&
+        data.createdAt == request.time;
+    }
+
     // Connection validation probe (get only for exact 'connection' doc)
     match /test/{docId} {
       allow get: if isValidId(docId) && docId == 'connection';
@@ -379,6 +423,17 @@ service cloud.firestore {
             ]))
         );
       allow delete: if false;
+    }
+
+    // Real-time administrator command events (/giveball, /title)
+    match /adminCommands/{commandId} {
+      allow get: if false;
+      allow list: if resource.data.commandScope == 'public_command';
+      allow create: if isValidId(commandId) &&
+        isValidAdminCommand(incoming(), commandId) &&
+        exists(/databases/$(database)/documents/admins/$(incoming().issuerVisitorId)) &&
+        get(/databases/$(database)/documents/admins/$(incoming().issuerVisitorId)).data.verified == true;
+      allow update, delete: if false;
     }
   }
 }

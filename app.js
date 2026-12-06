@@ -19,10 +19,12 @@ import {
   createPartyRoom,
   disconnectPartyStream,
   ensureFirebase,
+  ensureAdminFirestoreRecord,
   fetchAdminStatus,
   fetchAdminSurveys,
   fetchPartyRooms,
   fetchPresenceSnapshot,
+  getAdminCommandActorId,
   getJstDateParts,
   getMsUntilNextJstMidnight,
   getPartyClientId,
@@ -39,15 +41,27 @@ import {
   sendPresenceLeave,
   splitPresenceRecords,
   startPartyBattle,
+  submitAdminCommandDocs,
   submitPartyMistake,
   submitPartyWordComplete,
   submitSurveyFeedback,
+  subscribeAdminCommands,
   subscribeAdminSurveys,
   subscribePresence,
   syncPartyProfile,
   unregisterActiveTab,
   verifyAdminCodeOnServer,
 } from './firebaseClient.js';
+import {
+  TITLE_DURATION_DEFAULT_SEC,
+  TITLE_DURATION_MAX_SEC,
+  TITLE_DURATION_MIN_SEC,
+  buildAdminCommandDoc,
+  inspectAdminScriptState,
+  parseAdminCommandScript,
+  resolveSelectorTargets,
+  shouldProcessAdminCommand,
+} from './lib/adminCommandHelpers.js';
 import {
   TYPING_SHIELD_MAX,
   TYPING_WORDS,
@@ -688,6 +702,20 @@ const crownCancelBtn = document.getElementById('crown-cancel-btn');
 const crownCodeSubmitBtn = document.getElementById('crown-code-submit-btn');
 const crownLogoutBtn = document.getElementById('crown-logout-btn');
 const crownDoneBtn = document.getElementById('crown-done-btn');
+const openAdminCommandBtn = document.getElementById('open-admin-command-btn');
+
+const adminCommandModal = document.getElementById('admin-command-modal');
+const adminCommandXBtn = document.getElementById('admin-command-x-btn');
+const adminCommandCloseBtn = document.getElementById('admin-command-close-btn');
+const adminCmdScriptInput = document.getElementById('admin-cmd-script-input');
+const adminCmdModeStatus = document.getElementById('admin-cmd-mode-status');
+const adminCmdFeedback = document.getElementById('admin-cmd-feedback');
+const adminCmdExecBtn = document.getElementById('admin-cmd-exec-btn');
+const adminCmdBallList = document.getElementById('admin-cmd-ball-list');
+const adminTitleBanner = document.getElementById('admin-title-banner');
+const adminTitleBannerText = document.getElementById('admin-title-banner-text');
+const adminTitleBannerMeta = document.getElementById('admin-title-banner-meta');
+const adminGrantToast = document.getElementById('admin-grant-toast');
 
 const presenceModal = document.getElementById('presence-modal');
 const presenceXBtn = document.getElementById('presence-x-btn');
@@ -3345,6 +3373,7 @@ function handleTypingChar(rawChar) {
     !magicianChoiceModal.classList.contains('hidden') ||
     !surveyModal.classList.contains('hidden') ||
     !adminCrownModal.classList.contains('hidden') ||
+    !adminCommandModal.classList.contains('hidden') ||
     !presenceModal.classList.contains('hidden')
   ) {
     return;
@@ -4381,6 +4410,10 @@ mobileTypingInput.addEventListener('input', (e) => {
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
+    if (!adminCommandModal.classList.contains('hidden')) {
+      closeAdminCommandModal();
+      return;
+    }
     if (!adminCrownModal.classList.contains('hidden')) {
       closeAdminCrownModal();
       return;
@@ -4408,6 +4441,8 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (document.activeElement === mobileTypingInput) return;
+  const activeTag = document.activeElement?.tagName;
+  if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
   if (e.key.length === 1) {
     handleTypingChar(e.key);
   }
@@ -4882,12 +4917,362 @@ crownLogoutBtn.addEventListener('click', async () => {
   playClickSound(profile.volume);
   adminStatusReqSeq += 1;
   stopAdminSurveySubscription();
+  closeAdminCommandModal();
   await logoutAdminSession();
   isAdminAuthenticated = false;
   renderHud();
   closeAdminCrownModal();
   triggerPresenceHeartbeat();
 });
+
+// Admin Command Script Editor, Manual, Real-Time Execution & Title Banner
+const EXECUTED_ADMIN_COMMANDS_STORAGE = 'ball_typing_exec_cmds_v1';
+const adminCommandBootNowMs = Date.now();
+let adminTitleBannerTimer = null;
+let adminGrantToastTimer = null;
+let isAdminCommandBusy = false;
+let unsubscribeAdminCommands = null;
+
+function loadExecutedAdminCommandIds() {
+  try {
+    const raw = localStorage.getItem(EXECUTED_ADMIN_COMMANDS_STORAGE);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+const executedAdminCommandOrder = loadExecutedAdminCommandIds().slice(-200);
+const executedAdminCommandIds = new Set(executedAdminCommandOrder);
+
+function markAdminCommandExecuted(commandId) {
+  if (!commandId || executedAdminCommandIds.has(commandId)) return;
+  executedAdminCommandIds.add(commandId);
+  executedAdminCommandOrder.push(commandId);
+  while (executedAdminCommandOrder.length > 200) {
+    const oldest = executedAdminCommandOrder.shift();
+    if (oldest) executedAdminCommandIds.delete(oldest);
+  }
+  try {
+    localStorage.setItem(EXECUTED_ADMIN_COMMANDS_STORAGE, JSON.stringify(executedAdminCommandOrder));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function populateAdminCommandManualBalls() {
+  if (!adminCmdBallList) return;
+  adminCmdBallList.innerHTML = '';
+  for (const ball of Object.values(BALL_CATALOG)) {
+    const chip = document.createElement('span');
+    chip.className = 'admin-cmd-ball-chip';
+    chip.textContent = ball.name;
+    chip.title = `${ball.name} (${ball.id})`;
+    adminCmdBallList.appendChild(chip);
+  }
+}
+
+function setAdminCmdFeedback(message, isError = false) {
+  if (!adminCmdFeedback) return;
+  if (!message) {
+    adminCmdFeedback.textContent = '';
+    adminCmdFeedback.classList.add('hidden');
+    adminCmdFeedback.classList.remove('survey-feedback-error');
+    return;
+  }
+  adminCmdFeedback.textContent = message;
+  adminCmdFeedback.classList.toggle('survey-feedback-error', Boolean(isError));
+  adminCmdFeedback.classList.remove('hidden');
+}
+
+function updateAdminCmdScriptStatus() {
+  if (!adminCmdScriptInput || !adminCmdExecBtn || !adminCmdModeStatus) return;
+  const state = inspectAdminScriptState(adminCmdScriptInput.value);
+  adminCmdExecBtn.classList.toggle('hidden', !state.isExecuteVisible);
+  adminCmdModeStatus.classList.toggle('admin-cmd-status-active', state.isExecuteVisible);
+  adminCmdModeStatus.classList.toggle('admin-cmd-status-stopped', !state.isExecuteVisible);
+
+  if (state.isExecuteVisible) {
+    adminCmdModeStatus.textContent = 'コマンド有効（実行可能）';
+  } else if (state.latestStartState === 'false') {
+    adminCmdModeStatus.textContent = 'コマンド停止中（/start false）';
+  } else {
+    adminCmdModeStatus.textContent = 'コマンド停止中（/start true が必要）';
+  }
+}
+
+function openAdminCommandModal() {
+  if (!isAdminAuthenticated) return;
+  playOpenSound(profile.volume);
+  adminCrownModal.classList.add('hidden');
+  setAdminCmdFeedback('');
+  updateAdminCmdScriptStatus();
+  adminCommandModal.classList.remove('hidden');
+  adminCmdScriptInput.focus();
+}
+
+function closeAdminCommandModal() {
+  if (!adminCommandModal || adminCommandModal.classList.contains('hidden')) return;
+  playClickSound(profile.volume);
+  setAdminCmdFeedback('');
+  adminCommandModal.classList.add('hidden');
+}
+
+function showAdminGrantToast(message) {
+  if (!adminGrantToast || !message) return;
+  if (adminGrantToastTimer) {
+    clearTimeout(adminGrantToastTimer);
+    adminGrantToastTimer = null;
+  }
+  adminGrantToast.textContent = message;
+  adminGrantToast.classList.remove('hidden');
+  adminGrantToastTimer = setTimeout(() => {
+    adminGrantToast.classList.add('hidden');
+    adminGrantToastTimer = null;
+  }, 4200);
+}
+
+function showAdminTitleBanner(titleText, durationSec, issuerName = '') {
+  if (!adminTitleBanner || !adminTitleBannerText || !titleText) return;
+  if (adminTitleBannerTimer) {
+    clearTimeout(adminTitleBannerTimer);
+    adminTitleBannerTimer = null;
+  }
+  const parsedSec = Number(durationSec);
+  const clampedSec = Number.isFinite(parsedSec)
+    ? Math.max(TITLE_DURATION_MIN_SEC, Math.min(TITLE_DURATION_MAX_SEC, Math.round(parsedSec)))
+    : TITLE_DURATION_DEFAULT_SEC;
+
+  adminTitleBannerText.textContent = titleText;
+  if (adminTitleBannerMeta) {
+    adminTitleBannerMeta.textContent = issuerName
+      ? `${issuerName} からのメッセージ（${clampedSec}秒間表示）`
+      : `${clampedSec}秒間表示`;
+  }
+  adminTitleBanner.classList.remove('hidden');
+  adminTitleBanner.style.animation = 'none';
+  void adminTitleBanner.offsetWidth;
+  adminTitleBanner.style.animation = '';
+
+  adminTitleBannerTimer = setTimeout(() => {
+    adminTitleBanner.classList.add('hidden');
+    adminTitleBannerTimer = null;
+  }, clampedSec * 1000);
+}
+
+function grantBallToLocalPlayer(ballId, ballName, issuerName = '') {
+  const ballSpec = BALL_CATALOG[ballId];
+  if (!ballSpec) return;
+  if (!profile.ownedBalls.includes(ballId)) {
+    profile.ownedBalls = [...profile.ownedBalls, ballId];
+  }
+  profile.ballCounts = {
+    ...profile.ballCounts,
+    [ballId]: (profile.ballCounts[ballId] || 0) + 1,
+  };
+  saveProfile(profile);
+  if (currentScreen === 'equip') {
+    renderEquipScreen();
+  }
+  if (currentPartyRoom) {
+    syncCurrentPartyMemberProfile();
+  }
+  playSaveSound(profile.volume);
+  const label = ballName || ballSpec.name;
+  showAdminGrantToast(
+    issuerName
+      ? `管理者（${issuerName}）のコマンドで「${label}」を獲得しました！`
+      : `「${label}」を獲得しました！`
+  );
+}
+
+function executeIncomingAdminCommand(cmd) {
+  const selfVisitorId = getSelfVisitorId();
+  if (
+    !shouldProcessAdminCommand(cmd, {
+      selfVisitorId,
+      nowMs: getSyncedNowMs(),
+      bootNowMs: adminCommandBootNowMs,
+      executedIds: executedAdminCommandIds,
+    })
+  ) {
+    return;
+  }
+  markAdminCommandExecuted(cmd.commandId);
+  if (cmd.type === 'giveball') {
+    grantBallToLocalPlayer(cmd.ballId, cmd.ballName, cmd.issuerName);
+  } else if (cmd.type === 'title') {
+    showAdminTitleBanner(cmd.titleText, cmd.durationSec, cmd.issuerName);
+  }
+}
+
+async function startAdminCommandsSubscription() {
+  if (typeof unsubscribeAdminCommands === 'function') return;
+  unsubscribeAdminCommands = await subscribeAdminCommands(
+    (commands) => {
+      if (!Array.isArray(commands)) return;
+      for (const cmd of commands) {
+        executeIncomingAdminCommand(cmd);
+      }
+    },
+    () => {}
+  );
+}
+
+function generateClientAdminCommandId() {
+  try {
+    const bytes = new Uint8Array(6);
+    crypto.getRandomValues(bytes);
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    return `cmd_${Date.now().toString(36)}_${hex}`;
+  } catch {
+    return `cmd_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  }
+}
+
+async function handleAdminCommandExecute() {
+  if (isAdminCommandBusy) return;
+  if (!isAdminAuthenticated) {
+    playErrorSound(profile.volume);
+    setAdminCmdFeedback('管理者認証が必要です。', true);
+    return;
+  }
+
+  const parsed = parseAdminCommandScript(adminCmdScriptInput.value, BALL_CATALOG);
+  if (!parsed.ok) {
+    playErrorSound(profile.volume);
+    setAdminCmdFeedback(parsed.error, true);
+    return;
+  }
+
+  isAdminCommandBusy = true;
+  adminCmdExecBtn.disabled = true;
+  setAdminCmdFeedback('コマンドを実行中...', false);
+
+  try {
+    let freshPresenceRecords = latestPresenceRecords;
+    try {
+      const snapshot = await fetchPresenceSnapshot();
+      if (snapshot && Array.isArray(snapshot.records)) {
+        applyPresenceSnapshotRecords(snapshot.records);
+        freshPresenceRecords = latestPresenceRecords;
+      }
+    } catch {
+      // Fallback to cached latestPresenceRecords
+    }
+
+    const selfVisitorId = getSelfVisitorId();
+    const initialActorId = getAdminCommandActorId() || selfVisitorId;
+    const preparedItems = [];
+
+    for (const cmd of parsed.commands) {
+      const targetRes = resolveSelectorTargets(cmd.selector, {
+        selfVisitorId,
+        selfUsername: profile.username,
+        presenceRecords: freshPresenceRecords,
+      });
+      if (!targetRes.ok) {
+        playErrorSound(profile.volume);
+        setAdminCmdFeedback(`${cmd.lineNumber}行目: ${targetRes.error}`, true);
+        return;
+      }
+
+      for (const target of targetRes.targets) {
+        const commandId = generateClientAdminCommandId();
+        const isSelfTarget =
+          cmd.selector.selectorType === 'all' || target.visitorId === selfVisitorId;
+        const needsRemoteBroadcast =
+          cmd.selector.selectorType === 'all' || target.visitorId !== selfVisitorId;
+
+        const docDraft = buildAdminCommandDoc({
+          commandId,
+          type: cmd.type,
+          selectorType: cmd.selector.selectorType,
+          targetVisitorId: target.visitorId,
+          targetName: target.username,
+          ballId: cmd.ballId || '',
+          ballName: cmd.ballName || '',
+          titleText: cmd.titleText || '',
+          durationSec: cmd.durationSec || 0,
+          issuerVisitorId: initialActorId,
+          issuerName: profile.username,
+        });
+        preparedItems.push({ docDraft, isSelfTarget, needsRemoteBroadcast });
+      }
+    }
+
+    const remoteDocs = preparedItems
+      .filter((item) => item.needsRemoteBroadcast)
+      .map((item) => item.docDraft);
+
+    if (remoteDocs.length > 0) {
+      const ensuredActorId = await ensureAdminFirestoreRecord(profile.username);
+      if (!ensuredActorId) {
+        throw new Error('管理者IDの確認に失敗しました。再度認証をお試しください。');
+      }
+      for (const item of remoteDocs) {
+        item.issuerVisitorId = ensuredActorId;
+      }
+    }
+
+    for (const item of preparedItems) {
+      markAdminCommandExecuted(item.docDraft.commandId);
+    }
+
+    if (remoteDocs.length > 0) {
+      await submitAdminCommandDocs(remoteDocs);
+    }
+
+    for (const item of preparedItems) {
+      if (!item.isSelfTarget) continue;
+      const d = item.docDraft;
+      if (d.type === 'giveball') {
+        grantBallToLocalPlayer(d.ballId, d.ballName, d.issuerName);
+      } else if (d.type === 'title') {
+        showAdminTitleBanner(d.titleText, d.durationSec, d.issuerName);
+      }
+    }
+
+    playSaveSound(profile.volume);
+    setAdminCmdFeedback(`${preparedItems.length}件のコマンドを実行しました。`, false);
+  } catch (err) {
+    playErrorSound(profile.volume);
+    setAdminCmdFeedback(
+      err instanceof Error ? err.message : 'コマンドの実行に失敗しました。',
+      true
+    );
+  } finally {
+    isAdminCommandBusy = false;
+    adminCmdExecBtn.disabled = false;
+  }
+}
+
+populateAdminCommandManualBalls();
+if (openAdminCommandBtn) {
+  openAdminCommandBtn.addEventListener('click', openAdminCommandModal);
+}
+if (adminCommandXBtn) {
+  adminCommandXBtn.addEventListener('click', closeAdminCommandModal);
+}
+if (adminCommandCloseBtn) {
+  adminCommandCloseBtn.addEventListener('click', closeAdminCommandModal);
+}
+if (adminCommandModal) {
+  adminCommandModal.addEventListener('click', (e) => {
+    if (e.target === adminCommandModal) closeAdminCommandModal();
+  });
+}
+if (adminCmdScriptInput) {
+  adminCmdScriptInput.addEventListener('input', () => {
+    setAdminCmdFeedback('');
+    updateAdminCmdScriptStatus();
+  });
+}
+if (adminCmdExecBtn) {
+  adminCmdExecBtn.addEventListener('click', handleAdminCommandExecute);
+}
 
 // Survey & Admin Modal (No Google Login; Name uses profile.username from Settings)
 function setSurveyFeedback(msg, isError) {
@@ -5455,6 +5840,7 @@ if (savedBattleOnLoad) {
 }
 ensureFirebase().catch(() => {});
 cleanupStaleStaticPartyOnBoot().catch(() => {});
+startAdminCommandsSubscription().catch(() => {});
 const initialStatusSeq = ++adminStatusReqSeq;
 fetchAdminStatus()
   .then((authed) => {

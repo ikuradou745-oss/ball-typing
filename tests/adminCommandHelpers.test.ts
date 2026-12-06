@@ -1,0 +1,291 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BALL_CATALOG } from '../assets/ballImages.js';
+import {
+  ADMIN_COMMAND_SCOPE,
+  MAX_COMMANDS_PER_RUN,
+  TITLE_DURATION_DEFAULT_SEC,
+  TITLE_DURATION_MAX_SEC,
+  TITLE_DURATION_MIN_SEC,
+  buildAdminCommandDoc,
+  inspectAdminScriptState,
+  normalizeAdminCommandDoc,
+  parseAdminCommandScript,
+  parseCommandSelector,
+  resolveBallByQuery,
+  resolveSelectorTargets,
+  sanitizeCommandTokenId,
+  shouldProcessAdminCommand,
+  tokenizeCommandLine,
+} from '../lib/adminCommandHelpers.js';
+
+test('resolveBallByQuery matches Japanese ball names, NFKC variants, and catalog IDs', () => {
+  assert.equal(resolveBallByQuery('スポンジボール', BALL_CATALOG)?.id, 'sponge_ball');
+  assert.equal(resolveBallByQuery('マジシャンボール', BALL_CATALOG)?.id, 'magician_ball');
+  assert.equal(resolveBallByQuery('ﾏｼﾞｼｬﾝﾎﾞｰﾙ', BALL_CATALOG)?.id, 'magician_ball');
+  assert.equal(resolveBallByQuery('red_laser_ball', BALL_CATALOG)?.id, 'red_laser_ball');
+  assert.equal(resolveBallByQuery('ブルーレーザーボール', BALL_CATALOG)?.id, 'laser_ball');
+  assert.equal(resolveBallByQuery('存在しないボール', BALL_CATALOG), null);
+  assert.equal(resolveBallByQuery('', BALL_CATALOG), null);
+});
+
+test('tokenizeCommandLine preserves quotes and spaces inside @y[name=...] brackets', () => {
+  assert.deepEqual(
+    tokenizeCommandLine('/giveball @m マジシャンボール').map((t) => t.value),
+    ['/giveball', '@m', 'マジシャンボール']
+  );
+  assert.deepEqual(
+    tokenizeCommandLine('/giveball @y[name=プレイヤー 1] スポンジボール').map((t) => t.value),
+    ['/giveball', '@y[name=プレイヤー 1]', 'スポンジボール']
+  );
+  assert.deepEqual(
+    tokenizeCommandLine('/title @a "10" 8').map((t) => ({ value: t.value, quoted: t.quoted })),
+    [
+      { value: '/title', quoted: false },
+      { value: '@a', quoted: false },
+      { value: '10', quoted: true },
+      { value: '8', quoted: false },
+    ]
+  );
+});
+
+test('parseCommandSelector handles @m, @a, @y[name=...], and rejects invalid selectors', () => {
+  assert.deepEqual(parseCommandSelector('@m'), { ok: true, selectorType: 'self', raw: '@m' });
+  assert.deepEqual(parseCommandSelector('@A'), { ok: true, selectorType: 'all', raw: '@A' });
+  assert.deepEqual(parseCommandSelector('@y[name=ユーザーB]'), {
+    ok: true,
+    selectorType: 'player',
+    playerName: 'ユーザーB',
+    raw: '@y[name=ユーザーB]',
+  });
+  assert.deepEqual(parseCommandSelector('@y[name="プレイヤー 2"]'), {
+    ok: true,
+    selectorType: 'player',
+    playerName: 'プレイヤー 2',
+    raw: '@y[name="プレイヤー 2"]',
+  });
+  assert.equal(parseCommandSelector('@y').ok, false);
+  assert.equal(parseCommandSelector('@y[name=]').ok, false);
+  assert.equal(parseCommandSelector('@x').ok, false);
+});
+
+test('inspectAdminScriptState toggles execution button visibility with /start true and /start false', () => {
+  assert.equal(inspectAdminScriptState('').isExecuteVisible, false);
+  assert.equal(inspectAdminScriptState('/giveball @m スポンジボール').isExecuteVisible, false);
+
+  const enabled = inspectAdminScriptState('/start true\n/giveball @m マジシャンボール');
+  assert.equal(enabled.isExecuteVisible, true);
+  assert.equal(enabled.latestStartState, 'true');
+
+  const stopped = inspectAdminScriptState('/start true\n/giveball @m マジシャンボール\n/start false');
+  assert.equal(stopped.isExecuteVisible, false);
+  assert.equal(stopped.latestStartState, 'false');
+
+  const restarted = inspectAdminScriptState('/start false\n/start true');
+  assert.equal(restarted.isExecuteVisible, true);
+});
+
+test('parseAdminCommandScript requires active /start true and parses /giveball and /title properly', () => {
+  // Missing /start true
+  const noStart = parseAdminCommandScript('/giveball @m スポンジボール', BALL_CATALOG);
+  assert.equal(noStart.ok, false);
+  assert.equal(noStart.hasActiveStart, false);
+
+  // /start false disables execution
+  const stopped = parseAdminCommandScript('/start true\n/giveball @m スポンジボール\n/start false', BALL_CATALOG);
+  assert.equal(stopped.ok, false);
+  assert.equal(stopped.hasActiveStart, false);
+
+  // Valid script with comments, /giveball, default 5s /title, and custom 1..15s /title
+  const valid = parseAdminCommandScript(
+    [
+      '# コメント行はスキップ',
+      '/giveball @m スーパーボール', // skipped before /start true
+      '/start true',
+      '/giveball @m マジシャンボール',
+      '/giveball @y[name=ユーザーB] レッドレーザーボール',
+      '/title @a イベント開始！',
+      '/title @y[name=ユーザーB] おめでとう 12',
+      '/title @m 最低秒数 1秒',
+      '/title @m "100" 15',
+    ].join('\n'),
+    BALL_CATALOG
+  );
+  assert.equal(valid.ok, true);
+  assert.equal(valid.skippedInactiveCount, 1);
+  assert.equal(valid.commands.length, 6);
+
+  assert.equal(valid.commands[0].type, 'giveball');
+  assert.equal(valid.commands[0].selector.selectorType, 'self');
+  assert.equal(valid.commands[0].ballId, 'magician_ball');
+
+  assert.equal(valid.commands[1].type, 'giveball');
+  assert.equal(valid.commands[1].selector.selectorType, 'player');
+  assert.equal(valid.commands[1].selector.playerName, 'ユーザーB');
+  assert.equal(valid.commands[1].ballId, 'red_laser_ball');
+
+  assert.equal(valid.commands[2].type, 'title');
+  assert.equal(valid.commands[2].titleText, 'イベント開始！');
+  assert.equal(valid.commands[2].durationSec, TITLE_DURATION_DEFAULT_SEC);
+
+  assert.equal(valid.commands[3].titleText, 'おめでとう');
+  assert.equal(valid.commands[3].durationSec, 12);
+
+  assert.equal(valid.commands[4].titleText, '最低秒数');
+  assert.equal(valid.commands[4].durationSec, TITLE_DURATION_MIN_SEC);
+
+  assert.equal(valid.commands[5].titleText, '100');
+  assert.equal(valid.commands[5].durationSec, TITLE_DURATION_MAX_SEC);
+});
+
+test('parseAdminCommandScript rejects out-of-range duration, unknown ball, and command count overflow', () => {
+  const zeroSec = parseAdminCommandScript('/start true\n/title @a テスト 0', BALL_CATALOG);
+  assert.equal(zeroSec.ok, false);
+
+  const tooLongSec = parseAdminCommandScript('/start true\n/title @a テスト 16', BALL_CATALOG);
+  assert.equal(tooLongSec.ok, false);
+
+  const badBall = parseAdminCommandScript('/start true\n/giveball @m なぞのボール', BALL_CATALOG);
+  assert.equal(badBall.ok, false);
+
+  const manyLines = ['/start true'];
+  for (let i = 0; i < MAX_COMMANDS_PER_RUN + 1; i++) {
+    manyLines.push('/title @m テスト');
+  }
+  const overflow = parseAdminCommandScript(manyLines.join('\n'), BALL_CATALOG);
+  assert.equal(overflow.ok, false);
+});
+
+test('resolveSelectorTargets finds @m, @a, and prefers active presence record for @y[name=...]', () => {
+  const ctx = {
+    selfVisitorId: 'aaaa1111bbbb2222cccc3333',
+    selfUsername: '管理者A',
+    presenceRecords: [
+      { visitorId: 'old111111111111111111111', username: 'ユーザーB', activeNow: false, lastSeenAtMs: 100 },
+      { visitorId: 'new222222222222222222222', username: 'ユーザーB', activeNow: true, lastSeenAtMs: 200 },
+    ],
+  };
+
+  assert.deepEqual(resolveSelectorTargets({ selectorType: 'self' }, ctx), {
+    ok: true,
+    targets: [{ visitorId: 'aaaa1111bbbb2222cccc3333', username: '管理者A' }],
+  });
+  assert.deepEqual(resolveSelectorTargets({ selectorType: 'all' }, ctx), {
+    ok: true,
+    targets: [{ visitorId: '*', username: '全員' }],
+  });
+  assert.deepEqual(resolveSelectorTargets({ selectorType: 'player', playerName: 'ユーザーB' }, ctx), {
+    ok: true,
+    targets: [{ visitorId: 'new222222222222222222222', username: 'ユーザーB' }],
+  });
+  assert.equal(
+    resolveSelectorTargets({ selectorType: 'player', playerName: '不在プレイヤー' }, ctx).ok,
+    false
+  );
+  // Self fallback when presence cache doesn't yet include self
+  assert.deepEqual(
+    resolveSelectorTargets(
+      { selectorType: 'player', playerName: '管理者A' },
+      { selfVisitorId: 'aaaa1111bbbb2222cccc3333', selfUsername: '管理者A', presenceRecords: [] }
+    ),
+    {
+      ok: true,
+      targets: [{ visitorId: 'aaaa1111bbbb2222cccc3333', username: '管理者A' }],
+    }
+  );
+});
+
+test('buildAdminCommandDoc, normalizeAdminCommandDoc, and shouldProcessAdminCommand filter targets, freshness, and dedup', () => {
+  assert.equal(sanitizeCommandTokenId('cmd-123!@#'), 'cmd-123');
+  const rawTitle = buildAdminCommandDoc({
+    commandId: 'cmd_title_1',
+    type: 'title',
+    selectorType: 'all',
+    targetVisitorId: '*',
+    targetName: '全員',
+    titleText: 'こんにちは',
+    durationSec: 99, // clamped to 15
+    issuerVisitorId: 'admin_1',
+    issuerName: '管理者',
+    serverAuth: 'srv',
+    adminChannel: 'ch',
+  });
+  assert.equal(rawTitle.commandScope, ADMIN_COMMAND_SCOPE);
+  assert.equal(rawTitle.durationSec, 15);
+
+  const now = 1_700_000_100_000;
+  const freshTitle = normalizeAdminCommandDoc('cmd_title_1', { ...rawTitle, createdAtMs: now - 3000 });
+  assert.equal(
+    shouldProcessAdminCommand(freshTitle, {
+      selfVisitorId: 'player_b',
+      nowMs: now,
+      bootNowMs: now - 1000,
+      executedIds: new Set(),
+    }),
+    true
+  );
+
+  // Deduplicated
+  assert.equal(
+    shouldProcessAdminCommand(freshTitle, {
+      selfVisitorId: 'player_b',
+      nowMs: now,
+      bootNowMs: now - 1000,
+      executedIds: new Set(['cmd_title_1']),
+    }),
+    false
+  );
+
+  // Stale title expired beyond window
+  const staleTitle = normalizeAdminCommandDoc('cmd_title_old', {
+    ...rawTitle,
+    commandId: 'cmd_title_old',
+    createdAtMs: now - 40_000,
+  });
+  assert.equal(
+    shouldProcessAdminCommand(staleTitle, {
+      selfVisitorId: 'player_b',
+      nowMs: now,
+      bootNowMs: now - 1000,
+      executedIds: new Set(),
+    }),
+    false
+  );
+
+  // Targeted giveball only runs for target player
+  const giveDoc = normalizeAdminCommandDoc('cmd_give_1', {
+    ...buildAdminCommandDoc({
+      commandId: 'cmd_give_1',
+      type: 'giveball',
+      selectorType: 'player',
+      targetVisitorId: 'player_b',
+      targetName: 'ユーザーB',
+      ballId: 'magician_ball',
+      ballName: 'マジシャンボール',
+      issuerVisitorId: 'admin_1',
+      issuerName: '管理者',
+      serverAuth: 'srv',
+      adminChannel: 'ch',
+    }),
+    createdAtMs: now - 2000,
+  });
+
+  assert.equal(
+    shouldProcessAdminCommand(giveDoc, {
+      selfVisitorId: 'player_a',
+      nowMs: now,
+      bootNowMs: now,
+      executedIds: new Set(),
+    }),
+    false
+  );
+  assert.equal(
+    shouldProcessAdminCommand(giveDoc, {
+      selfVisitorId: 'player_b',
+      nowMs: now,
+      bootNowMs: now,
+      executedIds: new Set(),
+    }),
+    true
+  );
+});

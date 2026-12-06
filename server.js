@@ -455,15 +455,33 @@ app.get('/api/admin/status', async (req, res) => {
         nonce: crypto.randomBytes(8).toString('hex'),
       });
     setHttpOnlyCookie(req, res, 'bt_admin', adminKey, ADMIN_SESSION_TTL_MS);
+    const admins = await loadAdminsMap();
+    const adminVid = adminMatch.payload.vid;
+    if (firestoreDb && adminVid && !admins[adminVid]?.existsInFirestore) {
+      try {
+        await setDoc(doc(firestoreDb, 'admins', adminVid), {
+          visitorId: adminVid,
+          username: admins[adminVid]?.username || 'プレイヤー',
+          verified: true,
+          serverAuth: FIRESTORE_SERVER_AUTH,
+          verifiedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        adminsCache = { fetchedAt: 0, map: null };
+      } catch {
+        // Non-fatal fallback
+      }
+    }
     res.json({
       isAdmin: true,
       adminKey,
       visitorKey: visitor.visitorKey,
+      visitorId: adminVid || visitor.visitorId,
       adminChannel: FIRESTORE_ADMIN_CHANNEL,
     });
     return;
   }
-  res.json({ isAdmin: false, visitorKey: visitor.visitorKey });
+  res.json({ isAdmin: false, visitorKey: visitor.visitorKey, visitorId: visitor.visitorId });
 });
 
 app.post('/api/admin/verify-code', async (req, res) => {
@@ -558,6 +576,7 @@ app.post('/api/admin/verify-code', async (req, res) => {
     isAdmin: true,
     adminKey,
     visitorKey,
+    visitorId,
     adminChannel: FIRESTORE_ADMIN_CHANNEL,
   });
 });

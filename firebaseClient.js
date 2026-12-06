@@ -55,6 +55,11 @@ import {
   isStaticAdminWebKey,
   verifyStaticAdminCode,
 } from './lib/adminCodeStatic.js';
+import {
+  ADMIN_COMMAND_SCOPE,
+  normalizeAdminCommandDoc,
+  sanitizeCommandTokenId,
+} from './lib/adminCommandHelpers.js';
 
 export {
   PRESENCE_HEARTBEAT_INTERVAL_MS,
@@ -102,8 +107,29 @@ let knownPresenceDayKey = '';
 let knownPresenceIsAdminVerified = false;
 let knownPresenceLastLoginTs = null;
 let knownAdminAuthenticated = false;
+let knownAdminVisitorId = '';
 let detectedBackendMode = 'unknown'; // 'unknown' | 'server' | 'static'
 let staticAttemptState = { count: 0, lockUntil: 0 };
+
+function extractVisitorIdFromToken(token) {
+  if (typeof token !== 'string' || !token.includes('.')) return '';
+  try {
+    const encoded = token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/');
+    const pad = encoded.length % 4 === 0 ? '' : '='.repeat(4 - (encoded.length % 4));
+    const parsed = JSON.parse(atob(encoded + pad));
+    return typeof parsed?.vid === 'string' ? sanitizeCommandTokenId(parsed.vid) : '';
+  } catch {
+    return '';
+  }
+}
+
+export function getAdminCommandActorId() {
+  return (
+    sanitizeCommandTokenId(knownAdminVisitorId) ||
+    extractVisitorIdFromToken(readStorageKey(VISITOR_WEB_KEY_STORAGE)) ||
+    getOrCreateClientPresenceId()
+  );
+}
 
 function generateRandomHexId24() {
   try {
@@ -457,6 +483,12 @@ export async function fetchAdminStatus() {
   if (data && data.visitorKey) {
     writeStorageKey(VISITOR_WEB_KEY_STORAGE, data.visitorKey);
   }
+  if (data && typeof data.visitorId === 'string' && sanitizeCommandTokenId(data.visitorId)) {
+    knownAdminVisitorId = sanitizeCommandTokenId(data.visitorId);
+  } else if (data && data.visitorKey) {
+    const extracted = extractVisitorIdFromToken(data.visitorKey);
+    if (extracted) knownAdminVisitorId = extracted;
+  }
   if (data && data.isAdmin) {
     knownAdminAuthenticated = true;
     if (data.adminKey) {
@@ -495,12 +527,19 @@ export async function verifyAdminCodeOnServer(code, username = '') {
     if (data.visitorKey) {
       writeStorageKey(VISITOR_WEB_KEY_STORAGE, data.visitorKey);
     }
+    if (typeof data.visitorId === 'string' && sanitizeCommandTokenId(data.visitorId)) {
+      knownAdminVisitorId = sanitizeCommandTokenId(data.visitorId);
+    } else if (data.visitorKey) {
+      const extracted = extractVisitorIdFromToken(data.visitorKey);
+      if (extracted) knownAdminVisitorId = extracted;
+    }
     if (data.adminKey) {
       writeStorageKey(ADMIN_WEB_KEY_STORAGE, data.adminKey);
     }
     if (data.adminChannel) {
       writeStorageKey(ADMIN_CHANNEL_STORAGE, data.adminChannel);
     }
+    await syncStaticAdminToFirestore(getAdminCommandActorId(), cleanName, true);
     return true;
   }
 
@@ -522,13 +561,15 @@ export async function verifyAdminCodeOnServer(code, username = '') {
   staticAttemptState = { count: 0, lockUntil: 0 };
   const presenceId = getOrCreateClientPresenceId();
   knownAdminAuthenticated = true;
+  knownAdminVisitorId = presenceId;
   writeStorageKey(ADMIN_WEB_KEY_STORAGE, createStaticAdminWebKey(presenceId));
   writeStorageKey(ADMIN_CHANNEL_STORAGE, FIRESTORE_ADMIN_CHANNEL);
-  syncStaticAdminToFirestore(presenceId, cleanName, true).catch(() => {});
+  await syncStaticAdminToFirestore(presenceId, cleanName, true);
   return true;
 }
 
 export async function logoutAdminSession() {
+  const actorId = getAdminCommandActorId();
   if (detectedBackendMode !== 'static') {
     await fetch('/api/admin/logout', {
       method: 'POST',
@@ -537,11 +578,79 @@ export async function logoutAdminSession() {
     }).catch(() => {});
   }
   knownAdminAuthenticated = false;
+  knownAdminVisitorId = '';
   clearAdminStorageKeys();
   if (detectedBackendMode === 'static') {
-    syncStaticAdminToFirestore(getOrCreateClientPresenceId(), 'プレイヤー', false).catch(() => {});
+    syncStaticAdminToFirestore(actorId || getOrCreateClientPresenceId(), 'プレイヤー', false).catch(
+      () => {}
+    );
   }
   return false;
+}
+
+export async function ensureAdminFirestoreRecord(username = '') {
+  const actorId = getAdminCommandActorId();
+  if (!actorId) return '';
+  await syncStaticAdminToFirestore(actorId, username || knownPresenceUsernameFallback(), true);
+  return actorId;
+}
+
+export async function submitAdminCommandDocs(commandDocs) {
+  const list = Array.isArray(commandDocs) ? commandDocs : [];
+  if (list.length === 0) return [];
+  const resolvedChannel = readStorageKey(ADMIN_CHANNEL_STORAGE) || FIRESTORE_ADMIN_CHANNEL;
+  const { db } = await ensureFirebase();
+  const writtenIds = [];
+  for (const rawDoc of list) {
+    const cleanId = sanitizeCommandTokenId(rawDoc?.commandId);
+    if (!cleanId) continue;
+    const payload = {
+      ...rawDoc,
+      commandId: cleanId,
+      commandScope: ADMIN_COMMAND_SCOPE,
+      adminChannel: resolvedChannel,
+      serverAuth: FIRESTORE_SERVER_AUTH,
+      createdAt: serverTimestamp(),
+    };
+    try {
+      await setDoc(doc(db, 'adminCommands', cleanId), payload);
+      writtenIds.push(cleanId);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `adminCommands/${cleanId}`);
+    }
+  }
+  return writtenIds;
+}
+
+export async function subscribeAdminCommands(onCommands, onError) {
+  try {
+    const { db } = await ensureFirebase();
+    const commandsQuery = query(
+      collection(db, 'adminCommands'),
+      where('commandScope', '==', ADMIN_COMMAND_SCOPE)
+    );
+    return onSnapshot(
+      commandsQuery,
+      (snapshot) => {
+        const items = [];
+        snapshot.forEach((docSnap) => {
+          items.push(normalizeAdminCommandDoc(docSnap.id, docSnap.data()));
+        });
+        items.sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0));
+        onCommands(items);
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'adminCommands');
+        } catch (wrappedErr) {
+          if (onError) onError(wrappedErr);
+        }
+      }
+    );
+  } catch (err) {
+    if (onError) onError(err);
+    return () => {};
+  }
 }
 
 async function readFirestoreDailySurveyUsedCount(visitorId, jst) {
