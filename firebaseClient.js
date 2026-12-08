@@ -7,6 +7,7 @@ import {
   getDocs,
   getFirestore,
   initializeFirestore,
+  limit,
   onSnapshot,
   query,
   runTransaction,
@@ -60,6 +61,11 @@ import {
   normalizeAdminCommandDoc,
   sanitizeCommandTokenId,
 } from './lib/adminCommandHelpers.js';
+import {
+  ENDLESS_BOARD_SCOPE,
+  getJstSaturdayWeekKey,
+  normalizeEndlessScoreDoc,
+} from './lib/endlessHelpers.js';
 
 export {
   PRESENCE_HEARTBEAT_INTERVAL_MS,
@@ -2087,10 +2093,13 @@ export async function banPartyMember(roomId, targetMemberId) {
   return staticKickOrBanMember(roomId, targetMemberId, 'ban');
 }
 
-export async function startPartyBattle(roomId) {
-  const mode = await ensurePartyBackendMode();
-  if (mode === 'server') {
-    const res = await callPartyApi(`/api/party/rooms/${encodeURIComponent(roomId)}/start`, 'POST', {});
+export async function startPartyBattle(roomId, mode = 'vs') {
+  const safeMode = mode === 'endless' ? 'endless' : 'vs';
+  const backendMode = await ensurePartyBackendMode();
+  if (backendMode === 'server') {
+    const res = await callPartyApi(`/api/party/rooms/${encodeURIComponent(roomId)}/start`, 'POST', {
+      mode: safeMode,
+    });
     if (res.backendAvailable) return res;
   }
 
@@ -2110,6 +2119,7 @@ export async function startPartyBattle(roomId) {
         actorClientId,
         battleId,
         catalog: BALL_CATALOG,
+        mode: safeMode,
       });
       if (!startRes.ok) return startRes;
       tx.update(roomRef, {
@@ -2245,4 +2255,145 @@ export async function submitPartyMistake(roomId, payload) {
   }
 }
 
+// =========================================================================
+// Endless Mode Weekly Leaderboard & Score Submission (Resets Saturday JST)
+// =========================================================================
+export async function submitEndlessScore({ weekId, bestWave, username, visitorId } = {}) {
+  const safeWave = Math.floor(Number(bestWave) || 0);
+  if (safeWave < 1 || safeWave > 10000) return { ok: false };
+  const cleanWeekId =
+    typeof weekId === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(weekId)
+      ? weekId
+      : getJstSaturdayWeekKey(getSyncedNowMs());
+  const cleanVisitorId =
+    sanitizePartyTokenId(visitorId) || getOrCreateClientPresenceId();
+  const cleanName = sanitizePresenceUsername(username);
+
+  let serverHandledFirestore = false;
+  let serverResult = null;
+  if (detectedBackendMode !== 'static') {
+    const res = await fetchBackendJson('/api/endless/score', {
+      method: 'POST',
+      headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        weekId: cleanWeekId,
+        bestWave: safeWave,
+        username: cleanName,
+        visitorId: cleanVisitorId,
+      }),
+    });
+    if (res.backendAvailable && res.ok && res.data) {
+      serverResult = res.data;
+      if (res.data.serverNowMs) {
+        updateServerClockOffset(res.data.serverNowMs);
+      }
+      serverHandledFirestore = Boolean(res.data.firestoreSynced);
+      if (serverHandledFirestore) {
+        return res.data;
+      }
+    }
+  }
+
+  try {
+    const { db } = await ensureFirebase();
+    const scoreId = `${cleanWeekId}_${cleanVisitorId}`;
+    const scoreRef = doc(db, 'endlessScores', scoreId);
+    const txRes = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(scoreRef);
+      if (!snap.exists()) {
+        tx.set(scoreRef, {
+          weekId: cleanWeekId,
+          visitorId: cleanVisitorId,
+          username: cleanName,
+          bestWave: safeWave,
+          boardScope: ENDLESS_BOARD_SCOPE,
+          serverAuth: FIRESTORE_SERVER_AUTH,
+          updatedAt: serverTimestamp(),
+        });
+        return { updated: true, bestWave: safeWave };
+      }
+      const existing = snap.data() || {};
+      const existingBest = Math.max(0, Math.floor(Number(existing.bestWave) || 0));
+      if (safeWave <= existingBest) {
+        return { updated: false, bestWave: existingBest };
+      }
+      tx.update(scoreRef, {
+        username: cleanName,
+        bestWave: safeWave,
+        updatedAt: serverTimestamp(),
+      });
+      return { updated: true, bestWave: safeWave };
+    });
+    return { ok: true, firestoreSynced: true, ...txRes };
+  } catch (err) {
+    console.warn('Endless score direct Firestore write skipped:', err?.message || err);
+    return serverResult || { ok: false };
+  }
+}
+
+export async function fetchAllEndlessScores() {
+  if (detectedBackendMode !== 'static') {
+    const res = await fetchBackendJson('/api/endless/leaderboard', {
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: buildAuthHeaders(),
+    });
+    if (res.backendAvailable && res.ok && res.data && Array.isArray(res.data.entries)) {
+      if (res.data.serverNowMs) {
+        updateServerClockOffset(res.data.serverNowMs);
+      }
+      return res.data.entries;
+    }
+  }
+
+  try {
+    const { db } = await ensureFirebase();
+    const q = query(
+      collection(db, 'endlessScores'),
+      where('boardScope', '==', ENDLESS_BOARD_SCOPE),
+      limit(250)
+    );
+    const snap = await getDocs(q);
+    const entries = [];
+    snap.forEach((docSnap) => {
+      entries.push(normalizeEndlessScoreDoc(docSnap.id, docSnap.data()));
+    });
+    return entries;
+  } catch (err) {
+    console.warn('Failed to fetch endless scores:', err?.message || err);
+    return [];
+  }
+}
+
+export async function subscribeEndlessLeaderboard(onEntries, onError) {
+  try {
+    const { db } = await ensureFirebase();
+    const scoresQuery = query(
+      collection(db, 'endlessScores'),
+      where('boardScope', '==', ENDLESS_BOARD_SCOPE),
+      limit(250)
+    );
+    return onSnapshot(
+      scoresQuery,
+      (snapshot) => {
+        const entries = [];
+        snapshot.forEach((docSnap) => {
+          entries.push(normalizeEndlessScoreDoc(docSnap.id, docSnap.data()));
+        });
+        onEntries(entries);
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'endlessScores');
+        } catch (wrappedErr) {
+          if (onError) onError(wrappedErr);
+        }
+      }
+    );
+  } catch (err) {
+    if (onError) onError(err);
+    return () => {};
+  }
+}
 

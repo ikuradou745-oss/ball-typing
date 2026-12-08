@@ -26,6 +26,12 @@ export const RARITY_STYLES = {
     cardBg: '#F6C116',
     tier: 4,
   },
+  unique: {
+    label: 'ユニーク',
+    cardBg: 'linear-gradient(135deg, #F472B6 0%, #A855F7 50%, #4ADE80 100%)',
+    tier: 4,
+    isUnique: true,
+  },
 };
 
 function createSpongeBallSvg() {
@@ -354,6 +360,35 @@ function createMagicianBallSvg() {
   `.trim();
 }
 
+function createTitanDrillBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="titanAuraGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#F472B6" />
+          <stop offset="50%" stop-color="#A855F7" />
+          <stop offset="100%" stop-color="#4ADE80" />
+        </linearGradient>
+      </defs>
+      <!-- Unique aura core body -->
+      <circle cx="28" cy="34" r="24" fill="url(#titanAuraGrad)" stroke="#000000" stroke-width="4" />
+      <path d="M8 40 A21 21 0 0 0 48 40 A23 19 0 0 1 8 40 Z" fill="#3B0764" opacity="0.45" />
+      <!-- Mechanical armor plates -->
+      <path d="M12 24 Q26 16 40 24" fill="none" stroke="#F8FAFC" stroke-width="3" stroke-linecap="round" opacity="0.85" />
+      <circle cx="24" cy="34" r="7.5" fill="#1E1B4B" stroke="#000000" stroke-width="2.6" />
+      <circle cx="24" cy="34" r="4" fill="#4ADE80" />
+      <circle cx="24" cy="34" r="1.8" fill="#FFFFFF" />
+      <!-- Massive forward spiral drill cone -->
+      <polygon points="34,20 62,34 34,48" fill="#E2E8F0" stroke="#000000" stroke-width="3.2" stroke-linejoin="round" />
+      <path d="M38 24 L42 44 M45 27 L49 41 M52 30 L55 38" stroke="#A855F7" stroke-width="2.6" stroke-linecap="round" />
+      <path d="M36 22 L60 34 L36 30 Z" fill="#FFFFFF" opacity="0.55" />
+      <!-- Neon fangs/jaw accent -->
+      <polygon points="15,43 20,51 25,44 30,52 34,44" fill="#F472B6" stroke="#000000" stroke-width="2" stroke-linejoin="round" />
+      <ellipse cx="17" cy="20" rx="5.2" ry="2.6" transform="rotate(-24 17 20)" fill="#FFFFFF" opacity="0.85" />
+    </svg>
+  `.trim();
+}
+
 function createRivalBallSvg() {
   return `
     <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
@@ -577,6 +612,21 @@ export const BALL_CATALOG = {
     abilityTitle: '特殊能力',
     ability: '5回に1度、攻撃時に「炎攻撃（1.5倍＋2T火：毎T1ダメ）」「氷攻撃（3T氷：毎T0.8ダメ＋35%行動不能）」「雷攻撃（1.3倍＋1Tスタン：行動不能）」の順番で自動発動する。',
     svg: createMagicianBallSvg(),
+  },
+  titan_drill_ball: {
+    id: 'titan_drill_ball',
+    name: 'タイタンドリルボール',
+    rarity: 'unique',
+    displaySlotRarity: 'legend',
+    level: 1,
+    hp: 45,
+    atk: 4.2,
+    attributes: ['物理', '捕食'],
+    piercing: false,
+    isPhysical: true,
+    abilityTitle: '特殊能力（ユニーク）',
+    ability: '5ターンに1度攻撃時、敵の先頭ボールを2ターンの間「食べる」（相手の攻撃力を50%半減＋消化ダメージを与え、その間は後ろのボールをターゲットにする）。',
+    svg: createTitanDrillBallSvg(),
   },
 };
 

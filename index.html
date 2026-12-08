@@ -95,6 +95,17 @@
           </div>
 
           <button
+            id="hud-gift-btn"
+            type="button"
+            class="arcade-btn-sm hud-gift-btn"
+            aria-label="報酬・プレゼントを受け取る"
+            title="週間ランキング報酬など"
+          >
+            <span aria-hidden="true">🎁</span>
+            <span id="hud-gift-badge" class="hud-gift-badge hidden">0</span>
+          </button>
+
+          <button
             id="open-settings-btn"
             type="button"
             class="arcade-btn hud-profile-btn"
@@ -193,9 +204,9 @@
             <span class="mode-btn-sub">開発中</span>
           </button>
 
-          <button type="button" class="arcade-btn mode-btn mode-btn-dev" data-dev-mode-btn>
+          <button id="mode-endless-btn" type="button" class="arcade-btn mode-btn mode-btn-endless">
             <span class="mode-btn-main">エンドレスモード</span>
-            <span class="mode-btn-sub">開発中</span>
+            <span class="mode-btn-sub">1waveごとに強化・週間ランキング</span>
           </button>
 
           <button id="mode-party-btn" type="button" class="arcade-btn mode-btn mode-btn-party">
@@ -203,6 +214,55 @@
             <span class="mode-btn-sub">最大4人で協力対戦</span>
           </button>
         </nav>
+      </main>
+
+      <!-- Endless Mode Hub Screen -->
+      <main id="endless-screen" class="endless-stage hidden" aria-label="エンドレスモード画面">
+        <div class="title-wrap">
+          <h1 class="mode-title arcade-outline-white">エンドレスモード</h1>
+        </div>
+
+        <div class="endless-layout">
+          <!-- Left: Personal Best & Challenge Actions -->
+          <section class="arcade-card endless-left-panel" aria-label="挑戦メニュー">
+            <div class="endless-best-card">
+              <span class="endless-best-label">自分の最高記録</span>
+              <div id="endless-best-wave" class="endless-best-wave-value">0 wave</div>
+            </div>
+
+            <div class="endless-actions-stack">
+              <button id="endless-challenge-btn" type="button" class="arcade-btn btn-gold endless-action-btn">
+                挑戦
+              </button>
+              <button id="endless-party-btn" type="button" class="arcade-btn endless-party-btn endless-action-btn">
+                パーティーで挑戦
+              </button>
+            </div>
+
+            <div class="endless-rules-box">
+              <p class="endless-rules-title">ルール</p>
+              <ul class="endless-rules-list">
+                <li>1wave（コモン×4・Lv1）から開始</li>
+                <li>10waveごとに敵レアリティ上昇（41〜は敵数+1ずつ増加）</li>
+                <li>1waveごとに敵Lv+5（最大Lv.45）、味方HPは全快！</li>
+                <li>パーティー時は敵HP×人数、敵攻撃力×(人数÷2)</li>
+              </ul>
+            </div>
+          </section>
+
+          <!-- Right: Weekly Top 5 Leaderboard -->
+          <section class="arcade-card endless-right-panel" aria-label="週間リーダーボード">
+            <div class="endless-lb-header">
+              <h2 class="endless-lb-title">週間リーダーボード (1〜5位)</h2>
+              <span id="endless-week-label" class="endless-week-pill">毎週土曜日更新</span>
+            </div>
+            <ol id="endless-leaderboard-list" class="endless-leaderboard-list" aria-live="polite"></ol>
+            <p id="endless-self-rank-note" class="endless-self-rank-note"></p>
+            <div class="endless-reward-banner">
+              🏆 毎週土曜リセット時に<strong>1位</strong>は「<strong>タイタンドリルボール</strong>」＆「<strong>50,000コイン</strong>」を右上の🎁から受取可能！
+            </div>
+          </section>
+        </div>
       </main>
 
       <!-- Party Screen (Create / Join / Room Lobby) -->
@@ -274,11 +334,16 @@
             <ul id="party-members-list" class="party-members-list" aria-label="参加メンバー一覧"></ul>
 
             <div class="party-room-footer">
-              <button id="party-start-vs-btn" type="button" class="arcade-btn btn-green party-start-vs-btn hidden">
-                対戦モードを開始
-              </button>
+              <div class="party-start-actions">
+                <button id="party-start-vs-btn" type="button" class="arcade-btn btn-green party-start-vs-btn hidden">
+                  対戦モードを開始
+                </button>
+                <button id="party-start-endless-btn" type="button" class="arcade-btn party-start-endless-btn hidden">
+                  エンドレスモードを開始
+                </button>
+              </div>
               <p id="party-waiting-leader-msg" class="party-waiting-msg hidden">
-                リーダーが対戦モードを開始するのを待っています...
+                リーダーが開始するのを待っています...
               </p>
             </div>
           </div>
@@ -367,6 +432,7 @@
 
           <div id="battle-typing-box" class="battle-typing-box" role="region" aria-label="タイピング単語">
             <div class="battle-hud-strip">
+              <span id="battle-wave-badge" class="battle-wave-badge hidden">Wave 1</span>
               <span id="battle-turn-badge" class="battle-turn-badge">あなたのターン</span>
               <span id="typing-combo-badge" class="typing-combo-badge">攻撃倍率 ×1.0</span>
             </div>
@@ -734,6 +800,7 @@
             <div class="ball-detail-badges">
               <span id="ball-detail-rarity" class="ball-detail-tag">コモン</span>
               <span id="ball-detail-level" class="ball-detail-tag ball-level-tag">Lv.1</span>
+              <span id="ball-detail-clone-tag" class="ball-detail-tag ball-clone-tag hidden">複製</span>
               <span id="ball-detail-ownership" class="ball-detail-tag">所持中</span>
               <span id="ball-detail-attribute" class="ball-detail-tag ball-detail-tag-attr hidden">属性: 貫通</span>
             </div>
@@ -798,6 +865,7 @@
             <div class="ball-detail-badges">
               <span id="ball-levelup-rarity" class="ball-detail-tag">コモン</span>
               <span id="ball-levelup-level" class="ball-detail-tag ball-level-tag">Lv.1</span>
+              <span id="ball-levelup-clone-tag" class="ball-detail-tag ball-clone-tag hidden">複製</span>
             </div>
           </div>
 
@@ -1409,6 +1477,47 @@
 
     <!-- Real-Time /giveball Notification Toast -->
     <div id="admin-grant-toast" class="admin-grant-toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Gift / Weekly Endless Reward Modal (🎁) -->
+    <div
+      id="gift-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="gift-modal-title"
+    >
+      <div class="arcade-card gift-dialog">
+        <div class="modal-header modal-header-between">
+          <h2 id="gift-modal-title" class="modal-title arcade-outline-white">🎁 プレゼント・報酬</h2>
+          <button
+            id="gift-x-btn"
+            type="button"
+            class="arcade-btn-sm btn-close-x"
+            aria-label="閉じる"
+          >
+            <svg viewBox="0 0 24 24" class="icon-svg" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="gift-body">
+          <p class="gift-lead">
+            エンドレスモード週間ランキング（毎週土曜日更新）などで獲得した報酬を受け取れます。オフライン中に更新されてもここから受け取れます！
+          </p>
+          <p id="gift-feedback-msg" class="survey-feedback hidden" role="status" aria-live="polite"></p>
+          <div id="gift-list" class="gift-list"></div>
+          <p id="gift-empty-msg" class="gift-empty-msg">現在受け取れるプレゼント・報酬はありません。</p>
+        </div>
+
+        <div class="modal-footer modal-footer-center">
+          <button id="gift-close-btn" type="button" class="arcade-btn btn-gold btn-close-notice">
+            閉じる
+          </button>
+        </div>
+      </div>
+    </div>
 
     <script type="module" src="./app.js"></script>
   </body>

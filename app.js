@@ -23,6 +23,7 @@ import {
   ensureAdminFirestoreRecord,
   fetchAdminStatus,
   fetchAdminSurveys,
+  fetchAllEndlessScores,
   fetchPartyRooms,
   fetchPresenceSnapshot,
   getAdminCommandActorId,
@@ -43,11 +44,13 @@ import {
   splitPresenceRecords,
   startPartyBattle,
   submitAdminCommandDocs,
+  submitEndlessScore,
   submitPartyMistake,
   submitPartyWordComplete,
   submitSurveyFeedback,
   subscribeAdminCommands,
   subscribeAdminSurveys,
+  subscribeEndlessLeaderboard,
   subscribePresence,
   syncPartyProfile,
   unregisterActiveTab,
@@ -78,18 +81,25 @@ import {
   applyHealToUnit,
   applyOneShotMistake,
   applyOneShotPerfect,
+  applySwallowToUnit,
   clearTreeGrowthOnDefeat,
   computeBandageAllyHeal,
   computeBandageSelfHeal,
+  computeScaledStatsForLevel,
   computeSpearDeathStrike,
   doesFrontAbilitySkipAttack,
+  findFrontAttacker,
+  findFrontTarget,
   formatStat,
+  getEffectiveUnitAtk,
   getNextMagicianSpell,
   processStartOfTurnStatuses,
   resolveEnemyTargetRarity,
   resolveParryOnDefender,
   roundStat,
   shouldTriggerMagicianSpell,
+  shouldTriggerTitanEat,
+  tickEatenUnitsInTeam,
 } from './lib/ballCombatHelpers.js';
 import {
   ACTIVE_BATTLE_STORAGE_KEY,
@@ -111,6 +121,15 @@ import {
   groupUnitsIntoRows,
   resolveMemberHighestRarity,
 } from './lib/partyHelpers.js';
+import {
+  ENDLESS_FIRST_PLACE_BALL_ID,
+  ENDLESS_FIRST_PLACE_COINS,
+  buildEndlessEnemySpecs,
+  computeUnclaimedEndlessRewards,
+  getEndlessWaveConfig,
+  getJstSaturdayWeekKey,
+  rankEndlessLeaderboard,
+} from './lib/endlessHelpers.js';
 
 const GRID_SIZE = 16;
 const TOTAL_PIXELS = GRID_SIZE * GRID_SIZE;
@@ -255,6 +274,9 @@ function loadProfile() {
         pityWins: normalizePityWins({}),
         coins: 0,
         ballLevels: { [DEFAULT_BALL_ID]: 1 },
+        clonedBalls: {},
+        endlessBestWave: 0,
+        claimedEndlessWeeks: [],
       };
     }
     const parsed = JSON.parse(raw);
@@ -275,13 +297,45 @@ function loadProfile() {
     const equippedBalls = normalizeEquippedBalls(parsed.equippedBalls, ownedBalls, ballCounts);
     const pityWins = normalizePityWins(parsed.pityWins);
     const coins = typeof parsed.coins === 'number' ? Math.max(0, Math.floor(parsed.coins)) : 0;
-    const ballLevels = parsed.ballLevels && typeof parsed.ballLevels === 'object' ? parsed.ballLevels : {};
+    const ballLevels = parsed.ballLevels && typeof parsed.ballLevels === 'object' ? { ...parsed.ballLevels } : {};
     ownedBalls.forEach((id) => {
       if (typeof ballLevels[id] !== 'number' || ballLevels[id] < 1) {
         ballLevels[id] = 1;
       }
     });
-    return { username, pixels, volume, ownedBalls, ballCounts, equippedBalls, pityWins, coins, ballLevels };
+    const clonedBalls = {};
+    if (parsed.clonedBalls && typeof parsed.clonedBalls === 'object') {
+      ownedBalls.forEach((id) => {
+        if (parsed.clonedBalls[id] === true) clonedBalls[id] = true;
+      });
+    }
+    const endlessBestWave =
+      typeof parsed.endlessBestWave === 'number'
+        ? Math.max(0, Math.floor(parsed.endlessBestWave))
+        : 0;
+    const claimedEndlessWeeks = Array.isArray(parsed.claimedEndlessWeeks)
+      ? Array.from(
+          new Set(
+            parsed.claimedEndlessWeeks.filter(
+              (w) => typeof w === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(w)
+            )
+          )
+        )
+      : [];
+    return {
+      username,
+      pixels,
+      volume,
+      ownedBalls,
+      ballCounts,
+      equippedBalls,
+      pityWins,
+      coins,
+      ballLevels,
+      clonedBalls,
+      endlessBestWave,
+      claimedEndlessWeeks,
+    };
   } catch {
     return {
       username: DEFAULT_USERNAME,
@@ -293,6 +347,9 @@ function loadProfile() {
       pityWins: normalizePityWins({}),
       coins: 0,
       ballLevels: { [DEFAULT_BALL_ID]: 1 },
+      clonedBalls: {},
+      endlessBestWave: 0,
+      claimedEndlessWeeks: [],
     };
   }
 }
@@ -558,6 +615,10 @@ let isPartyActionBusy = false;
 let partyFeedbackTimer = null;
 let partyAnimQueue = Promise.resolve();
 let disconnectPartySse = null;
+let allEndlessScores = [];
+let unsubscribeEndlessLb = null;
+let unclaimedGiftRewards = [];
+let giftFeedbackTimer = null;
 
 // DOM Elements
 const topHudEl = document.querySelector('.top-hud');
@@ -568,6 +629,7 @@ const openPresenceBtn = document.getElementById('open-presence-btn');
 const openSurveyBtn = document.getElementById('open-survey-btn');
 const homeScreenEl = document.getElementById('home-screen');
 const modeScreenEl = document.getElementById('mode-screen');
+const endlessScreenEl = document.getElementById('endless-screen');
 const partyScreenEl = document.getElementById('party-screen');
 const equipScreenEl = document.getElementById('equip-screen');
 const battleScreenEl = document.getElementById('battle-screen');
@@ -575,10 +637,18 @@ const equipBackBtn = document.getElementById('equip-back-btn');
 const openPlayBtn = document.getElementById('open-play-btn');
 const openEquipBtn = document.getElementById('open-equip-btn');
 const modeVsBtn = document.getElementById('mode-vs-btn');
+const modeEndlessBtn = document.getElementById('mode-endless-btn');
 const modePartyBtn = document.getElementById('mode-party-btn');
 const openNextBallGuideBtn = document.getElementById('open-next-ball-guide-btn');
 const matchmakingOverlay = document.getElementById('matchmaking-overlay');
 const matchmakingTextEl = matchmakingOverlay ? matchmakingOverlay.querySelector('.matchmaking-text') : null;
+
+const endlessBestWaveEl = document.getElementById('endless-best-wave');
+const endlessChallengeBtn = document.getElementById('endless-challenge-btn');
+const endlessPartyBtn = document.getElementById('endless-party-btn');
+const endlessWeekLabel = document.getElementById('endless-week-label');
+const endlessLeaderboardList = document.getElementById('endless-leaderboard-list');
+const endlessSelfRankNote = document.getElementById('endless-self-rank-note');
 
 const partyFeedbackMsg = document.getElementById('party-feedback-msg');
 const partyHubView = document.getElementById('party-hub-view');
@@ -593,10 +663,12 @@ const partyHighestRarityBadge = document.getElementById('party-highest-rarity-ba
 const partyLeaveRoomBtn = document.getElementById('party-leave-room-btn');
 const partyMembersList = document.getElementById('party-members-list');
 const partyStartVsBtn = document.getElementById('party-start-vs-btn');
+const partyStartEndlessBtn = document.getElementById('party-start-endless-btn');
 const partyWaitingLeaderMsg = document.getElementById('party-waiting-leader-msg');
 
 const battleSpeedBtn = document.getElementById('battle-speed-btn');
 const battleTypingBox = document.getElementById('battle-typing-box');
+const battleWaveBadge = document.getElementById('battle-wave-badge');
 const battleTurnBadge = document.getElementById('battle-turn-badge');
 const typingComboBadge = document.getElementById('typing-combo-badge');
 const typingShieldEmblem = document.getElementById('typing-shield-emblem');
@@ -640,6 +712,7 @@ const ballDetailHero = document.getElementById('ball-detail-hero');
 const ballDetailSprite = document.getElementById('ball-detail-sprite');
 const ballDetailRarity = document.getElementById('ball-detail-rarity');
 const ballDetailLevel = document.getElementById('ball-detail-level');
+const ballDetailCloneTag = document.getElementById('ball-detail-clone-tag');
 const ballDetailOwnership = document.getElementById('ball-detail-ownership');
 const ballDetailAttribute = document.getElementById('ball-detail-attribute');
 const ballDetailHp = document.getElementById('ball-detail-hp');
@@ -655,11 +728,21 @@ const ballLevelupHero = document.getElementById('ball-levelup-hero');
 const ballLevelupSprite = document.getElementById('ball-levelup-sprite');
 const ballLevelupRarity = document.getElementById('ball-levelup-rarity');
 const ballLevelupLevel = document.getElementById('ball-levelup-level');
+const ballLevelupCloneTag = document.getElementById('ball-levelup-clone-tag');
 const ballLevelupHp = document.getElementById('ball-levelup-hp');
 const ballLevelupAtk = document.getElementById('ball-levelup-atk');
 const ballLevelupCost = document.getElementById('ball-levelup-cost');
 const ballLevelupFeedback = document.getElementById('ball-levelup-feedback');
 const ballLevelupActionBtn = document.getElementById('ball-levelup-action-btn');
+
+const hudGiftBtn = document.getElementById('hud-gift-btn');
+const hudGiftBadge = document.getElementById('hud-gift-badge');
+const giftModal = document.getElementById('gift-modal');
+const giftXBtn = document.getElementById('gift-x-btn');
+const giftCloseBtn = document.getElementById('gift-close-btn');
+const giftListEl = document.getElementById('gift-list');
+const giftEmptyMsg = document.getElementById('gift-empty-msg');
+const giftFeedbackMsg = document.getElementById('gift-feedback-msg');
 
 const hudAvatarCanvas = document.getElementById('hud-avatar-canvas');
 const hudUsernameEl = document.getElementById('hud-username');
@@ -872,18 +955,22 @@ function toggleEquipBall(ballId, triggerEl) {
   renderEquipScreen();
 }
 
-function createBallCardHTML(ball, footerLabel) {
+function createBallCardHTML(ball, footerLabel, options = {}) {
   const rarityInfo = RARITY_STYLES[ball.rarity] || RARITY_STYLES.common;
   const attrBadge =
     Array.isArray(ball.attributes) && ball.attributes.length > 0
       ? `<span class="ball-tag ball-tag-attr">${ball.attributes[0]}</span>`
       : '';
+  const cloneBadge = options.isCloned
+    ? '<span class="ball-tag ball-clone-tag">複製</span>'
+    : '';
   return {
     bg: rarityInfo.cardBg,
     html: `
       <span class="ball-card-top">
         <span class="ball-tag">${rarityInfo.label}</span>
         ${attrBadge}
+        ${cloneBadge}
         <span class="ball-tag ball-level-tag">Lv.${ball.level}</span>
       </span>
       <span class="ball-sprite-wrap">
@@ -900,12 +987,16 @@ function openBallDetailModal(ball) {
   const displayBall = isOwned ? getBallWithCurrentLevel(ball) : ball;
   const rarityInfo = RARITY_STYLES[displayBall.rarity] || RARITY_STYLES.common;
   const isEquipped = profile.equippedBalls.includes(displayBall.id);
+  const isCloned = isOwned && Boolean(profile.clonedBalls?.[displayBall.id]);
 
   ballDetailName.textContent = displayBall.name;
-  ballDetailHero.style.backgroundColor = rarityInfo.cardBg;
+  ballDetailHero.style.background = rarityInfo.cardBg;
   ballDetailSprite.innerHTML = displayBall.svg;
   ballDetailRarity.textContent = rarityInfo.label;
   ballDetailLevel.textContent = `Lv.${displayBall.level}`;
+  if (ballDetailCloneTag) {
+    ballDetailCloneTag.classList.toggle('hidden', !isCloned);
+  }
   ballDetailOwnership.textContent = isEquipped ? '装備中' : isOwned ? '所持中' : '未所持';
   if (ballDetailAttribute) {
     if (Array.isArray(displayBall.attributes) && displayBall.attributes.length > 0) {
@@ -931,15 +1022,6 @@ function closeBallDetailModal() {
 
 let activeLevelUpBall = null;
 
-function computeScaledStatsForLevel(baseHp, baseAtk, level) {
-  const safeLv = Math.max(1, Math.min(50, Math.floor(Number(level) || 1)));
-  return {
-    level: safeLv,
-    hp: roundStat(baseHp * Math.pow(1.0185, safeLv - 1)),
-    atk: roundStat(baseAtk * (1 + Math.floor((safeLv - 1) / 10) * 0.4)),
-  };
-}
-
 function getBallWithCurrentLevel(ball) {
   if (!ball) return ball;
   const base = BALL_CATALOG[ball.id] || ball;
@@ -962,14 +1044,18 @@ function openBallLevelUpModal(ball) {
   const currentLv = leveledBall.level;
   const isMax = currentLv >= 50;
   const cost = isMax ? 0 : 1000 * currentLv;
+  const isCloned = Boolean(profile.clonedBalls?.[leveledBall.id]);
 
   const rarityInfo = RARITY_STYLES[leveledBall.rarity] || RARITY_STYLES.common;
-  ballLevelupHero.style.backgroundColor = rarityInfo.cardBg;
+  ballLevelupHero.style.background = rarityInfo.cardBg;
   ballLevelupSprite.innerHTML = leveledBall.svg;
   ballLevelupName.textContent = `${leveledBall.name} レベルアップ`;
   ballLevelupRarity.textContent = rarityInfo.label;
-  ballLevelupRarity.style.backgroundColor = rarityInfo.badgeBg;
+  ballLevelupRarity.style.background = rarityInfo.cardBg;
   ballLevelupLevel.textContent = isMax ? `Lv.${currentLv} (MAX)` : `Lv.${currentLv} → Lv.${currentLv + 1}`;
+  if (ballLevelupCloneTag) {
+    ballLevelupCloneTag.classList.toggle('hidden', !isCloned);
+  }
 
   if (isMax) {
     ballLevelupHp.textContent = String(leveledBall.hp);
@@ -999,8 +1085,8 @@ function computeBattleWinCoins(enemyTeam) {
   const realEnemies = enemyTeam.filter((enemy) => enemy && !enemy.isWall && !enemy.isFlower);
   const list = realEnemies.length > 0 ? realEnemies : enemyTeam;
   return list.reduce((sum, enemy) => {
-    const rIdx = RARITY_ORDER.indexOf(enemy.rarity);
-    const rVal = rIdx >= 0 ? rIdx + 1 : 1;
+    const tier = RARITY_STYLES[enemy.rarity]?.tier ?? 0;
+    const rVal = tier + 1;
     return sum + 100 * rVal;
   }, 0);
 }
@@ -1043,10 +1129,12 @@ function renderEquipScreen() {
     const ball = rawBall ? getBallWithCurrentLevel(rawBall) : null;
     if (ball) {
       const slotBtn = document.createElement('button');
-      const card = createBallCardHTML(ball, ball.name);
+      const card = createBallCardHTML(ball, ball.name, {
+        isCloned: Boolean(profile.clonedBalls?.[ball.id]),
+      });
       slotBtn.type = 'button';
       slotBtn.className = 'ball-card';
-      slotBtn.style.backgroundColor = card.bg;
+      slotBtn.style.background = card.bg;
       slotBtn.setAttribute(
         'aria-label',
         isInfoMode
@@ -1074,14 +1162,24 @@ function renderEquipScreen() {
     }
   }
 
-  // Lower: Owned Balls
+  // Lower: Owned Balls (unique balls placed in Legend slot tier)
   const query = ballSearchQuery.trim().toLowerCase();
-  const filteredOwned = profile.ownedBalls.filter((ballId) => {
-    const ball = BALL_CATALOG[ballId];
-    if (!ball) return false;
-    if (!query) return true;
-    return ball.name.toLowerCase().includes(query);
-  });
+  const filteredOwned = profile.ownedBalls
+    .filter((ballId) => {
+      const ball = BALL_CATALOG[ballId];
+      if (!ball) return false;
+      if (!query) return true;
+      return ball.name.toLowerCase().includes(query);
+    })
+    .sort((idA, idB) => {
+      const bA = BALL_CATALOG[idA];
+      const bB = BALL_CATALOG[idB];
+      const slotA = bA?.displaySlotRarity || bA?.rarity || 'common';
+      const slotB = bB?.displaySlotRarity || bB?.rarity || 'common';
+      const tierA = RARITY_STYLES[slotA]?.tier ?? 0;
+      const tierB = RARITY_STYLES[slotB]?.tier ?? 0;
+      return tierA - tierB;
+    });
 
   ownedBallsGrid.innerHTML = '';
   if (filteredOwned.length === 0) {
@@ -1097,10 +1195,12 @@ function renderEquipScreen() {
       const ownedCount = profile.ballCounts[ballId] || 1;
       const isEquipped = profile.equippedBalls.includes(ballId);
       const cardBtn = document.createElement('button');
-      const card = createBallCardHTML(ball, `${ball.name} ×${ownedCount}`);
+      const card = createBallCardHTML(ball, `${ball.name} ×${ownedCount}`, {
+        isCloned: Boolean(profile.clonedBalls?.[ballId]),
+      });
       cardBtn.type = 'button';
       cardBtn.className = `ball-card ${isEquipped && !isLevelupMode ? 'ball-card-equipped-highlight' : ''}`;
-      cardBtn.style.backgroundColor = card.bg;
+      cardBtn.style.background = card.bg;
       cardBtn.setAttribute('aria-pressed', String(isEquipped));
       cardBtn.setAttribute(
         'aria-label',
@@ -1207,6 +1307,9 @@ function createUnitInstance(ball, uid) {
     burnTurns: 0,
     iceTurns: 0,
     stunTurns: 0,
+    eatenTurns: 0,
+    eatenByUid: '',
+    eatenDigestDmg: 0,
     oneShotPerfectCount: 0,
     dead: false,
   };
@@ -1222,6 +1325,7 @@ function createWoodWallUnit(summonerUnit) {
     level: summonerUnit.level,
     maxHp: wallHp,
     hp: wallHp,
+    baseAtk: 0,
     atk: 0,
     attributes: [],
     piercing: false,
@@ -1244,6 +1348,13 @@ function createWoodWallUnit(summonerUnit) {
     atkDebuffTurns: 0,
     atkMultiplier: 1,
     missDebuffTurns: 0,
+    burnTurns: 0,
+    iceTurns: 0,
+    stunTurns: 0,
+    eatenTurns: 0,
+    eatenByUid: '',
+    eatenDigestDmg: 0,
+    oneShotPerfectCount: 0,
     dead: false,
   };
 }
@@ -1257,6 +1368,7 @@ function createFlowerUnit(summonerUnit) {
     level: summonerUnit.level,
     maxHp: 10,
     hp: 10,
+    baseAtk: 1,
     atk: 1,
     attributes: [],
     piercing: false,
@@ -1282,6 +1394,9 @@ function createFlowerUnit(summonerUnit) {
     burnTurns: 0,
     iceTurns: 0,
     stunTurns: 0,
+    eatenTurns: 0,
+    eatenByUid: '',
+    eatenDigestDmg: 0,
     oneShotPerfectCount: 0,
     dead: false,
   };
@@ -1335,31 +1450,48 @@ function loadActiveBattleSnapshot() {
   }
 }
 
-function initBattleState() {
+function initBattleState(mode = 'vs') {
   battleSessionCounter += 1;
-  const playerTeam = profile.equippedBalls.map((ballId, idx) => {
+  const isEndless = mode === 'endless';
+  const initialPlayerRoster = profile.equippedBalls.map((ballId, idx) => {
     const ball = BALL_CATALOG[ballId] || BALL_CATALOG[DEFAULT_BALL_ID];
-    return createUnitInstance(ball, `p_${idx}`);
+    const level = profile.ballLevels ? (profile.ballLevels[ball.id] || 1) : 1;
+    return { uid: `p_${idx}`, ballId: ball.id, level };
   });
 
-  const enemyTeam = playerTeam.map((playerUnit, idx) => {
-    const picked = pickEnemyBallForPlayerUnit(playerUnit);
-    return createUnitInstance(picked, `e_${idx}`);
+  const playerTeam = initialPlayerRoster.map((entry) => {
+    const ball = BALL_CATALOG[entry.ballId] || BALL_CATALOG[DEFAULT_BALL_ID];
+    return createUnitInstance(ball, entry.uid);
   });
 
-  // If the player has reached the guaranteed win threshold for Rare+, ensure at least 1 enemy spawns at that rarity
-  const guaranteedRarity = getGuaranteedPityRarity(profile, BALL_CATALOG);
-  if (guaranteedRarity && !enemyTeam.some((u) => u.rarity === guaranteedRarity)) {
-    const candidates = getCatalogBallsByRarity(guaranteedRarity);
-    if (candidates.length > 0) {
-      const slotIdx = Math.floor(Math.random() * enemyTeam.length);
-      const picked = candidates[Math.floor(Math.random() * candidates.length)];
-      enemyTeam[slotIdx] = createUnitInstance(picked, `e_${slotIdx}`);
+  let enemyTeam;
+  if (isEndless) {
+    const waveSpecs = buildEndlessEnemySpecs(1, BALL_CATALOG, { partySize: 1 });
+    enemyTeam = waveSpecs.map((spec, idx) => createUnitInstance(spec, `e_w1_${idx}`));
+  } else {
+    enemyTeam = playerTeam.map((playerUnit, idx) => {
+      const picked = pickEnemyBallForPlayerUnit(playerUnit);
+      return createUnitInstance({ ...picked, level: playerUnit.level }, `e_${idx}`);
+    });
+
+    // If the player has reached the guaranteed win threshold for Rare+, ensure at least 1 enemy spawns at that rarity
+    const guaranteedRarity = getGuaranteedPityRarity(profile, BALL_CATALOG);
+    if (guaranteedRarity && !enemyTeam.some((u) => u.rarity === guaranteedRarity)) {
+      const candidates = getCatalogBallsByRarity(guaranteedRarity);
+      if (candidates.length > 0) {
+        const slotIdx = Math.floor(Math.random() * enemyTeam.length);
+        const picked = candidates[Math.floor(Math.random() * candidates.length)];
+        const matchLevel = playerTeam[slotIdx]?.level || 1;
+        enemyTeam[slotIdx] = createUnitInstance({ ...picked, level: matchLevel }, `e_${slotIdx}`);
+      }
     }
   }
 
   battleState = {
     sessionId: battleSessionCounter,
+    isEndless,
+    wave: 1,
+    initialPlayerRoster: isEndless ? initialPlayerRoster : [],
     playerTeam,
     enemyTeam,
     currentWord: pickNextWord(null),
@@ -1455,6 +1587,9 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
     if ((unit.stunTurns || 0) > 0) {
       chips.push(`<span class="battle-unit-status-chip battle-chip-stun">スタン(${unit.stunTurns})</span>`);
     }
+    if ((unit.eatenTurns || 0) > 0) {
+      chips.push(`<span class="battle-unit-status-chip battle-chip-eaten">捕食(${unit.eatenTurns})</span>`);
+    }
     if (unit.atkDebuffTurns > 0) {
       chips.push(
         `<span class="battle-unit-status-chip battle-chip-debuff">攻75%(${unit.atkDebuffTurns})</span>`
@@ -1506,7 +1641,7 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
     `);
   }
 
-  const effectiveAtk = roundStat(unit.atk * (unit.atkDebuffTurns > 0 ? unit.atkMultiplier : 1));
+  const effectiveAtk = getEffectiveUnitAtk(unit);
 
   wrapper.innerHTML = `
     ${statusTag ? `<span class="battle-unit-front-tag">${statusTag}</span>` : ''}
@@ -1616,10 +1751,10 @@ function renderBattleTerritoryRows(
 function renderBattleUnits() {
   if (!battleState) return;
   const isParty = Boolean(battleState.isParty);
-  const firstLivingEnemy = battleState.enemyTeam.find((u) => !u.dead);
-  const firstAttackerEnemy = battleState.enemyTeam.find((u) => !u.dead && !u.isWall);
-  const firstLivingPlayer = battleState.playerTeam.find((u) => !u.dead);
-  const firstAttackerPlayer = battleState.playerTeam.find((u) => !u.dead && !u.isWall);
+  const firstLivingEnemy = findFrontTarget(battleState.enemyTeam);
+  const firstAttackerEnemy = findFrontAttacker(battleState.enemyTeam);
+  const firstLivingPlayer = findFrontTarget(battleState.playerTeam);
+  const firstAttackerPlayer = findFrontAttacker(battleState.playerTeam);
 
   const enemyRows = groupUnitsIntoRows(battleState.enemyTeam, { isPartyPlayerTeam: false });
   const playerRows = groupUnitsIntoRows(battleState.playerTeam, { isPartyPlayerTeam: isParty });
@@ -1660,6 +1795,13 @@ function renderBattleSpeed() {
 
 function renderBattleHudStrip() {
   if (!battleState) return;
+  if (battleWaveBadge) {
+    const isEndless = Boolean(battleState.isEndless);
+    battleWaveBadge.classList.toggle('hidden', !isEndless);
+    if (isEndless) {
+      battleWaveBadge.textContent = `Wave ${Math.max(1, Number(battleState.wave) || 1)}`;
+    }
+  }
   const mult = getPerfectMultiplier(battleState.perfectStreak);
   if (battleState.turn === 'enemy') {
     battleTurnBadge.textContent = '敵のターン';
@@ -2029,8 +2171,31 @@ function showUnitImpactAndPopup(uid, label, popupType, showBurst, burstVariant =
   }, Math.max(220, Math.round(700 / getBattleSpeed())));
 }
 
+function recordAndSubmitEndlessWave(achievedWave) {
+  const safeWave = Math.max(1, Math.floor(Number(achievedWave) || 1));
+  if (safeWave > (profile.endlessBestWave || 0)) {
+    profile = {
+      ...profile,
+      endlessBestWave: safeWave,
+    };
+    saveProfile(profile);
+  }
+  const weekId = getJstSaturdayWeekKey(getSyncedNowMs());
+  submitEndlessScore({
+    weekId,
+    bestWave: safeWave,
+    username: profile.username,
+    visitorId: getSelfVisitorId(),
+  })
+    .then(() => refreshEndlessLeaderboardFromServer())
+    .catch(() => {});
+  return safeWave;
+}
+
 function openPartyBattleResultModal(didWin) {
   if (!battleState || battleState.turn === 'finished') return;
+  const isEndless = Boolean(battleState.isEndless);
+  const achievedWave = isEndless ? Math.max(1, Number(battleState.wave) || 1) : 1;
   battleState.turn = 'finished';
   battleState.isResolvingTurn = true;
   clearActiveBattleSnapshot();
@@ -2038,10 +2203,13 @@ function openPartyBattleResultModal(didWin) {
 
   battleResultHeader.classList.toggle('battle-result-header-win', didWin);
   battleResultHeader.classList.toggle('battle-result-header-lose', !didWin);
-  battleResultTitle.textContent = didWin ? '勝利！' : '敗北...';
+  battleResultTitle.textContent = isEndless ? 'エンドレス終了' : didWin ? '勝利！' : '敗北...';
 
   let earnedCoins = 0;
-  if (didWin) {
+  if (isEndless) {
+    recordAndSubmitEndlessWave(achievedWave);
+    playKnockoutSound(profile.volume);
+  } else if (didWin) {
     profile = {
       ...profile,
       pityWins: advancePityOnBattleWin(profile, battleState.enemyTeam, BALL_CATALOG, {
@@ -2059,17 +2227,13 @@ function openPartyBattleResultModal(didWin) {
     playKnockoutSound(profile.volume);
   }
 
-  battleResultSummary.textContent = `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${(battleState.maxMultiplierReached || 1).toFixed(1)}${didWin ? `（パーティー戦）${earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙` : ''}` : ''}`;
+  battleResultSummary.textContent = isEndless
+    ? `到達Wave: Wave ${achievedWave} / 自己ベスト: Wave ${profile.endlessBestWave || achievedWave} / 入力単語数: ${battleState.wordsCompleted}語`
+    : `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${(battleState.maxMultiplierReached || 1).toFixed(1)}${didWin ? `（パーティー戦）${earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙` : ''}` : ''}`;
 
-  if (didWin) {
-    battleRewardSection.classList.add('hidden');
-    battleRewardGrid.innerHTML = '';
-    battleRewardClaimedMsg.classList.add('hidden');
-  } else {
-    battleRewardSection.classList.add('hidden');
-    battleRewardGrid.innerHTML = '';
-    battleRewardClaimedMsg.classList.add('hidden');
-  }
+  battleRewardSection.classList.add('hidden');
+  battleRewardGrid.innerHTML = '';
+  battleRewardClaimedMsg.classList.add('hidden');
 
   battleRetryBtn.classList.add('hidden');
   battleResultEquipBtn.classList.add('hidden');
@@ -2111,6 +2275,8 @@ function openBattleResultModal(didWin) {
     openPartyBattleResultModal(didWin);
     return;
   }
+  const isEndless = Boolean(battleState.isEndless);
+  const achievedWave = isEndless ? Math.max(1, Number(battleState.wave) || 1) : 1;
   battleState.turn = 'finished';
   battleState.isResolvingTurn = true;
   clearActiveBattleSnapshot();
@@ -2119,12 +2285,15 @@ function openBattleResultModal(didWin) {
     battleResultPartyRoomBtn.classList.add('hidden');
   }
 
-  battleResultHeader.classList.toggle('battle-result-header-win', didWin);
-  battleResultHeader.classList.toggle('battle-result-header-lose', !didWin);
-  battleResultTitle.textContent = didWin ? '勝利！' : '敗北...';
+  battleResultHeader.classList.toggle('battle-result-header-win', !isEndless && didWin);
+  battleResultHeader.classList.toggle('battle-result-header-lose', isEndless || !didWin);
+  battleResultTitle.textContent = isEndless ? 'エンドレス終了' : didWin ? '勝利！' : '敗北...';
 
   let earnedCoins = 0;
-  if (didWin) {
+  if (isEndless) {
+    recordAndSubmitEndlessWave(achievedWave);
+    playKnockoutSound(profile.volume);
+  } else if (didWin) {
     profile = {
       ...profile,
       pityWins: advancePityOnBattleWin(profile, battleState.enemyTeam, BALL_CATALOG),
@@ -2140,9 +2309,11 @@ function openBattleResultModal(didWin) {
     playKnockoutSound(profile.volume);
   }
 
-  battleResultSummary.textContent = `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${battleState.maxMultiplierReached.toFixed(1)}${didWin && earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙` : ''}`;
+  battleResultSummary.textContent = isEndless
+    ? `到達Wave: Wave ${achievedWave} / 自己ベスト: Wave ${profile.endlessBestWave || achievedWave} / 入力単語数: ${battleState.wordsCompleted}語`
+    : `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${battleState.maxMultiplierReached.toFixed(1)}${didWin && earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙` : ''}`;
 
-  if (didWin) {
+  if (!isEndless && didWin) {
     battleRewardSection.classList.remove('hidden');
     battleRewardClaimedMsg.classList.add('hidden');
     battleRetryBtn.classList.add('hidden');
@@ -2157,7 +2328,7 @@ function openBattleResultModal(didWin) {
       const card = createBallCardHTML(ball, ball.name);
       btn.type = 'button';
       btn.className = 'ball-card';
-      btn.style.backgroundColor = card.bg;
+      btn.style.background = card.bg;
       btn.setAttribute('aria-label', `${ball.name}を受け取る`);
       btn.innerHTML = card.html;
       btn.addEventListener('click', () => {
@@ -2172,6 +2343,11 @@ function openBattleResultModal(didWin) {
           ...profile.ballCounts,
           [ball.id]: (profile.ballCounts[ball.id] || 0) + 1,
         };
+        if (profile.clonedBalls && profile.clonedBalls[ball.id]) {
+          const nextCloned = { ...profile.clonedBalls };
+          delete nextCloned[ball.id];
+          profile.clonedBalls = nextCloned;
+        }
         saveProfile(profile);
 
         Array.from(battleRewardGrid.querySelectorAll('button')).forEach((b) => {
@@ -2192,6 +2368,7 @@ function openBattleResultModal(didWin) {
     battleRewardSection.classList.add('hidden');
     battleRewardGrid.innerHTML = '';
     battleRewardClaimedMsg.classList.add('hidden');
+    battleRetryBtn.textContent = isEndless ? 'もう一度挑戦' : 'もう一度戦う';
     battleRetryBtn.classList.remove('hidden');
     battleResultEquipBtn.classList.add('hidden');
     battleResultHomeBtn.classList.remove('hidden');
@@ -2209,6 +2386,9 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
   unit.burnTurns = 0;
   unit.iceTurns = 0;
   unit.stunTurns = 0;
+  unit.eatenTurns = 0;
+  unit.eatenByUid = '';
+  unit.eatenDigestDmg = 0;
 
   if (unit.isWall) return;
 
@@ -2307,7 +2487,7 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
     await battleDelay(220);
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
 
-    const blastTarget = opposingTeam.find((u) => !u.dead);
+    const blastTarget = findFrontTarget(opposingTeam);
     if (blastTarget) {
       let boomDmg = unit.atk * 3;
       if (blastTarget.isHardened) {
@@ -2565,7 +2745,7 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
     }
   }
 
-  const defender = defenderTeam.find((u) => !u.dead);
+  const defender = findFrontTarget(defenderTeam);
   if (!defender) return;
 
   // Grass Ball miss debuff check
@@ -2606,8 +2786,10 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
   }
 
+  const willTitanEat = shouldTriggerTitanEat(attacker);
   attacker.attacksMade += 1;
-  let dmg = attacker.atk * (isPlayerAttacker ? typingMultiplier : 1);
+  const eatenMult = (attacker.eatenTurns || 0) > 0 ? 0.5 : 1;
+  let dmg = attacker.atk * eatenMult * (isPlayerAttacker ? typingMultiplier : 1);
 
   if (attacker.atkDebuffTurns > 0) {
     dmg *= attacker.atkMultiplier;
@@ -2796,7 +2978,80 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
 
   if (defender.dead) {
     await handleUnitDefeat(defender, ownTeam, defenderTeam, sessionId);
+  } else if (willTitanEat) {
+    const swallowRes = applySwallowToUnit(defender, attacker, 2);
+    if (swallowRes.applied) {
+      renderBattleUnits();
+      playAttackHitSound(profile.volume, true);
+      showUnitImpactAndPopup(attacker.uid, 'ドリル捕食!', 'battle-float-titan', false);
+      showUnitImpactAndPopup(
+        defender.uid,
+        `食べた! (${swallowRes.turns}T捕食・攻50%)`,
+        'battle-float-titan',
+        true,
+        'titan-eat'
+      );
+      await battleDelay(280);
+    }
   }
+}
+
+async function processSoloEatenTeamTicks(team, opposingTeam, sessionId) {
+  if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+  const outcomes = tickEatenUnitsInTeam(team);
+  for (const outcome of outcomes) {
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    renderBattleUnits();
+    if (outcome.dead) {
+      playKnockoutSound(profile.volume);
+    } else {
+      playAttackHitSound(profile.volume, false);
+    }
+    showUnitImpactAndPopup(
+      outcome.unitUid,
+      outcome.released ? `-${formatStat(outcome.damage)} (消化・解放)` : `-${formatStat(outcome.damage)} (消化!)`,
+      'battle-float-titan',
+      true,
+      'titan-eat'
+    );
+    await battleDelay(260);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    if (outcome.dead) {
+      await handleUnitDefeat(outcome.unit, opposingTeam, team, sessionId);
+    }
+  }
+}
+
+async function advanceSoloEndlessWave(sessionId) {
+  if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+  const clearedWave = Math.max(1, Number(battleState.wave) || 1);
+  const nextWave = clearedWave + 1;
+  battleState.wave = nextWave;
+
+  if (Array.isArray(battleState.initialPlayerRoster) && battleState.initialPlayerRoster.length > 0) {
+    battleState.playerTeam = battleState.initialPlayerRoster.map((entry, idx) => {
+      const base = BALL_CATALOG[entry.ballId] || BALL_CATALOG[DEFAULT_BALL_ID];
+      return createUnitInstance({ ...base, level: entry.level }, entry.uid || `p_${idx}`);
+    });
+  } else {
+    battleState.playerTeam = battleState.playerTeam
+      .filter((u) => u && !u.isWall && !u.isFlower)
+      .map((u) => createUnitInstance({ ...BALL_CATALOG[u.ballId], level: u.level }, u.uid));
+  }
+
+  const waveSpecs = buildEndlessEnemySpecs(nextWave, BALL_CATALOG, { partySize: 1 });
+  battleState.enemyTeam = waveSpecs.map((spec, idx) => createUnitInstance(spec, `e_w${nextWave}_${idx}`));
+  battleState.turn = 'player';
+  battleState.currentWord = pickNextWord(battleState.currentWord?.romaji || null);
+  battleState.typedIndex = 0;
+  Object.assign(battleState, prepareNextTypingWord(battleState));
+  battleState.isResolvingTurn = false;
+
+  playVictoryFanfare(profile.volume);
+  showAdminGrantToast(`Wave ${clearedWave} クリア！ HP全快で Wave ${nextWave} へ！`);
+  renderBattleTyping();
+  renderBattleUnits();
+  saveActiveBattleSnapshot();
 }
 
 async function resolveCombatRound(typingMultiplier) {
@@ -2804,8 +3059,8 @@ async function resolveCombatRound(typingMultiplier) {
   const sessionId = battleState.sessionId;
   battleState.isResolvingTurn = true;
 
-  // 1. Player Front Non-Wall Ball Turn (ally front unit can still move/attack past a summoned wall)
-  const playerFront = battleState.playerTeam.find((u) => !u.dead && !u.isWall);
+  // 1. Player Front Non-Wall Ball Turn (ally front unit can still move/attack past a summoned wall or swallowed unit)
+  const playerFront = findFrontAttacker(battleState.playerTeam);
   if (playerFront && battleState.enemyTeam.some((u) => !u.dead)) {
     await executeUnitTurn(
       playerFront,
@@ -2819,11 +3074,17 @@ async function resolveCombatRound(typingMultiplier) {
     await runBenchBandageHealing(battleState.playerTeam, playerFront, sessionId);
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
   }
+  await processSoloEatenTeamTicks(battleState.playerTeam, battleState.enemyTeam, sessionId);
+  if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
 
   if (battleState.enemyTeam.every((u) => u.dead)) {
     await battleDelay(480);
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-    openBattleResultModal(true);
+    if (battleState.isEndless) {
+      await advanceSoloEndlessWave(sessionId);
+    } else {
+      openBattleResultModal(true);
+    }
     return;
   }
 
@@ -2841,7 +3102,7 @@ async function resolveCombatRound(typingMultiplier) {
   await battleDelay(360);
   if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
 
-  const activeEnemy = battleState.enemyTeam.find((u) => !u.dead && !u.isWall);
+  const activeEnemy = findFrontAttacker(battleState.enemyTeam);
   if (activeEnemy && battleState.playerTeam.some((u) => !u.dead)) {
     await executeUnitTurn(
       activeEnemy,
@@ -2855,11 +3116,17 @@ async function resolveCombatRound(typingMultiplier) {
     await runBenchBandageHealing(battleState.enemyTeam, activeEnemy, sessionId);
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
   }
+  await processSoloEatenTeamTicks(battleState.enemyTeam, battleState.playerTeam, sessionId);
+  if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
 
   if (battleState.enemyTeam.every((u) => u.dead)) {
     await battleDelay(480);
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-    openBattleResultModal(true);
+    if (battleState.isEndless) {
+      await advanceSoloEndlessWave(sessionId);
+    } else {
+      openBattleResultModal(true);
+    }
     return;
   }
 
@@ -2893,7 +3160,11 @@ async function resolveOneShotMistakeDefeat(unit, sessionId) {
   if (battleState.enemyTeam.every((u) => u.dead)) {
     await battleDelay(420);
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-    openBattleResultModal(true);
+    if (battleState.isEndless) {
+      await advanceSoloEndlessWave(sessionId);
+    } else {
+      openBattleResultModal(true);
+    }
     return;
   }
 
@@ -2945,6 +3216,12 @@ function syncLocalTeamsFromPartyPayload(serverBattle) {
   if (!battleState || !serverBattle) return;
   battleState.playerTeam = (serverBattle.playerTeam || []).map(hydratePartyUnitSvg);
   battleState.enemyTeam = (serverBattle.enemyTeam || []).map(hydratePartyUnitSvg);
+  if (serverBattle.wave) {
+    battleState.wave = Math.max(1, Number(serverBattle.wave) || 1);
+  }
+  if (typeof serverBattle.isEndless === 'boolean') {
+    battleState.isEndless = serverBattle.isEndless;
+  }
   battleState.wordsCompleted = Number(serverBattle.wordsCompleted) || battleState.wordsCompleted || 0;
   battleState.perfectWordsCount =
     Number(serverBattle.perfectWordsCount) || battleState.perfectWordsCount || 0;
@@ -3433,6 +3710,75 @@ async function animatePartyRoundEvents(payload) {
       continue;
     }
 
+    if (ev.type === 'titan_eat') {
+      const attacker = findPartyLocalUnit(ev.attackerUid);
+      const target = findPartyLocalUnit(ev.targetUid);
+      if (target) {
+        target.eatenTurns = ev.turns || 2;
+        target.eatenByUid = ev.attackerUid || '';
+        target.eatenDigestDmg = ev.digestDmg || 1;
+      }
+      renderBattleUnits();
+      playAttackHitSound(profile.volume, true);
+      if (attacker) {
+        showUnitImpactAndPopup(attacker.uid, 'ドリル捕食!', 'battle-float-titan', false);
+      }
+      if (target) {
+        showUnitImpactAndPopup(
+          target.uid,
+          `食べた! (${target.eatenTurns}T捕食・攻50%)`,
+          'battle-float-titan',
+          true,
+          'titan-eat'
+        );
+      }
+      await battleDelay(260);
+      continue;
+    }
+
+    if (ev.type === 'titan_digest_tick') {
+      const unit = findPartyLocalUnit(ev.unitUid);
+      if (unit) {
+        unit.hp = ev.hp;
+        unit.dead = ev.dead;
+        unit.eatenTurns = ev.remainingTurns || 0;
+        if (ev.dead || ev.released) {
+          unit.eatenByUid = '';
+          unit.eatenDigestDmg = 0;
+        }
+      }
+      renderBattleUnits();
+      if (ev.dead) playKnockoutSound(profile.volume);
+      else playAttackHitSound(profile.volume, false);
+      showUnitImpactAndPopup(
+        ev.unitUid,
+        ev.released ? `-${formatStat(ev.damage)} (消化・解放)` : `-${formatStat(ev.damage)} (消化!)`,
+        'battle-float-titan',
+        true,
+        'titan-eat'
+      );
+      await battleDelay(240);
+      continue;
+    }
+
+    if (ev.type === 'endless_wave_clear') {
+      await battleDelay(320);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+      syncLocalTeamsFromPartyPayload(payload.battle);
+      battleState.wave = ev.nextWave || (battleState.wave || 1) + 1;
+      battleState.roundIndex = ev.roundIndex;
+      battleState.turn = 'player';
+      battleState.currentWord = ev.currentWord;
+      battleState.typedIndex = 0;
+      Object.assign(battleState, prepareNextTypingWord(battleState));
+      battleState.isResolvingTurn = false;
+      playVictoryFanfare(profile.volume);
+      showAdminGrantToast(`Wave ${ev.clearedWave} クリア！ HP全快で Wave ${battleState.wave} へ！`);
+      renderBattleTyping();
+      renderBattleUnits();
+      continue;
+    }
+
     if (ev.type === 'enemy_turn_start') {
       battleState.turn = 'enemy';
       renderBattleHudStrip();
@@ -3542,7 +3888,8 @@ function handleTypingChar(rawChar) {
     !surveyModal.classList.contains('hidden') ||
     !adminCrownModal.classList.contains('hidden') ||
     !adminCommandModal.classList.contains('hidden') ||
-    !presenceModal.classList.contains('hidden')
+    !presenceModal.classList.contains('hidden') ||
+    (giftModal && !giftModal.classList.contains('hidden'))
   ) {
     return;
   }
@@ -3586,7 +3933,7 @@ function handleTypingChar(rawChar) {
       }
 
       if (!completed.hadMistake) {
-        const frontPlayer = battleState.playerTeam.find((u) => !u.dead && !u.isWall);
+        const frontPlayer = findFrontAttacker(battleState.playerTeam);
         const oneShotRes = applyOneShotPerfect(frontPlayer);
         if (oneShotRes.triggered) {
           renderBattleUnits();
@@ -3630,7 +3977,7 @@ function handleTypingChar(rawChar) {
     }, 180);
 
     if (battleState.isParty) {
-      const frontPlayer = battleState.playerTeam.find((u) => !u.dead && !u.isWall);
+      const frontPlayer = findFrontAttacker(battleState.playerTeam);
       if (frontPlayer && frontPlayer.ballId === 'one_shot_ball') {
         submitPartyMistake(battleState.partyRoomId, {
           battleId: battleState.battleId,
@@ -3640,7 +3987,7 @@ function handleTypingChar(rawChar) {
       return;
     }
 
-    const frontPlayer = battleState.playerTeam.find((u) => !u.dead && !u.isWall);
+    const frontPlayer = findFrontAttacker(battleState.playerTeam);
     const oneShotPenalty = applyOneShotMistake(frontPlayer);
     if (oneShotPenalty.triggered) {
       renderBattleUnits();
@@ -3696,14 +4043,18 @@ function enterPartyBattleScreen(serverBattle) {
   }, 40);
 }
 
-function startVsMatchmaking() {
+let pendingBattleMode = 'vs';
+
+function startVsMatchmaking(mode = 'vs') {
   if (isMatchmaking) return;
+  pendingBattleMode = mode === 'endless' ? 'endless' : 'vs';
   isMatchmaking = true;
   resolvePendingMagicianChoice(null);
   clearActiveBattleSnapshot();
   battleResultModal.classList.add('hidden');
   if (matchmakingTextEl) {
-    matchmakingTextEl.textContent = '相手を探しています';
+    matchmakingTextEl.textContent =
+      pendingBattleMode === 'endless' ? 'エンドレスモード開始！' : '相手を探しています';
   }
   playOpenSound(profile.volume);
 
@@ -3727,6 +4078,7 @@ function startVsMatchmaking() {
 function applyScreenVisibility() {
   const isHome = currentScreen === 'home';
   const isMode = currentScreen === 'mode';
+  const isEndless = currentScreen === 'endless';
   const isParty = currentScreen === 'party';
   const isEquip = currentScreen === 'equip';
   const isBattle = currentScreen === 'battle';
@@ -3735,6 +4087,7 @@ function applyScreenVisibility() {
   homeTopLeftActions.classList.toggle('hidden', !isHome);
   homeScreenEl.classList.toggle('hidden', !isHome);
   modeScreenEl.classList.toggle('hidden', !isMode);
+  if (endlessScreenEl) endlessScreenEl.classList.toggle('hidden', !isEndless);
   if (partyScreenEl) partyScreenEl.classList.toggle('hidden', !isParty);
   equipScreenEl.classList.toggle('hidden', !isEquip);
   battleScreenEl.classList.toggle('hidden', !isBattle);
@@ -3772,6 +4125,7 @@ function getCurrentPartyProfilePayload() {
     ownedBalls: profile.ownedBalls,
     ballCounts: profile.ballCounts,
     equippedBalls: profile.equippedBalls,
+    ballLevels: profile.ballLevels || {},
     highestRarity: resolveMemberHighestRarity(profile, BALL_CATALOG),
   };
 }
@@ -3864,7 +4218,7 @@ function renderPartyRoomView() {
   partyCurrentRoomName.textContent = currentPartyRoom.roomName || '部屋';
   partyMemberCountBadge.textContent = `${members.length} / ${currentPartyRoom.maxMembers || 4}人`;
   partyHighestRarityBadge.textContent = `敵レアリティ: ${rarityStyle.label}`;
-  partyHighestRarityBadge.style.backgroundColor = rarityStyle.cardBg;
+  partyHighestRarityBadge.style.background = rarityStyle.cardBg;
 
   partyMembersList.innerHTML = '';
   members.forEach((member, idx) => {
@@ -3956,6 +4310,10 @@ function renderPartyRoomView() {
 
   partyStartVsBtn.classList.toggle('hidden', !isLeader);
   partyStartVsBtn.disabled = isPartyActionBusy || members.length === 0;
+  if (partyStartEndlessBtn) {
+    partyStartEndlessBtn.classList.toggle('hidden', !isLeader);
+    partyStartEndlessBtn.disabled = isPartyActionBusy || members.length === 0;
+  }
   partyWaitingLeaderMsg.classList.toggle('hidden', isLeader);
 }
 
@@ -4192,19 +4550,21 @@ async function handleBanPartyMember(targetMemberId) {
   }
 }
 
-async function handleStartPartyBattleClick() {
+async function handleStartPartyBattleClick(mode = 'vs') {
   if (isPartyActionBusy || !currentPartyRoom) return;
+  const safeMode = mode === 'endless' ? 'endless' : 'vs';
   isPartyActionBusy = true;
   if (partyStartVsBtn) partyStartVsBtn.disabled = true;
+  if (partyStartEndlessBtn) partyStartEndlessBtn.disabled = true;
   try {
-    const res = await startPartyBattle(currentPartyRoom.roomId);
+    const res = await startPartyBattle(currentPartyRoom.roomId, safeMode);
     if (!res.ok || !res.data?.ok) {
       playErrorSound(profile.volume);
-      showPartyFeedback(res.data?.error || '対戦を開始できませんでした。', true);
+      showPartyFeedback(res.data?.error || 'バトルを開始できませんでした。', true);
     }
   } catch {
     playErrorSound(profile.volume);
-    showPartyFeedback('対戦の開始に失敗しました。', true);
+    showPartyFeedback('バトルの開始に失敗しました。', true);
   } finally {
     isPartyActionBusy = false;
     if (currentScreen === 'party') {
@@ -4227,9 +4587,239 @@ function syncCurrentPartyMemberProfile() {
     .catch(() => {});
 }
 
+// Endless Hub, Weekly Leaderboard (Saturday JST) & Gift Box (🎁)
+function refreshUnclaimedEndlessRewards() {
+  const currentWeekKey = getJstSaturdayWeekKey(getSyncedNowMs());
+  unclaimedGiftRewards = computeUnclaimedEndlessRewards(
+    allEndlessScores,
+    getSelfVisitorId(),
+    profile.claimedEndlessWeeks || [],
+    currentWeekKey
+  );
+  if (hudGiftBadge) {
+    const count = unclaimedGiftRewards.length;
+    hudGiftBadge.textContent = String(count);
+    hudGiftBadge.classList.toggle('hidden', count <= 0);
+  }
+  if (giftModal && !giftModal.classList.contains('hidden')) {
+    renderGiftModal();
+  }
+}
+
+function renderEndlessScreen() {
+  if (!endlessScreenEl) return;
+  const nowMs = getSyncedNowMs();
+  const currentWeekKey = getJstSaturdayWeekKey(nowMs);
+  if (endlessBestWaveEl) {
+    endlessBestWaveEl.textContent = `${profile.endlessBestWave || 0} wave`;
+  }
+  if (endlessWeekLabel) {
+    endlessWeekLabel.textContent = `${currentWeekKey}週（毎週土曜更新）`;
+  }
+
+  const weekEntries = allEndlessScores.filter((e) => e && e.weekId === currentWeekKey);
+  const ranked = rankEndlessLeaderboard(weekEntries, 5);
+  const selfId = getSelfVisitorId();
+
+  if (endlessLeaderboardList) {
+    endlessLeaderboardList.innerHTML = '';
+    if (ranked.length === 0) {
+      const emptyLi = document.createElement('li');
+      emptyLi.className = 'endless-lb-empty';
+      emptyLi.textContent = '今週の記録はまだありません。挑戦して1位を目指そう！';
+      endlessLeaderboardList.appendChild(emptyLi);
+    } else {
+      ranked.forEach((entry) => {
+        const li = document.createElement('li');
+        const isSelf = entry.visitorId === selfId;
+        li.className = [
+          'endless-lb-row',
+          entry.rank === 1 ? 'endless-lb-row-rank1' : '',
+          isSelf ? 'endless-lb-row-self' : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+
+        const left = document.createElement('div');
+        left.className = 'endless-lb-left';
+        const rankSpan = document.createElement('span');
+        rankSpan.className = 'endless-lb-rank';
+        rankSpan.textContent = `${entry.rank}位`;
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'endless-lb-name';
+        nameSpan.textContent = entry.username || 'プレイヤー';
+        left.appendChild(rankSpan);
+        left.appendChild(nameSpan);
+
+        const waveSpan = document.createElement('span');
+        waveSpan.className = 'endless-lb-wave';
+        waveSpan.textContent = `${entry.bestWave} wave`;
+
+        li.appendChild(left);
+        li.appendChild(waveSpan);
+        endlessLeaderboardList.appendChild(li);
+      });
+    }
+  }
+
+  if (endlessSelfRankNote) {
+    const allRanked = rankEndlessLeaderboard(weekEntries, 999);
+    const selfRanked = allRanked.find((r) => r.visitorId === selfId);
+    if (selfRanked) {
+      endlessSelfRankNote.textContent = `今週のあなたの記録: ${selfRanked.rank}位 (${selfRanked.bestWave} wave)`;
+    } else {
+      endlessSelfRankNote.textContent = '今週はまだ記録がありません';
+    }
+  }
+}
+
+async function refreshEndlessLeaderboardFromServer() {
+  try {
+    const entries = await fetchAllEndlessScores();
+    if (Array.isArray(entries)) {
+      allEndlessScores = entries;
+      refreshUnclaimedEndlessRewards();
+      if (currentScreen === 'endless') {
+        renderEndlessScreen();
+      }
+    }
+  } catch {
+    // Keep current list on transient fetch errors
+  }
+}
+
+async function ensureEndlessLeaderboardSubscription() {
+  if (typeof unsubscribeEndlessLb === 'function') return;
+  unsubscribeEndlessLb = await subscribeEndlessLeaderboard(
+    (entries) => {
+      if (Array.isArray(entries)) {
+        allEndlessScores = entries;
+        refreshUnclaimedEndlessRewards();
+        if (currentScreen === 'endless') {
+          renderEndlessScreen();
+        }
+      }
+    },
+    () => {
+      refreshEndlessLeaderboardFromServer();
+    }
+  );
+}
+
+function setGiftFeedback(msg) {
+  if (!giftFeedbackMsg) return;
+  if (!msg) {
+    giftFeedbackMsg.textContent = '';
+    giftFeedbackMsg.classList.add('hidden');
+    return;
+  }
+  giftFeedbackMsg.textContent = msg;
+  giftFeedbackMsg.classList.remove('hidden');
+  if (giftFeedbackTimer) clearTimeout(giftFeedbackTimer);
+  giftFeedbackTimer = setTimeout(() => {
+    if (giftFeedbackMsg) giftFeedbackMsg.classList.add('hidden');
+  }, 4000);
+}
+
+function claimEndlessGiftReward(reward) {
+  if (!reward || !reward.weekId) return;
+  const claimedSet = new Set(profile.claimedEndlessWeeks || []);
+  if (claimedSet.has(reward.weekId)) return;
+
+  const ballId = reward.ballId || ENDLESS_FIRST_PLACE_BALL_ID;
+  const coins = Number(reward.coins) || ENDLESS_FIRST_PLACE_COINS;
+  const nextOwned = profile.ownedBalls.includes(ballId)
+    ? profile.ownedBalls
+    : [...profile.ownedBalls, ballId];
+  const nextCounts = {
+    ...profile.ballCounts,
+    [ballId]: (profile.ballCounts[ballId] || 0) + 1,
+  };
+  const nextCloned = { ...(profile.clonedBalls || {}) };
+  delete nextCloned[ballId];
+  const nextLevels = { ...(profile.ballLevels || {}) };
+  if (!nextLevels[ballId] || nextLevels[ballId] < 1) {
+    nextLevels[ballId] = 1;
+  }
+
+  profile = {
+    ...profile,
+    coins: (profile.coins || 0) + coins,
+    ownedBalls: nextOwned,
+    ballCounts: nextCounts,
+    ballLevels: nextLevels,
+    clonedBalls: nextCloned,
+    claimedEndlessWeeks: [...claimedSet, reward.weekId],
+  };
+  saveProfile(profile);
+  renderHud();
+  if (currentScreen === 'equip') {
+    renderEquipScreen();
+  }
+  if (currentPartyRoom) {
+    syncCurrentPartyMemberProfile();
+  }
+  playVictoryFanfare(profile.volume);
+  refreshUnclaimedEndlessRewards();
+  renderGiftModal();
+  setGiftFeedback(
+    `「${reward.ballName || 'タイタンドリルボール'}」と ${coins.toLocaleString()} コインを受け取りました！`
+  );
+}
+
+function renderGiftModal() {
+  if (!giftModal || !giftListEl || !giftEmptyMsg) return;
+  giftListEl.innerHTML = '';
+  const hasRewards = unclaimedGiftRewards.length > 0;
+  giftEmptyMsg.classList.toggle('hidden', hasRewards);
+
+  unclaimedGiftRewards.forEach((reward) => {
+    const card = document.createElement('div');
+    card.className = 'gift-card';
+
+    const info = document.createElement('div');
+    info.className = 'gift-card-info';
+    const title = document.createElement('div');
+    title.className = 'gift-card-title';
+    title.textContent = `🏆 エンドレス週間1位報酬 (${reward.weekId}週 / Wave ${reward.bestWave})`;
+    const desc = document.createElement('div');
+    desc.className = 'gift-card-desc';
+    desc.textContent = `${reward.ballName || 'タイタンドリルボール'} + ${(Number(reward.coins) || ENDLESS_FIRST_PLACE_COINS).toLocaleString()} 🪙`;
+    info.appendChild(title);
+    info.appendChild(desc);
+
+    const claimBtn = document.createElement('button');
+    claimBtn.type = 'button';
+    claimBtn.className = 'arcade-btn btn-green gift-claim-btn';
+    claimBtn.textContent = '受け取る';
+    claimBtn.addEventListener('click', () => claimEndlessGiftReward(reward));
+
+    card.appendChild(info);
+    card.appendChild(claimBtn);
+    giftListEl.appendChild(card);
+  });
+}
+
+function openGiftModal() {
+  if (!giftModal) return;
+  playOpenSound(profile.volume);
+  setGiftFeedback('');
+  refreshUnclaimedEndlessRewards();
+  renderGiftModal();
+  giftModal.classList.remove('hidden');
+  refreshEndlessLeaderboardFromServer().catch(() => {});
+}
+
+function closeGiftModal() {
+  if (!giftModal || giftModal.classList.contains('hidden')) return;
+  playClickSound(profile.volume);
+  giftModal.classList.add('hidden');
+}
+
 function setScreen(screen) {
   currentScreen = screen;
   const isEquip = currentScreen === 'equip';
+  const isEndless = currentScreen === 'endless';
   const isParty = currentScreen === 'party';
   const isBattle = currentScreen === 'battle';
 
@@ -4254,6 +4844,12 @@ function setScreen(screen) {
 
   applyScreenVisibility();
 
+  if (isEndless) {
+    renderEndlessScreen();
+    ensureEndlessLeaderboardSubscription().catch(() => {});
+    refreshEndlessLeaderboardFromServer().catch(() => {});
+  }
+
   if (isParty) {
     ensurePartyStreamConnected();
     showPartyFeedback('');
@@ -4271,7 +4867,8 @@ function setScreen(screen) {
 
   if (isBattle) {
     battleFxLayer.innerHTML = '';
-    initBattleState();
+    initBattleState(pendingBattleMode);
+    pendingBattleMode = 'vs';
     renderBattleSpeed();
     renderBattleTyping();
     renderBattleUnits();
@@ -4507,14 +5104,48 @@ equipBackBtn.addEventListener('click', () => {
     setScreen('mode');
     return;
   }
+  if (currentScreen === 'endless') {
+    setScreen('mode');
+    return;
+  }
   setScreen('home');
 });
 
-modeVsBtn.addEventListener('click', startVsMatchmaking);
+modeVsBtn.addEventListener('click', () => startVsMatchmaking('vs'));
+if (modeEndlessBtn) {
+  modeEndlessBtn.addEventListener('click', () => {
+    playOpenSound(profile.volume);
+    setScreen('endless');
+  });
+}
+if (endlessChallengeBtn) {
+  endlessChallengeBtn.addEventListener('click', () => startVsMatchmaking('endless'));
+}
+if (endlessPartyBtn) {
+  endlessPartyBtn.addEventListener('click', () => {
+    playOpenSound(profile.volume);
+    setScreen('party');
+  });
+}
 if (modePartyBtn) {
   modePartyBtn.addEventListener('click', () => {
     playOpenSound(profile.volume);
     setScreen('party');
+  });
+}
+
+if (hudGiftBtn) {
+  hudGiftBtn.addEventListener('click', openGiftModal);
+}
+if (giftXBtn) {
+  giftXBtn.addEventListener('click', closeGiftModal);
+}
+if (giftCloseBtn) {
+  giftCloseBtn.addEventListener('click', closeGiftModal);
+}
+if (giftModal) {
+  giftModal.addEventListener('click', (e) => {
+    if (e.target === giftModal) closeGiftModal();
   });
 }
 
@@ -4546,7 +5177,10 @@ if (partyLeaveRoomBtn) {
   });
 }
 if (partyStartVsBtn) {
-  partyStartVsBtn.addEventListener('click', handleStartPartyBattleClick);
+  partyStartVsBtn.addEventListener('click', () => handleStartPartyBattleClick('vs'));
+}
+if (partyStartEndlessBtn) {
+  partyStartEndlessBtn.addEventListener('click', () => handleStartPartyBattleClick('endless'));
 }
 
 document.querySelectorAll('[data-dev-mode-btn]').forEach((btn) => {
@@ -4584,6 +5218,10 @@ window.addEventListener('keydown', (e) => {
     }
     if (!adminCrownModal.classList.contains('hidden')) {
       closeAdminCrownModal();
+      return;
+    }
+    if (giftModal && !giftModal.classList.contains('hidden')) {
+      closeGiftModal();
       return;
     }
     if (!presenceModal.classList.contains('hidden')) {
@@ -4698,8 +5336,9 @@ magicianSpellButtons.forEach((btn) => {
 });
 
 battleRetryBtn.addEventListener('click', () => {
+  const wasEndless = Boolean(battleState?.isEndless);
   battleResultModal.classList.add('hidden');
-  startVsMatchmaking();
+  startVsMatchmaking(wasEndless ? 'endless' : 'vs');
 });
 
 if (battleResultPartyRoomBtn) {
@@ -4879,7 +5518,7 @@ function renderNextBallGuideModal() {
   if (summary.nextRarity && RARITY_STYLES[summary.nextRarity]) {
     const badge = document.createElement('span');
     badge.className = 'next-ball-rarity-badge';
-    badge.style.backgroundColor = RARITY_STYLES[summary.nextRarity].cardBg;
+    badge.style.background = RARITY_STYLES[summary.nextRarity].cardBg;
     badge.textContent = RARITY_STYLES[summary.nextRarity].label;
     nextBallTargetBanner.appendChild(badge);
   }
@@ -5280,6 +5919,7 @@ function showAdminTitleBanner(titleText, durationSec, issuerName = '') {
 }
 
 function grantBallToLocalPlayer(ballId, ballName, issuerName = '') {
+  if (!isAdminAuthenticated) return;
   const ballSpec = BALL_CATALOG[ballId];
   if (!ballSpec) return;
   if (!profile.ownedBalls.includes(ballId)) {
@@ -5288,6 +5928,10 @@ function grantBallToLocalPlayer(ballId, ballName, issuerName = '') {
   profile.ballCounts = {
     ...profile.ballCounts,
     [ballId]: (profile.ballCounts[ballId] || 0) + 1,
+  };
+  profile.clonedBalls = {
+    ...(profile.clonedBalls || {}),
+    [ballId]: true,
   };
   saveProfile(profile);
   if (currentScreen === 'equip') {
@@ -5389,6 +6033,7 @@ function executeIncomingAdminCommand(cmd) {
       nowMs: getSyncedNowMs(),
       bootNowMs: adminCommandBootNowMs,
       executedIds: executedAdminCommandIds,
+      isAdminRecipient: isAdminAuthenticated,
     })
   ) {
     return;
@@ -5928,6 +6573,29 @@ function buildPresenceListItem(record, showOnlineStyle) {
   return li;
 }
 
+function updateChristmasEventWidget(todayLoginsList = null) {
+  const logins =
+    Array.isArray(todayLoginsList)
+      ? todayLoginsList
+      : splitPresenceRecords(latestPresenceRecords, getSyncedNowMs(), getSelfVisitorId()).todayLogins;
+  const validChristmasLogins = logins.filter((r) => r && r.username !== 'プレイヤー1');
+  const christmasCount = validChristmasLogins.length;
+  const isChristmasReached = christmasCount >= 10;
+  if (christmasProgressBar) {
+    const pct = Math.min(100, Math.round((christmasCount / 10) * 100));
+    christmasProgressBar.style.width = `${pct}%`;
+  }
+  if (christmasProgressText) {
+    christmasProgressText.textContent = `${christmasCount} / 10 人`;
+  }
+  if (christmasProgressWrap) {
+    christmasProgressWrap.classList.toggle('hidden', isChristmasReached);
+  }
+  if (christmasAchievedBadge) {
+    christmasAchievedBadge.classList.toggle('hidden', !isChristmasReached);
+  }
+}
+
 function renderPresenceLists() {
   const syncedNowMs = getSyncedNowMs();
   const { todayDayKey, onlineUsers, todayLogins } = splitPresenceRecords(
@@ -5964,22 +6632,7 @@ function renderPresenceLists() {
     });
   }
 
-  const validChristmasLogins = todayLogins.filter((r) => r && r.username !== 'プレイヤー1');
-  const christmasCount = validChristmasLogins.length;
-  const isChristmasReached = christmasCount >= 15;
-  if (christmasProgressBar) {
-    const pct = Math.min(100, Math.round((christmasCount / 15) * 100));
-    christmasProgressBar.style.width = `${pct}%`;
-  }
-  if (christmasProgressText) {
-    christmasProgressText.textContent = `${christmasCount} / 15 人`;
-  }
-  if (christmasProgressWrap) {
-    christmasProgressWrap.classList.toggle('hidden', isChristmasReached);
-  }
-  if (christmasAchievedBadge) {
-    christmasAchievedBadge.classList.toggle('hidden', !isChristmasReached);
-  }
+  updateChristmasEventWidget(todayLogins);
 }
 
 function applyPresenceSnapshotRecords(records) {
@@ -5989,6 +6642,7 @@ function applyPresenceSnapshotRecords(records) {
     lastLoginAtMs: rec.lastLoginAt ? Date.parse(rec.lastLoginAt) || 0 : 0,
     lastSeenAtMs: rec.lastSeenAt ? Date.parse(rec.lastSeenAt) || 0 : 0,
   }));
+  updateChristmasEventWidget();
   if (!presenceModal.classList.contains('hidden')) {
     renderPresenceLists();
   }
@@ -6007,6 +6661,7 @@ async function ensurePresenceSubscription() {
     (records) => {
       hasReceivedPresenceSnapshot = true;
       latestPresenceRecords = records;
+      updateChristmasEventWidget();
       if (!presenceModal.classList.contains('hidden')) {
         renderPresenceLists();
       }
@@ -6035,6 +6690,7 @@ async function triggerPresenceHeartbeat() {
     } else {
       latestPresenceRecords = [updatedRecord, ...latestPresenceRecords];
     }
+    updateChristmasEventWidget();
     if (!presenceModal.classList.contains('hidden')) {
       renderPresenceLists();
     }
@@ -6089,6 +6745,11 @@ function scheduleJstMidnightRollover() {
   presenceMidnightTimer = setTimeout(() => {
     if (document.visibilityState !== 'hidden') {
       triggerPresenceHeartbeat().catch(() => {});
+    }
+    updateChristmasEventWidget();
+    refreshUnclaimedEndlessRewards();
+    if (currentScreen === 'endless') {
+      renderEndlessScreen();
     }
     if (!presenceModal.classList.contains('hidden')) {
       renderPresenceLists();
@@ -6148,6 +6809,7 @@ document.addEventListener('visibilitychange', () => {
     didUnloadCurrentTab = false;
     registerActiveTab();
     triggerPresenceHeartbeat().catch(() => {});
+    refreshUnclaimedEndlessRewards();
     if (!presenceModal.classList.contains('hidden')) {
       renderPresenceLists();
     }
@@ -6167,6 +6829,7 @@ window.addEventListener('pageshow', (e) => {
 // Initialize
 buildEditorDOM();
 renderHud();
+updateChristmasEventWidget();
 const savedBattleOnLoad = loadActiveBattleSnapshot();
 if (savedBattleOnLoad) {
   openBattleResumeModal(savedBattleOnLoad);
@@ -6174,6 +6837,8 @@ if (savedBattleOnLoad) {
 ensureFirebase().catch(() => {});
 cleanupStaleStaticPartyOnBoot().catch(() => {});
 startAdminCommandsSubscription().catch(() => {});
+ensureEndlessLeaderboardSubscription().catch(() => {});
+refreshEndlessLeaderboardFromServer().catch(() => {});
 const initialStatusSeq = ++adminStatusReqSeq;
 fetchAdminStatus()
   .then((authed) => {

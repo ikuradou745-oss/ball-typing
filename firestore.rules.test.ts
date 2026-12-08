@@ -134,4 +134,20 @@ export const DIRTY_DOZEN_CASES = [
     payload: { commandId: 'cmd_overflow', type: 'title', titleText: 'Hi', durationSec: 30 },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    id: 18,
+    name: 'EndlessScore Mismatched ScoreId or Lower Wave Rejected',
+    operation: 'create',
+    path: '/endlessScores/wrong_id',
+    payload: { weekId: '2026-12-05', visitorId: 'v1', username: 'A', bestWave: 5, boardScope: 'public_endless' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 19,
+    name: 'EndlessScore Update Decreasing BestWave Rejected',
+    operation: 'update',
+    path: '/endlessScores/2026-12-05_v1',
+    payload: { bestWave: 1 },
+    expected: 'PERMISSION_DENIED',
+  },
 ];

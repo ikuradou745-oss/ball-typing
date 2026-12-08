@@ -276,6 +276,7 @@ test('buildAdminCommandDoc, normalizeAdminCommandDoc, and shouldProcessAdminComm
       nowMs: now,
       bootNowMs: now,
       executedIds: new Set(),
+      isAdminRecipient: true,
     }),
     false
   );
@@ -285,6 +286,17 @@ test('buildAdminCommandDoc, normalizeAdminCommandDoc, and shouldProcessAdminComm
       nowMs: now,
       bootNowMs: now,
       executedIds: new Set(),
+      isAdminRecipient: false,
+    }),
+    false
+  );
+  assert.equal(
+    shouldProcessAdminCommand(giveDoc, {
+      selfVisitorId: 'player_b',
+      nowMs: now,
+      bootNowMs: now,
+      executedIds: new Set(),
+      isAdminRecipient: true,
     }),
     true
   );

@@ -401,3 +401,113 @@ test('buildStaticPartyUnloadCommitBody and toFirestoreRestValue produce valid Fi
   assert.equal(commitBody.writes[0].update.fields.status.stringValue, 'closed');
   assert.equal(commitBody.writes[0].updateTransforms[0].setToServerValue, 'REQUEST_TIME');
 });
+
+test('party VS mode matches enemy ball levels to player ball levels', () => {
+  const battle = createPartyBattleState(
+    {
+      members: [
+        {
+          memberId: 'm1',
+          username: 'A',
+          equippedBalls: ['sponge_ball', 'rubber_ball'],
+          ballLevels: { sponge_ball: 15, rubber_ball: 1 },
+        },
+      ],
+    },
+    BALL_CATALOG,
+    'pb_levels',
+    () => 0
+  );
+  assert.equal(battle.playerTeam[0].level, 15);
+  assert.equal(battle.enemyTeam[0].level, 15);
+  assert.equal(battle.playerTeam[1].level, 1);
+  assert.equal(battle.enemyTeam[1].level, 1);
+  assert.ok(battle.enemyTeam[0].hp > 10);
+});
+
+test('party endless mode scales enemy HP*x / ATK*(x/2), restores allies to full HP on wave clear, and handles Titan Drill swallow', () => {
+  const battle = createPartyBattleState(
+    {
+      members: [
+        {
+          memberId: 'm1',
+          username: 'A',
+          equippedBalls: ['titan_drill_ball'],
+          ballLevels: { titan_drill_ball: 1 },
+        },
+        {
+          memberId: 'm2',
+          username: 'B',
+          equippedBalls: ['sponge_ball'],
+          ballLevels: { sponge_ball: 1 },
+        },
+      ],
+    },
+    BALL_CATALOG,
+    'pb_endless_1',
+    () => 0,
+    { mode: 'endless', wave: 1 }
+  );
+
+  assert.equal(battle.isEndless, true);
+  assert.equal(battle.wave, 1);
+  assert.equal(battle.enemyTeam.length, 4);
+  // 2 party members -> common sponge_ball enemy has HP * 2 = 20, ATK * (2/2) = 1
+  assert.equal(battle.enemyTeam[0].hp, 20);
+  assert.equal(battle.enemyTeam[0].atk, 1);
+
+  // Simulate 4 attacks, then 5th attack triggers Titan Drill swallow
+  battle.enemyTeam[0].maxHp = 200;
+  battle.enemyTeam[0].hp = 200;
+  let sawEat = false;
+  for (let i = 0; i < 5; i++) {
+    const res = simulatePartyCombatRound(battle, {
+      typingMultiplier: 1,
+      hadMistake: false,
+      actorName: 'A',
+      rng: () => 0.99,
+    });
+    if (res.events.some((ev) => ev.type === 'titan_eat')) {
+      sawEat = true;
+    }
+  }
+  assert.equal(sawEat, true);
+  // 5th attack sets eatenTurns=2, and end-of-round enemy team digest tick reduces it 2 -> 1
+  assert.equal(battle.enemyTeam[0].eatenTurns, 1);
+
+  // Damage player ally and defeat all enemies -> wave advances to 2 and player HP resets to full
+  battle.playerTeam[0].hp = 5;
+  for (let i = 0; i < battle.enemyTeam.length; i++) {
+    if (i > 0) {
+      battle.enemyTeam[i].hp = 0;
+      battle.enemyTeam[i].dead = true;
+    }
+  }
+  battle.enemyTeam[0].eatenTurns = 0;
+  battle.enemyTeam[0].revived = true;
+  battle.enemyTeam[0].hp = 1;
+  const clearRes = simulatePartyCombatRound(battle, {
+    typingMultiplier: 1,
+    hadMistake: false,
+    actorName: 'A',
+    rng: () => 0.99,
+  });
+  assert.equal(clearRes.finished, false);
+  assert.equal(clearRes.waveCleared, 1);
+  assert.equal(clearRes.nextWave, 2);
+  assert.equal(battle.wave, 2);
+  assert.equal(battle.playerTeam[0].hp, battle.playerTeam[0].maxHp);
+  assert.equal(battle.enemyTeam[0].level, 5);
+});
+
+test('getPartyHighestRarity honors persisted member.highestRarity when ownedBalls is omitted', () => {
+  const memberFromFirestore = {
+    memberId: 'm1',
+    username: 'A',
+    equippedBalls: ['sponge_ball'],
+    highestRarity: 'legend',
+  };
+  assert.equal(getPartyHighestRarity([memberFromFirestore], BALL_CATALOG), 'super_rare');
+});
+
+

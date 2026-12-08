@@ -42,11 +42,17 @@ import {
   createPartyBattleState,
   encodeAvatarHex,
   resolveMemberHighestRarity,
+  sanitizeBallLevels,
   sanitizeEquippedBalls,
   sanitizePartyRoomName,
   simulatePartyCombatRound,
   stripUndefinedDeep,
 } from './lib/partyHelpers.js';
+import {
+  ENDLESS_BOARD_SCOPE,
+  getJstSaturdayWeekKey,
+  normalizeEndlessScoreDoc,
+} from './lib/endlessHelpers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -60,6 +66,7 @@ const SURVEYS_FILE = path.join(DATA_DIR, 'surveys.json');
 const QUOTAS_FILE = path.join(DATA_DIR, 'quotas.json');
 const ADMINS_FILE = path.join(DATA_DIR, 'admins.json');
 const PRESENCE_FILE = path.join(DATA_DIR, 'presence.json');
+const ENDLESS_SCORES_FILE = path.join(DATA_DIR, 'endlessScores.json');
 
 const ADMIN_SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 const VISITOR_COOKIE_TTL_MS = 365 * 24 * 60 * 60 * 1000;
@@ -999,6 +1006,7 @@ function serializePartyMember(m, idx) {
     isAdminVerified: Boolean(m.isAdminVerified),
     pixels: m.pixels || null,
     equippedBalls: [...m.equippedBalls],
+    ballLevels: m.ballLevels && typeof m.ballLevels === 'object' ? { ...m.ballLevels } : {},
     highestRarity: m.highestRarity,
     orderIndex: idx,
     isLeader: idx === 0,
@@ -1084,6 +1092,7 @@ async function syncPartyRoomToFirestore(room, { isClosed = false } = {}) {
       isAdminVerified: Boolean(m.isAdminVerified),
       avatarHex: encodeAvatarHex(m.pixels),
       equippedBalls: [...m.equippedBalls],
+      ballLevels: m.ballLevels && typeof m.ballLevels === 'object' ? { ...m.ballLevels } : {},
       highestRarity: m.highestRarity || 'common',
     }));
     const nextEventSeq = Number(room.eventSeq) || 0;
@@ -1297,6 +1306,7 @@ app.post('/api/party/rooms', async (req, res) => {
   const roomId = `room_${crypto.randomBytes(6).toString('hex')}`;
   const roomName = sanitizePartyRoomName(body.roomName, username);
 
+  const ballLevels = sanitizeBallLevels(body.ballLevels, BALL_CATALOG);
   const leaderMember = {
     memberId: clientId,
     tabProfileKey,
@@ -1305,6 +1315,7 @@ app.post('/api/party/rooms', async (req, res) => {
     isAdminVerified,
     pixels: sanitizeAvatarPixels(body.pixels),
     equippedBalls,
+    ballLevels,
     highestRarity,
     joinedAtMs: Date.now(),
   };
@@ -1396,6 +1407,7 @@ app.post('/api/party/rooms/:roomId/join', async (req, res) => {
     isAdminVerified,
     pixels: sanitizeAvatarPixels(body.pixels),
     equippedBalls,
+    ballLevels: sanitizeBallLevels(body.ballLevels, BALL_CATALOG),
     highestRarity,
     joinedAtMs: Date.now(),
   });
@@ -1451,6 +1463,7 @@ app.post('/api/party/rooms/:roomId/sync-profile', async (req, res) => {
   const px = sanitizeAvatarPixels(body.pixels);
   if (px) member.pixels = px;
   member.equippedBalls = sanitizeEquippedBalls(body.equippedBalls, BALL_CATALOG);
+  member.ballLevels = sanitizeBallLevels(body.ballLevels, BALL_CATALOG);
   member.highestRarity = resolveMemberHighestRarity(
     {
       ownedBalls: body.ownedBalls,
@@ -1600,14 +1613,16 @@ app.post('/api/party/rooms/:roomId/start', (req, res) => {
     return;
   }
 
+  const mode = body.mode === 'endless' ? 'endless' : 'vs';
   const battleId = `pb_${crypto.randomBytes(6).toString('hex')}`;
   room.status = 'in_battle';
-  room.battle = createPartyBattleState(room, BALL_CATALOG, battleId);
+  room.battle = createPartyBattleState(room, BALL_CATALOG, battleId, Math.random, { mode });
 
   const serialized = serializePartyRoom(room, { includeBattle: false });
   broadcastToRoom(room, {
     type: 'party_battle_started',
     roomId,
+    mode,
     room: serialized,
     battle: room.battle,
   });
@@ -1669,6 +1684,8 @@ app.post('/api/party/rooms/:roomId/battle/word', (req, res) => {
     room.battle = null;
     broadcastPartyLobby();
     syncPartyRoomToFirestore(room);
+  } else if (roundResult.waveCleared) {
+    syncPartyRoomToFirestore(room);
   }
 
   res.json({ ok: true, alreadyResolved: false, finished: roundResult.finished });
@@ -1729,6 +1746,129 @@ app.post('/api/party/rooms/:roomId/battle/mistake', (req, res) => {
   }
 
   res.json({ ok: true, triggered: true, ended: penaltyRes.ended });
+});
+
+// =========================================================================
+// Endless Mode Weekly Leaderboard API
+// =========================================================================
+async function loadEndlessScoresMap() {
+  const localMap = readJsonObject(ENDLESS_SCORES_FILE);
+  if (!firestoreDb) return localMap;
+  try {
+    const q = query(
+      collection(firestoreDb, 'endlessScores'),
+      where('boardScope', '==', ENDLESS_BOARD_SCOPE)
+    );
+    const snap = await getDocs(q);
+    const merged = { ...localMap };
+    snap.forEach((docSnap) => {
+      const normalized = normalizeEndlessScoreDoc(docSnap.id, docSnap.data());
+      if (normalized.weekId && normalized.visitorId) {
+        const key = `${normalized.weekId}_${normalized.visitorId}`;
+        const prev = merged[key];
+        if (!prev || normalized.bestWave >= (Number(prev.bestWave) || 0)) {
+          merged[key] = { ...normalized, existsInFirestore: true };
+        }
+      }
+    });
+    return merged;
+  } catch (err) {
+    console.warn('Firestore endless scores read fallback to local cache:', err?.message || err);
+    return localMap;
+  }
+}
+
+app.get('/api/endless/leaderboard', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const map = await loadEndlessScoresMap();
+  const entries = Object.values(map);
+  const weekIdFilter = typeof req.query.weekId === 'string' ? req.query.weekId.trim() : '';
+  const filtered =
+    weekIdFilter && /^\d{4}-\d{2}-\d{2}$/.test(weekIdFilter)
+      ? entries.filter((e) => e.weekId === weekIdFilter)
+      : entries;
+  res.json({
+    ok: true,
+    serverNowMs: Date.now(),
+    currentWeekId: getJstSaturdayWeekKey(),
+    entries: filtered,
+  });
+});
+
+app.post('/api/endless/score', async (req, res) => {
+  const { visitorId: cookieVisitorId, visitorKey } = getOrIssueVisitor(req, res);
+  const body = req.body || {};
+  const visitorId = resolvePresenceDocId(body.visitorId, cookieVisitorId);
+  const nowMs = Date.now();
+  const weekId =
+    typeof body.weekId === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.weekId)
+      ? body.weekId
+      : getJstSaturdayWeekKey(nowMs);
+  const bestWave = Math.floor(Number(body.bestWave) || 0);
+  if (bestWave < 1 || bestWave > 10000) {
+    res.status(400).json({ ok: false, error: 'Wave値が不正です。' });
+    return;
+  }
+  const username = sanitizePresenceUsername(body.username);
+  const scoreId = `${weekId}_${visitorId}`;
+
+  const localMap = readJsonObject(ENDLESS_SCORES_FILE);
+  const existingLocal = localMap[scoreId];
+  let firestoreSynced = false;
+
+  if (firestoreDb) {
+    try {
+      const existingMap = await loadEndlessScoresMap();
+      const existingFs = existingMap[scoreId];
+      const existingBest = Math.max(0, Number(existingFs?.bestWave) || 0);
+      if (!existingFs || !existingFs.existsInFirestore) {
+        await setDoc(doc(firestoreDb, 'endlessScores', scoreId), {
+          weekId,
+          visitorId,
+          username,
+          bestWave,
+          boardScope: ENDLESS_BOARD_SCOPE,
+          serverAuth: FIRESTORE_SERVER_AUTH,
+          updatedAt: serverTimestamp(),
+        });
+        firestoreSynced = true;
+      } else if (bestWave > existingBest) {
+        await updateDoc(doc(firestoreDb, 'endlessScores', scoreId), {
+          username,
+          bestWave,
+          updatedAt: serverTimestamp(),
+        });
+        firestoreSynced = true;
+      } else {
+        firestoreSynced = true;
+      }
+    } catch (err) {
+      console.error('Failed to persist endless score in Firestore:', err);
+    }
+  }
+
+  const prevBest = Math.max(0, Number(existingLocal?.bestWave) || 0);
+  const savedBest = Math.max(prevBest, bestWave);
+  localMap[scoreId] = {
+    id: scoreId,
+    weekId,
+    visitorId,
+    username,
+    bestWave: savedBest,
+    updatedAtMs: bestWave > prevBest ? nowMs : (existingLocal?.updatedAtMs || nowMs),
+    existsInFirestore: Boolean(existingLocal?.existsInFirestore || firestoreSynced),
+  };
+  writeJsonAtomic(ENDLESS_SCORES_FILE, localMap);
+
+  res.json({
+    ok: true,
+    serverNowMs: nowMs,
+    visitorKey,
+    weekId,
+    visitorId,
+    bestWave: savedBest,
+    firestoreSynced,
+  });
 });
 
 app.use(express.static(__dirname));

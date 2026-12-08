@@ -237,7 +237,7 @@
     },
     "PartyRoom": {
       "title": "PartyRoom",
-      "description": "Real-time multiplayer party room state synchronized in Firestore for cooperative VS mode.",
+      "description": "Real-time multiplayer party room state synchronized in Firestore for cooperative VS and Endless mode.",
       "type": "object",
       "properties": {
         "roomId": {
@@ -280,7 +280,7 @@
         "members": {
           "type": "array",
           "items": { "type": "object" },
-          "description": "Ordered list (leader first) of party member profiles and equipped balls."
+          "description": "Ordered list (leader first) of party member profiles, equipped balls, and ballLevels."
         },
         "bannedIds": {
           "type": "array",
@@ -299,7 +299,7 @@
         },
         "battle": {
           "type": "object",
-          "description": "Current cooperative party battle state map (status='none' when idle)."
+          "description": "Current cooperative party battle state map (status='none' when idle, supports isEndless and wave)."
         },
         "eventSeq": {
           "type": "integer",
@@ -452,6 +452,61 @@
         "serverAuth",
         "createdAt"
       ]
+    },
+    "EndlessScore": {
+      "title": "EndlessScore",
+      "description": "Weekly Endless Mode high-wave record per player resetting every Saturday JST.",
+      "type": "object",
+      "properties": {
+        "weekId": {
+          "type": "string",
+          "description": "Saturday JST week start date YYYY-MM-DD.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "visitorId": {
+          "type": "string",
+          "description": "Player visitor webkey ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "description": "Player display name.",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "bestWave": {
+          "type": "integer",
+          "description": "Highest wave reached by this player in this weekly window (1 to 10000)."
+        },
+        "boardScope": {
+          "type": "string",
+          "description": "Public endless leaderboard query scope.",
+          "enum": ["public_endless"]
+        },
+        "serverAuth": {
+          "type": "string",
+          "description": "Application write gate proof.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest high-wave update."
+        }
+      },
+      "required": [
+        "weekId",
+        "visitorId",
+        "username",
+        "bestWave",
+        "boardScope",
+        "serverAuth",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -477,11 +532,15 @@
     },
     "/partyRooms/{roomId}": {
       "schema": { "$ref": "#/entities/PartyRoom" },
-      "description": "Real-time party rooms synced by the server for cooperative VS mode."
+      "description": "Real-time party rooms synced by the server for cooperative VS and Endless mode."
     },
     "/adminCommands/{commandId}": {
       "schema": { "$ref": "#/entities/AdminCommand" },
       "description": "Real-time administrator command events (/giveball, /title) for online clients."
+    },
+    "/endlessScores/{scoreId}": {
+      "schema": { "$ref": "#/entities/EndlessScore" },
+      "description": "Weekly Endless Mode player leaderboard scores resetting every Saturday JST."
     }
   }
 }

@@ -415,5 +415,20 @@ test('magician_ball triggers fire -> ice -> thunder sequentially every 5th attac
   assert.equal(dying.hp, 0);
 });
 
+test('titan_drill_ball has unique rarity, Legend display slot, HP 45, ATK 4.2, and is excluded from RARITY_ORDER', () => {
+  const titan = BALL_CATALOG.titan_drill_ball;
+  assert.ok(titan);
+  assert.equal(titan.name, 'タイタンドリルボール');
+  assert.equal(titan.rarity, 'unique');
+  assert.equal(titan.displaySlotRarity, 'legend');
+  assert.equal(titan.hp, 45);
+  assert.equal(titan.atk, 4.2);
+  assert.equal(RARITY_ORDER.includes('unique'), false);
+  assert.equal(RARITY_STYLES.unique.label, 'ユニーク');
+  assert.ok(RARITY_STYLES.unique.cardBg.includes('linear-gradient'));
+  assert.ok(titan.svg.includes('<svg'));
+});
+
+
 
 
