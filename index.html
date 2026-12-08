@@ -223,7 +223,45 @@
         </div>
 
         <div class="endless-layout">
-          <!-- Left: Personal Best & Challenge Actions -->
+          <!-- Leftmost: Checkpoint Start Frame (10 / 20 / 30 wave) -->
+          <section class="arcade-card endless-checkpoint-panel" aria-label="途中Waveから挑戦">
+            <h2 class="endless-checkpoint-title">途中Waveから挑戦</h2>
+            <p class="endless-checkpoint-desc">到達したWaveからスタートできます</p>
+            <div class="endless-checkpoint-stack">
+              <button
+                id="endless-start-w10-btn"
+                type="button"
+                class="arcade-btn endless-checkpoint-btn"
+                data-endless-start-wave="10"
+                disabled
+              >
+                <span class="endless-cp-label">10waveから挑戦</span>
+                <span class="endless-cp-status" data-cp-status>🔒 10wave到達で解放</span>
+              </button>
+              <button
+                id="endless-start-w20-btn"
+                type="button"
+                class="arcade-btn endless-checkpoint-btn"
+                data-endless-start-wave="20"
+                disabled
+              >
+                <span class="endless-cp-label">20waveから挑戦</span>
+                <span class="endless-cp-status" data-cp-status>🔒 20wave到達で解放</span>
+              </button>
+              <button
+                id="endless-start-w30-btn"
+                type="button"
+                class="arcade-btn endless-checkpoint-btn"
+                data-endless-start-wave="30"
+                disabled
+              >
+                <span class="endless-cp-label">30waveから挑戦</span>
+                <span class="endless-cp-status" data-cp-status>🔒 30wave到達で解放</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- Center-Left: Personal Best & Challenge Actions -->
           <section class="arcade-card endless-left-panel" aria-label="挑戦メニュー">
             <div class="endless-best-card">
               <span class="endless-best-label">自分の最高記録</span>

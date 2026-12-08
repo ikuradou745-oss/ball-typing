@@ -7,6 +7,7 @@ import {
   createInitialTypingComboState,
   getPerfectMultiplier,
   prepareNextTypingWord,
+  resetTypingComboForNewWave,
 } from '../lib/typingComboHelpers.js';
 
 test('TYPING_SHIELD_MAX is 5 and multiplier scales by +0.2 up to 5.0', () => {
@@ -122,4 +123,22 @@ test('when shield reaches 0, combo breaks immediately and next clean word restar
   assert.equal(nextCleanWord.multiplier, 1.2);
   assert.equal(nextCleanWord.state.perfectStreak, 1);
   assert.equal(nextCleanWord.state.comboShield, 5);
+});
+
+test('resetTypingComboForNewWave clears perfectStreak, comboShield, and wordHasMistake when advancing wave', () => {
+  let state = createInitialTypingComboState();
+  state = prepareNextTypingWord(completeTypingWord(state).state);
+  state = prepareNextTypingWord(completeTypingWord(state).state);
+  assert.equal(state.perfectStreak, 2);
+  assert.equal(state.comboShield, 5);
+  assert.equal(state.wordsCompleted, 2);
+  assert.equal(getPerfectMultiplier(state.perfectStreak), 1.4);
+
+  // Simulate wave clear reset -> new match resets combo streak, shield, and mistake flag
+  const reset = resetTypingComboForNewWave({ ...state, wordHasMistake: true });
+  assert.equal(reset.perfectStreak, 0);
+  assert.equal(reset.comboShield, 0);
+  assert.equal(reset.wordHasMistake, false);
+  assert.equal(getPerfectMultiplier(reset.perfectStreak), 1);
+  assert.equal(reset.wordsCompleted, 2);
 });

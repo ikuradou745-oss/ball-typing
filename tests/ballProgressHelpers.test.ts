@@ -246,6 +246,9 @@ test('serializeBattleState and deserializeBattleState round-trip mid-battle unit
     wordsCompleted: 2,
     perfectWordsCount: 1,
     maxMultiplierReached: 1.2,
+    isEndless: true,
+    wave: 23,
+    startWave: 20,
     turn: 'enemy',
     isResolvingTurn: true,
   };
@@ -268,6 +271,9 @@ test('serializeBattleState and deserializeBattleState round-trip mid-battle unit
   );
   assert.ok(restored);
   assert.equal(restored.battleSpeedIndex, 1);
+  assert.equal(restored.battleState.isEndless, true);
+  assert.equal(restored.battleState.wave, 23);
+  assert.equal(restored.battleState.startWave, 20);
   assert.equal(restored.battleState.turn, 'player');
   assert.equal(restored.battleState.isResolvingTurn, false);
   assert.equal(restored.battleState.typedIndex, 3);

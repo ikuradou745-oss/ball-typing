@@ -1091,6 +1091,76 @@ body {
   filter: drop-shadow(0 0 9px rgba(220, 38, 38, 0.95)) brightness(1.18);
 }
 
+.battle-unit-titan-dragged {
+  z-index: 11;
+  translate: var(--eaten-dx, 0px) var(--eaten-dy, 0px);
+  transition:
+    translate calc(220ms / var(--battle-speed, 1)) cubic-bezier(0.22, 1, 0.36, 1),
+    transform calc(180ms / var(--battle-speed, 1)) cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.battle-unit-titan-dragged .battle-unit-sprite-wrap {
+  transform: scale(0.72);
+}
+
+.battle-unit-eaten-docked {
+  z-index: 10;
+  translate: var(--eaten-dx, 0px) var(--eaten-dy, 0px);
+}
+
+.battle-unit-eaten-docked .battle-unit-sprite-wrap {
+  transform: scale(0.68);
+}
+
+.battle-unit-eaten-docked .battle-stat-plate {
+  transform: translateY(-6px) scale(0.84);
+  transform-origin: top center;
+  opacity: 0.94;
+}
+
+.battle-unit-eaten-docked.battle-unit-hit .battle-unit-sprite-wrap {
+  animation: fx-eaten-prey-hit calc(220ms / var(--battle-speed, 1)) ease-in-out;
+}
+
+.battle-unit-eating-active {
+  z-index: 9;
+}
+
+.battle-unit-eating-active .ball-vector-svg {
+  animation: fx-titan-chew calc(560ms / var(--battle-speed, 1)) ease-in-out infinite;
+  filter: drop-shadow(0 0 8px rgba(239, 68, 68, 0.72));
+}
+
+@keyframes fx-titan-chew {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+  25% {
+    transform: scale(1.06, 0.95) rotate(-2deg);
+  }
+  50% {
+    transform: scale(0.98, 1.05) rotate(1.5deg);
+  }
+  75% {
+    transform: scale(1.05, 0.96) rotate(-1deg);
+  }
+}
+
+@keyframes fx-eaten-prey-hit {
+  0%,
+  100% {
+    transform: scale(0.68);
+  }
+  30% {
+    transform: scale(0.6) rotate(-8deg);
+    filter: brightness(1.45);
+  }
+  70% {
+    transform: scale(0.72) rotate(7deg);
+  }
+}
+
 @keyframes fx-titan-drill-vibe {
   0%,
   100% {
@@ -1282,6 +1352,50 @@ body {
   inset: -14px -6px auto;
   height: 24px;
   animation: fx-stun-halo-bob calc(720ms / var(--battle-speed, 1)) ease-in-out infinite;
+}
+
+.battle-fx-eaten-jaws {
+  inset: -10px;
+  z-index: 6;
+  filter: drop-shadow(0 2px 4px rgba(153, 27, 27, 0.7));
+}
+
+.battle-fx-eaten-jaw-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 50%;
+  animation: fx-eaten-jaw-chomp-top calc(560ms / var(--battle-speed, 1)) ease-in-out infinite;
+}
+
+.battle-fx-eaten-jaw-bottom {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 50%;
+  animation: fx-eaten-jaw-chomp-bottom calc(560ms / var(--battle-speed, 1)) ease-in-out infinite;
+}
+
+@keyframes fx-eaten-jaw-chomp-top {
+  0%,
+  100% {
+    transform: translateY(2px);
+  }
+  50% {
+    transform: translateY(8px);
+  }
+}
+
+@keyframes fx-eaten-jaw-chomp-bottom {
+  0%,
+  100% {
+    transform: translateY(-2px);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
 }
 
 @keyframes fx-stun-halo-bob {
@@ -1539,7 +1653,7 @@ body {
   color: #713f12;
 }
 
-.battle-unit-hit {
+.battle-unit-hit:not(.battle-unit-eaten-docked) {
   animation: battle-hit-shake calc(240ms / var(--battle-speed, 1)) ease-in-out;
 }
 
@@ -5210,13 +5324,14 @@ body {
 
 .endless-layout {
   display: grid;
-  grid-template-columns: minmax(270px, 360px) minmax(300px, 520px);
-  gap: 18px;
+  grid-template-columns: minmax(210px, 248px) minmax(260px, 320px) minmax(300px, 460px);
+  gap: 16px;
   width: 100%;
-  max-width: 920px;
+  max-width: 1080px;
   align-items: stretch;
 }
 
+.endless-checkpoint-panel,
 .endless-left-panel,
 .endless-right-panel {
   display: flex;
@@ -5224,6 +5339,71 @@ body {
   gap: 14px;
   padding: 18px;
   background-color: #fffdf7;
+}
+
+.endless-checkpoint-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 900;
+  color: #0f172a;
+  text-align: center;
+}
+
+.endless-checkpoint-desc {
+  margin: -6px 0 0;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #475569;
+  text-align: center;
+  line-height: 1.4;
+}
+
+.endless-checkpoint-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 2px;
+}
+
+.endless-checkpoint-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  min-height: 62px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background-color: #cbd5e1;
+  color: #475569;
+  text-align: center;
+}
+
+.endless-checkpoint-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.72;
+  filter: grayscale(0.2);
+}
+
+.endless-checkpoint-btn.endless-checkpoint-btn-unlocked {
+  background: linear-gradient(135deg, #38bdf8 0%, #2563eb 100%);
+  color: #ffffff;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+
+.endless-cp-label {
+  font-size: 17px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.endless-cp-status {
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.25;
+  opacity: 0.92;
 }
 
 .endless-best-card {
@@ -5785,7 +5965,18 @@ body {
   color: #64748b;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 980px) {
+  .endless-layout {
+    grid-template-columns: minmax(210px, 260px) minmax(260px, 1fr);
+    max-width: 720px;
+  }
+
+  .endless-right-panel {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 680px) {
   .endless-layout {
     grid-template-columns: 1fr;
   }
@@ -5799,6 +5990,7 @@ body {
     font-size: 17px;
   }
 
+  .endless-checkpoint-panel,
   .endless-left-panel,
   .endless-right-panel {
     padding: 14px;

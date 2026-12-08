@@ -75,6 +75,7 @@ import {
   createInitialTypingComboState,
   getPerfectMultiplier,
   prepareNextTypingWord,
+  resetTypingComboForNewWave,
 } from './lib/typingComboHelpers.js';
 import {
   MAGICIAN_SPELLS,
@@ -131,6 +132,8 @@ import {
   getEndlessRewardForRank,
   getEndlessWaveConfig,
   getJstSaturdayWeekKey,
+  getUnlockedEndlessCheckpoints,
+  normalizeEndlessStartWave,
   rankEndlessLeaderboard,
 } from './lib/endlessHelpers.js';
 
@@ -687,6 +690,7 @@ const matchmakingTextEl = matchmakingOverlay ? matchmakingOverlay.querySelector(
 const endlessBestWaveEl = document.getElementById('endless-best-wave');
 const endlessChallengeBtn = document.getElementById('endless-challenge-btn');
 const endlessPartyBtn = document.getElementById('endless-party-btn');
+const endlessCheckpointButtons = Array.from(document.querySelectorAll('[data-endless-start-wave]'));
 const endlessWeekLabel = document.getElementById('endless-week-label');
 const endlessLeaderboardList = document.getElementById('endless-leaderboard-list');
 const endlessSelfRankNote = document.getElementById('endless-self-rank-note');
@@ -1477,9 +1481,12 @@ function loadActiveBattleSnapshot() {
   }
 }
 
-function initBattleState(mode = 'vs') {
+function initBattleState(mode = 'vs', startWave = 1) {
   battleSessionCounter += 1;
   const isEndless = mode === 'endless';
+  const resolvedStartWave = isEndless
+    ? normalizeEndlessStartWave(startWave, profile.endlessBestWave)
+    : 1;
   const initialPlayerRoster = profile.equippedBalls.map((ballId, idx) => {
     const ball = BALL_CATALOG[ballId] || BALL_CATALOG[DEFAULT_BALL_ID];
     const level = profile.ballLevels ? (profile.ballLevels[ball.id] || 1) : 1;
@@ -1493,8 +1500,10 @@ function initBattleState(mode = 'vs') {
 
   let enemyTeam;
   if (isEndless) {
-    const waveSpecs = buildEndlessEnemySpecs(1, BALL_CATALOG, { partySize: 1 });
-    enemyTeam = waveSpecs.map((spec, idx) => createUnitInstance(spec, `e_w1_${idx}`));
+    const waveSpecs = buildEndlessEnemySpecs(resolvedStartWave, BALL_CATALOG, { partySize: 1 });
+    enemyTeam = waveSpecs.map((spec, idx) =>
+      createUnitInstance(spec, `e_w${resolvedStartWave}_${idx}`)
+    );
   } else {
     enemyTeam = playerTeam.map((playerUnit, idx) => {
       const picked = pickEnemyBallForPlayerUnit(playerUnit);
@@ -1517,7 +1526,8 @@ function initBattleState(mode = 'vs') {
   battleState = {
     sessionId: battleSessionCounter,
     isEndless,
-    wave: 1,
+    wave: resolvedStartWave,
+    startWave: resolvedStartWave,
     initialPlayerRoster: isEndless ? initialPlayerRoster : [],
     playerTeam,
     enemyTeam,
@@ -1675,6 +1685,24 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
       </div>
     `);
   }
+  if (statusFx.isEaten) {
+    persistentOverlays.push(`
+      <div class="battle-fx-overlay battle-fx-eaten-jaws" aria-hidden="true">
+        <div class="battle-fx-eaten-jaw-top">
+          <svg viewBox="0 0 76 38" width="100%" height="100%">
+            <path d="M4 32 Q38 4 72 32 L64 32 L57 22 L50 33 L43 21 L38 34 L31 21 L24 33 L17 22 L10 32 Z" fill="#EF4444" stroke="#000000" stroke-width="2.8" stroke-linejoin="round" />
+            <polygon points="10,31 17,22 24,32 31,21 38,33 45,21 52,32 59,22 65,31 58,26 52,34 45,26 38,35 31,26 24,34 17,26" fill="#FFFFFF" stroke="#000000" stroke-width="1.2" stroke-linejoin="round" />
+          </svg>
+        </div>
+        <div class="battle-fx-eaten-jaw-bottom">
+          <svg viewBox="0 0 76 38" width="100%" height="100%">
+            <path d="M4 6 Q38 34 72 6 L64 6 L57 16 L50 5 L43 17 L38 4 L31 17 L24 5 L17 16 L10 6 Z" fill="#991B1B" stroke="#000000" stroke-width="2.8" stroke-linejoin="round" />
+            <polygon points="10,7 17,16 24,6 31,17 38,5 45,17 52,6 59,16 65,7 58,12 52,4 45,12 38,3 31,12 24,4 17,12" fill="#FFFFFF" stroke="#000000" stroke-width="1.2" stroke-linejoin="round" />
+          </svg>
+        </div>
+      </div>
+    `);
+  }
 
   const effectiveAtk = getEffectiveUnitAtk(unit);
 
@@ -1818,6 +1846,57 @@ function renderBattleUnits() {
     firstLivingPlayer,
     firstAttackerPlayer
   );
+  positionEatenUnitsAtEaterMouth();
+}
+
+function positionEatenUnitsAtEaterMouth() {
+  if (!battleScreenEl || !battleState) return;
+  battleScreenEl.querySelectorAll('.battle-unit').forEach((el) => {
+    el.classList.remove('battle-unit-eaten-docked', 'battle-unit-eating-active');
+    el.style.removeProperty('--eaten-dx');
+    el.style.removeProperty('--eaten-dy');
+  });
+
+  const playerUnits = Array.isArray(battleState.playerTeam) ? battleState.playerTeam : [];
+  const enemyUnits = Array.isArray(battleState.enemyTeam) ? battleState.enemyTeam : [];
+  const allUnits = [...playerUnits, ...enemyUnits];
+  const unitByUid = new Map();
+  const isPlayerByUid = new Map();
+  playerUnits.forEach((u) => {
+    if (!u || !u.uid) return;
+    unitByUid.set(u.uid, u);
+    isPlayerByUid.set(u.uid, true);
+  });
+  enemyUnits.forEach((u) => {
+    if (!u || !u.uid) return;
+    unitByUid.set(u.uid, u);
+    isPlayerByUid.set(u.uid, false);
+  });
+
+  for (const unit of allUnits) {
+    if (!unit || unit.dead || !(Number(unit.eatenTurns) > 0) || !unit.eatenByUid) continue;
+    const eater = unitByUid.get(unit.eatenByUid);
+    if (!eater || eater.dead) continue;
+
+    const preyEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${unit.uid}"]`);
+    const eaterEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${eater.uid}"]`);
+    if (!preyEl || !eaterEl) continue;
+
+    const preyPos = getUnitSpriteCenterInFxLayer(unit.uid);
+    const eaterPos = getUnitSpriteCenterInFxLayer(eater.uid);
+    if (!preyPos || !eaterPos) continue;
+
+    const isPlayerEater = Boolean(isPlayerByUid.get(eater.uid));
+    const mouthOffsetX = isPlayerEater ? -30 : 30;
+    const mouthOffsetY = 4;
+    const dx = eaterPos.x + mouthOffsetX - preyPos.x;
+    const dy = eaterPos.y + mouthOffsetY - preyPos.y;
+
+    preyEl.style.setProperty('--eaten-dx', `${dx}px`);
+    preyEl.style.setProperty('--eaten-dy', `${dy}px`);
+    preyEl.classList.add('battle-unit-eaten-docked');
+    eaterEl.classList.add('battle-unit-eating-active');
+  }
 }
 
 function renderBattleSpeed() {
@@ -2097,15 +2176,36 @@ async function playTitanDrillEatFx(attackerUid, defenderUid, isPlayerAttacker, s
   spawnTitanDrillBiteFx(defenderUid, isPlayerAttacker);
   playTitanEatSound(profile.volume);
 
-  await battleDelay(320);
-  if (defenderEl) defenderEl.classList.remove('battle-unit-titan-bitten');
-  attackerEl.classList.remove('battle-unit-titan-drilling');
-  attackerEl.classList.remove('battle-unit-titan-charging');
+  await battleDelay(260);
+  if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+    attackerEl.classList.remove('battle-unit-titan-drilling', 'battle-unit-titan-charging', 'battle-unit-eating-active');
+    attackerEl.style.removeProperty('--titan-dx');
+    attackerEl.style.removeProperty('--titan-dy');
+    if (defenderEl) {
+      defenderEl.classList.remove('battle-unit-titan-bitten', 'battle-unit-titan-dragged');
+      defenderEl.style.removeProperty('--eaten-dx');
+      defenderEl.style.removeProperty('--eaten-dy');
+    }
+    return;
+  }
+
+  attackerEl.classList.remove('battle-unit-titan-drilling', 'battle-unit-titan-charging');
   attackerEl.style.removeProperty('--titan-dx');
   attackerEl.style.removeProperty('--titan-dy');
 
-  if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-  await battleDelay(190);
+  if (defenderEl) {
+    const mouthOffsetX = isPlayerAttacker ? -30 : 30;
+    const mouthOffsetY = 4;
+    const dragDx = fromPos.x + mouthOffsetX - toPos.x;
+    const dragDy = fromPos.y + mouthOffsetY - toPos.y;
+    defenderEl.classList.remove('battle-unit-titan-bitten');
+    defenderEl.style.setProperty('--eaten-dx', `${dragDx}px`);
+    defenderEl.style.setProperty('--eaten-dy', `${dragDy}px`);
+    defenderEl.classList.add('battle-unit-titan-dragged');
+    attackerEl.classList.add('battle-unit-eating-active');
+  }
+
+  await battleDelay(230);
 }
 
 function spawnHealWaveFx(fromUid, toUid) {
@@ -2279,7 +2379,7 @@ function showUnitImpactAndPopup(uid, label, popupType, showBurst, burstVariant =
   }, Math.max(220, Math.round(700 / getBattleSpeed())));
 }
 
-function recordAndSubmitEndlessWave(achievedWave) {
+function updateLocalBestEndlessWave(achievedWave) {
   const safeWave = Math.max(1, Math.floor(Number(achievedWave) || 1));
   if (safeWave > (profile.endlessBestWave || 0)) {
     profile = {
@@ -2288,6 +2388,11 @@ function recordAndSubmitEndlessWave(achievedWave) {
     };
     saveProfile(profile);
   }
+  return safeWave;
+}
+
+function recordAndSubmitEndlessWave(achievedWave) {
+  const safeWave = updateLocalBestEndlessWave(achievedWave);
   const weekId = getJstSaturdayWeekKey(getSyncedNowMs());
   submitEndlessScore({
     weekId,
@@ -3157,8 +3262,9 @@ async function advanceSoloEndlessWave(sessionId) {
   battleState.turn = 'player';
   battleState.currentWord = pickNextWord(battleState.currentWord?.romaji || null);
   battleState.typedIndex = 0;
-  Object.assign(battleState, prepareNextTypingWord(battleState));
+  Object.assign(battleState, resetTypingComboForNewWave(battleState));
   battleState.isResolvingTurn = false;
+  updateLocalBestEndlessWave(nextWave);
 
   playVictoryFanfare(profile.volume);
   showAdminGrantToast(`Wave ${clearedWave} クリア！ HP全快で Wave ${nextWave} へ！`);
@@ -3887,8 +3993,9 @@ async function animatePartyRoundEvents(payload) {
       battleState.turn = 'player';
       battleState.currentWord = ev.currentWord;
       battleState.typedIndex = 0;
-      Object.assign(battleState, prepareNextTypingWord(battleState));
+      Object.assign(battleState, resetTypingComboForNewWave(battleState));
       battleState.isResolvingTurn = false;
+      updateLocalBestEndlessWave(battleState.wave);
       playVictoryFanfare(profile.volume);
       showAdminGrantToast(`Wave ${ev.clearedWave} クリア！ HP全快で Wave ${battleState.wave} へ！`);
       renderBattleTyping();
@@ -4161,17 +4268,26 @@ function enterPartyBattleScreen(serverBattle) {
 }
 
 let pendingBattleMode = 'vs';
+let pendingBattleStartWave = 1;
 
-function startVsMatchmaking(mode = 'vs') {
+function startVsMatchmaking(mode = 'vs', startWave = 1) {
   if (isMatchmaking) return;
   pendingBattleMode = mode === 'endless' ? 'endless' : 'vs';
+  pendingBattleStartWave =
+    pendingBattleMode === 'endless'
+      ? normalizeEndlessStartWave(startWave, profile.endlessBestWave)
+      : 1;
   isMatchmaking = true;
   resolvePendingMagicianChoice(null);
   clearActiveBattleSnapshot();
   battleResultModal.classList.add('hidden');
   if (matchmakingTextEl) {
     matchmakingTextEl.textContent =
-      pendingBattleMode === 'endless' ? 'エンドレスモード開始！' : '相手を探しています';
+      pendingBattleMode === 'endless'
+        ? pendingBattleStartWave > 1
+          ? `Wave ${pendingBattleStartWave} から挑戦！`
+          : 'エンドレスモード開始！'
+        : '相手を探しています';
   }
   playOpenSound(profile.volume);
 
@@ -4730,6 +4846,18 @@ function renderEndlessScreen() {
   if (endlessBestWaveEl) {
     endlessBestWaveEl.textContent = `${profile.endlessBestWave || 0} wave`;
   }
+  const cpStates = getUnlockedEndlessCheckpoints(profile.endlessBestWave || 0);
+  endlessCheckpointButtons.forEach((btn) => {
+    const cpWave = Number(btn.dataset.endlessStartWave) || 1;
+    const cpEntry = cpStates.find((c) => c.wave === cpWave);
+    const unlocked = Boolean(cpEntry && cpEntry.unlocked);
+    btn.disabled = !unlocked;
+    btn.classList.toggle('endless-checkpoint-btn-unlocked', unlocked);
+    const statusEl = btn.querySelector('[data-cp-status]');
+    if (statusEl) {
+      statusEl.textContent = unlocked ? '挑戦可能' : `🔒 ${cpWave}wave到達で解放`;
+    }
+  });
   if (endlessWeekLabel) {
     endlessWeekLabel.textContent = `${currentWeekKey}週（毎週土曜更新）`;
   }
@@ -5007,8 +5135,9 @@ function setScreen(screen) {
 
   if (isBattle) {
     battleFxLayer.innerHTML = '';
-    initBattleState(pendingBattleMode);
+    initBattleState(pendingBattleMode, pendingBattleStartWave);
     pendingBattleMode = 'vs';
+    pendingBattleStartWave = 1;
     renderBattleSpeed();
     renderBattleTyping();
     renderBattleUnits();
@@ -5259,8 +5388,15 @@ if (modeEndlessBtn) {
   });
 }
 if (endlessChallengeBtn) {
-  endlessChallengeBtn.addEventListener('click', () => startVsMatchmaking('endless'));
+  endlessChallengeBtn.addEventListener('click', () => startVsMatchmaking('endless', 1));
 }
+endlessCheckpointButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const targetWave = Number(btn.dataset.endlessStartWave) || 1;
+    if ((profile.endlessBestWave || 0) < targetWave) return;
+    startVsMatchmaking('endless', targetWave);
+  });
+});
 if (endlessPartyBtn) {
   endlessPartyBtn.addEventListener('click', () => {
     playOpenSound(profile.volume);
@@ -5477,8 +5613,9 @@ magicianSpellButtons.forEach((btn) => {
 
 battleRetryBtn.addEventListener('click', () => {
   const wasEndless = Boolean(battleState?.isEndless);
+  const retryStartWave = wasEndless ? (battleState?.startWave || 1) : 1;
   battleResultModal.classList.add('hidden');
-  startVsMatchmaking(wasEndless ? 'endless' : 'vs');
+  startVsMatchmaking(wasEndless ? 'endless' : 'vs', retryStartWave);
 });
 
 if (battleResultPartyRoomBtn) {
@@ -6963,6 +7100,11 @@ window.addEventListener('pageshow', (e) => {
     didUnloadCurrentTab = false;
     registerActiveTab();
     triggerPresenceHeartbeat().catch(() => {});
+  }
+});
+window.addEventListener('resize', () => {
+  if (currentScreen === 'battle' && battleState) {
+    positionEatenUnitsAtEaterMouth();
   }
 });
 
