@@ -7,6 +7,7 @@ import {
   getGuaranteedPityRarity,
   getNextBallGuideSummary,
   getRequiredWinsForRarity,
+  pickVsEnemyBallForUnit,
   serializeBattleState,
 } from '../lib/ballProgressHelpers.js';
 
@@ -314,4 +315,27 @@ test('serializeBattleState / deserializeBattleState reject finished or defeated 
     deserializeBattleState(finishedSnapshot, BALL_CATALOG, WOOD_WALL_SVG, 'sponge_ball'),
     null
   );
+});
+
+test('pickVsEnemyBallForUnit never returns unique or excludeFromVs balls in VS mode', () => {
+  const profileWithTitan = {
+    ownedBalls: ['titan_drill_ball', 'magician_ball'],
+    ballCounts: { titan_drill_ball: 6, magician_ball: 6 },
+    pityWins: { rare: 0, super_rare: 0, legend: 250 },
+  };
+  for (let r = 0; r < 10; r++) {
+    const roll = r / 10;
+    const picked = pickVsEnemyBallForUnit(
+      BALL_CATALOG.titan_drill_ball,
+      profileWithTitan,
+      BALL_CATALOG,
+      { rng: () => roll }
+    );
+    assert.ok(picked);
+    assert.notEqual(picked.rarity, 'unique');
+    assert.notEqual(picked.id, 'titan_drill_ball');
+    assert.equal(picked.rarity, 'super_rare');
+  }
+  // Guaranteed pity should also ignore unimplemented/unique tiers
+  assert.equal(getGuaranteedPityRarity(profileWithTitan, BALL_CATALOG), null);
 });

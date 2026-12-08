@@ -510,4 +510,20 @@ test('getPartyHighestRarity honors persisted member.highestRarity when ownedBall
   assert.equal(getPartyHighestRarity([memberFromFirestore], BALL_CATALOG), 'super_rare');
 });
 
+test('Party VS never spawns unique or excludeFromVs balls even when members equip Titan Drill', () => {
+  const members = [
+    {
+      memberId: 'm1',
+      username: 'A',
+      ownedBalls: ['titan_drill_ball'],
+      ballCounts: { titan_drill_ball: 1 },
+      equippedBalls: ['titan_drill_ball'],
+    },
+  ];
+  const battle = createPartyBattleState({ members }, BALL_CATALOG, 'pb_no_unique', () => 0);
+  assert.equal(battle.enemyTeam.some((e) => e.rarity === 'unique' || e.ballId === 'titan_drill_ball'), false);
+  const direct = buildPartyEnemyTeamBalls(3, 'unique', BALL_CATALOG, () => 0);
+  assert.equal(direct.some((b) => b.rarity === 'unique' || b.id === 'titan_drill_ball'), false);
+});
+
 

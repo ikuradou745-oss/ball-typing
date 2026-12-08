@@ -7,9 +7,11 @@ import {
   buildEndlessEnemySpecs,
   computeUnclaimedEndlessRewards,
   getCompletedJstWeekKeys,
+  getEndlessRewardForRank,
   getEndlessWaveConfig,
   getImplementedEndlessRarities,
   getJstSaturdayWeekKey,
+  listEndlessRankRewards,
   normalizeEndlessScoreDoc,
   rankEndlessLeaderboard,
   shiftJstWeekKey,
@@ -128,14 +130,29 @@ test('rankEndlessLeaderboard ranks real players up to 5th place with ties allowe
   );
 });
 
-test('computeUnclaimedEndlessRewards grants Titan Drill + 50000 coins for past-week Rank 1 (including ties), ignores current/claimed weeks', () => {
+test('computeUnclaimedEndlessRewards grants Rank 1-5 rewards accurately (1st: Titan Drill + 200k, 2nd: 200k, 3rd: 100k, 4th: 50k, 5th: 10k)', () => {
+  assert.deepEqual(
+    listEndlessRankRewards().map((r) => ({ rank: r.rank, coins: r.coins, ballId: r.ballId })),
+    [
+      { rank: 1, coins: 200000, ballId: 'titan_drill_ball' },
+      { rank: 2, coins: 200000, ballId: null },
+      { rank: 3, coins: 100000, ballId: null },
+      { rank: 4, coins: 50000, ballId: null },
+      { rank: 5, coins: 10000, ballId: null },
+    ]
+  );
+  assert.equal(getEndlessRewardForRank(6), null);
+
   const entries = [
     // Current week: should NEVER be claimable yet
     { weekId: '2026-04-11', visitorId: 'v1', username: 'A', bestWave: 50, updatedAtMs: 100 },
-    // Past week 1: v1 & v2 tied for 1st
+    // Past week 1: v1 & v2 tied for 1st, v3 is 3rd, v4 is 4th, v5 is 5th, v6 is 6th
     { weekId: '2026-04-04', visitorId: 'v1', username: 'A', bestWave: 32, updatedAtMs: 100 },
     { weekId: '2026-04-04', visitorId: 'v2', username: 'B', bestWave: 32, updatedAtMs: 200 },
     { weekId: '2026-04-04', visitorId: 'v3', username: 'C', bestWave: 20, updatedAtMs: 150 },
+    { weekId: '2026-04-04', visitorId: 'v4', username: 'D', bestWave: 15, updatedAtMs: 160 },
+    { weekId: '2026-04-04', visitorId: 'v5', username: 'E', bestWave: 10, updatedAtMs: 170 },
+    { weekId: '2026-04-04', visitorId: 'v6', username: 'F', bestWave: 5, updatedAtMs: 180 },
     // Past week 2: v1 was 1st, already claimed
     { weekId: '2026-03-28', visitorId: 'v1', username: 'A', bestWave: 24, updatedAtMs: 100 },
   ];
@@ -143,15 +160,51 @@ test('computeUnclaimedEndlessRewards grants Titan Drill + 50000 coins for past-w
   const v1Rewards = computeUnclaimedEndlessRewards(entries, 'v1', ['2026-03-28'], '2026-04-11');
   assert.equal(v1Rewards.length, 1);
   assert.equal(v1Rewards[0].weekId, '2026-04-04');
+  assert.equal(v1Rewards[0].rank, 1);
   assert.equal(v1Rewards[0].coins, ENDLESS_FIRST_PLACE_COINS);
+  assert.equal(v1Rewards[0].coins, 200000);
   assert.equal(v1Rewards[0].ballId, ENDLESS_FIRST_PLACE_BALL_ID);
 
   // Tied player v2 also receives Rank 1 reward
   const v2Rewards = computeUnclaimedEndlessRewards(entries, 'v2', [], '2026-04-11');
   assert.equal(v2Rewards.length, 1);
-  assert.equal(v2Rewards[0].weekId, '2026-04-04');
+  assert.equal(v2Rewards[0].rank, 1);
+  assert.equal(v2Rewards[0].coins, 200000);
+  assert.equal(v2Rewards[0].ballId, ENDLESS_FIRST_PLACE_BALL_ID);
 
-  // Non-first player v3 receives nothing
+  // 3rd -> 100,000 coins, no ball
   const v3Rewards = computeUnclaimedEndlessRewards(entries, 'v3', [], '2026-04-11');
-  assert.equal(v3Rewards.length, 0);
+  assert.equal(v3Rewards.length, 1);
+  assert.equal(v3Rewards[0].rank, 3);
+  assert.equal(v3Rewards[0].coins, 100000);
+  assert.equal(v3Rewards[0].ballId, null);
+
+  // 4th -> 50,000 coins, no ball
+  const v4Rewards = computeUnclaimedEndlessRewards(entries, 'v4', [], '2026-04-11');
+  assert.equal(v4Rewards.length, 1);
+  assert.equal(v4Rewards[0].rank, 4);
+  assert.equal(v4Rewards[0].coins, 50000);
+  assert.equal(v4Rewards[0].ballId, null);
+
+  // 5th -> 10,000 coins, no ball
+  const v5Rewards = computeUnclaimedEndlessRewards(entries, 'v5', [], '2026-04-11');
+  assert.equal(v5Rewards.length, 1);
+  assert.equal(v5Rewards[0].rank, 5);
+  assert.equal(v5Rewards[0].coins, 10000);
+  assert.equal(v5Rewards[0].ballId, null);
+
+  // 6th -> nothing
+  const v6Rewards = computeUnclaimedEndlessRewards(entries, 'v6', [], '2026-04-11');
+  assert.equal(v6Rewards.length, 0);
+
+  // Explicit 2nd place check (no tie at 1st)
+  const noTieWeek = [
+    { weekId: '2026-04-04', visitorId: 'v1', username: 'A', bestWave: 40, updatedAtMs: 100 },
+    { weekId: '2026-04-04', visitorId: 'v2', username: 'B', bestWave: 30, updatedAtMs: 120 },
+  ];
+  const rank2Rewards = computeUnclaimedEndlessRewards(noTieWeek, 'v2', [], '2026-04-11');
+  assert.equal(rank2Rewards.length, 1);
+  assert.equal(rank2Rewards[0].rank, 2);
+  assert.equal(rank2Rewards[0].coins, 200000);
+  assert.equal(rank2Rewards[0].ballId, null);
 });

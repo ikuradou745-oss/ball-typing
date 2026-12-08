@@ -1076,6 +1076,47 @@ body {
   filter: brightness(1.35);
 }
 
+.battle-unit-titan-charging {
+  z-index: 12;
+  transform: translate(var(--titan-dx, -120px), var(--titan-dy, 0px)) scale(1.22);
+}
+
+.battle-unit-titan-drilling .ball-vector-svg {
+  animation: fx-titan-drill-vibe calc(95ms / var(--battle-speed, 1)) linear infinite;
+  filter: drop-shadow(0 0 10px rgba(239, 68, 68, 0.95));
+}
+
+.battle-unit-titan-bitten .ball-vector-svg {
+  animation: fx-titan-bitten-shake calc(110ms / var(--battle-speed, 1)) ease-in-out infinite;
+  filter: drop-shadow(0 0 9px rgba(220, 38, 38, 0.95)) brightness(1.18);
+}
+
+@keyframes fx-titan-drill-vibe {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  25% {
+    transform: translate(-5px, -2px) scale(1.05);
+  }
+  50% {
+    transform: translate(-8px, 2px) scale(1.02);
+  }
+  75% {
+    transform: translate(-3px, -1px) scale(1.06);
+  }
+}
+
+@keyframes fx-titan-bitten-shake {
+  0%,
+  100% {
+    transform: scale(0.86) rotate(-5deg);
+  }
+  50% {
+    transform: scale(0.78) rotate(6deg);
+  }
+}
+
 .battle-unit-hardened .battle-unit-sprite-wrap {
   filter: drop-shadow(0 0 8px #38bdf8) contrast(1.1);
 }
@@ -1473,6 +1514,16 @@ body {
   color: #ffffff;
 }
 
+.battle-chip-titan {
+  background-color: #fee2e2;
+  color: #991b1b;
+}
+
+.battle-chip-titan-ready {
+  background-color: #dc2626;
+  color: #ffffff;
+}
+
 .battle-chip-burn {
   background-color: #fed7aa;
   color: #9a3412;
@@ -1596,6 +1647,12 @@ body {
 
 .battle-impact-burst-parry {
   filter: drop-shadow(0 0 12px rgba(253, 224, 71, 0.98));
+}
+
+.battle-impact-burst-titan-eat {
+  width: 68px;
+  height: 68px;
+  filter: drop-shadow(0 0 14px rgba(239, 68, 68, 0.98));
 }
 
 @keyframes burst-pop {
@@ -5357,16 +5414,150 @@ body {
   text-align: center;
 }
 
-.endless-reward-banner {
+.endless-rewards-section {
   margin-top: auto;
-  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
   border: 2.5px solid #000000;
-  border-radius: 12px;
-  background-color: #fef3c7;
+  border-radius: 14px;
+  background-color: #fef9c3;
+}
+
+.endless-rewards-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.endless-rewards-title {
+  font-size: 13px;
+  font-weight: 900;
+  color: #78350f;
+}
+
+.endless-reward-rank1-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 3px solid #000000;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fee2e2 0%, #fef08a 58%, #fde047 100%);
+  box-shadow: 0 4px 0 #000000;
+}
+
+.endless-reward-rank1-art {
+  width: 82px;
+  height: 82px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  border: 2.5px solid #000000;
+  border-radius: 14px;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #fecaca 68%, #f87171 100%);
+  box-shadow: inset 0 2px 6px rgba(255, 255, 255, 0.75);
+}
+
+.endless-reward-rank1-art .ball-vector-svg {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.35));
+}
+
+.endless-reward-rank1-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.endless-reward-rank-badge {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border: 2px solid #000000;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.25;
+}
+
+.endless-rank-badge-1 {
+  background-color: #dc2626;
+  color: #fef08a;
+}
+
+.endless-reward-rank1-ball {
+  font-size: 15px;
+  font-weight: 900;
+  color: #0f172a;
+  line-height: 1.3;
+}
+
+.endless-reward-rank1-coins {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 900;
+  color: #991b1b;
+  font-variant-numeric: tabular-nums;
+}
+
+.endless-reward-tiers-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.endless-reward-tier-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 10px;
+  border: 2px solid #000000;
+  border-radius: 10px;
+  background-color: #ffffff;
+  box-shadow: 0 2px 0 #000000;
+}
+
+.endless-tier-rank {
+  padding: 1px 7px;
+  border: 1.5px solid #000000;
+  border-radius: 6px;
+  background-color: #e2e8f0;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.endless-tier-2 .endless-tier-rank {
+  background-color: #e0f2fe;
+  color: #0369a1;
+}
+
+.endless-tier-3 .endless-tier-rank {
+  background-color: #fed7aa;
+  color: #9a3412;
+}
+
+.endless-tier-prize {
+  font-family: var(--font-mono);
   font-size: 12px;
+  font-weight: 900;
+  color: #78350f;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.endless-rewards-note {
+  margin: 0;
+  font-size: 11px;
   font-weight: 800;
   color: #78350f;
-  line-height: 1.45;
+  text-align: center;
 }
 
 /* Battle Wave Badge & Titan Drill Swallowed FX */
@@ -5384,22 +5575,123 @@ body {
 }
 
 .battle-chip-eaten {
-  background-color: #7c3aed;
+  background-color: #dc2626;
   color: #ffffff;
 }
 
 .battle-unit-eaten .battle-unit-sprite-wrap {
-  filter: drop-shadow(0 0 6px #a855f7) saturate(0.8);
-  opacity: 0.78;
+  filter: drop-shadow(0 0 7px #ef4444) saturate(0.86);
+  opacity: 0.82;
 }
 
 .battle-float-titan {
-  color: #f472b6;
-  text-shadow: 0 2px 0 #000000, -1px -1px 0 #000000, 1px -1px 0 #000000;
+  background-color: #dc2626;
+  color: #fef08a;
+  text-shadow: 0 1px 0 #000000;
 }
 
 .battle-impact-burst-titan {
   transform: scale(1.18);
+}
+
+.battle-titan-bite-fx {
+  position: absolute;
+  left: var(--fx-target-x, 50%);
+  top: var(--fx-target-y, 50%);
+  width: 86px;
+  height: 86px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 15;
+}
+
+.battle-titan-jaw-top,
+.battle-titan-jaw-bottom {
+  position: absolute;
+  left: 0;
+  width: 86px;
+  height: 43px;
+}
+
+.battle-titan-jaw-top {
+  top: 0;
+  animation: fx-titan-jaw-top calc(320ms / var(--battle-speed, 1)) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.battle-titan-jaw-bottom {
+  bottom: 0;
+  animation: fx-titan-jaw-bottom calc(320ms / var(--battle-speed, 1)) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.battle-titan-drill-sparks {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+  animation: fx-titan-sparks calc(320ms / var(--battle-speed, 1)) linear forwards;
+}
+
+.battle-titan-bite-from-right .battle-titan-drill-sparks {
+  left: 72%;
+}
+
+.battle-titan-bite-from-left .battle-titan-drill-sparks {
+  left: 28%;
+}
+
+@keyframes fx-titan-jaw-top {
+  0% {
+    transform: translateY(-20px) scale(1.12);
+    opacity: 0.2;
+  }
+  45% {
+    transform: translateY(10px) scale(1);
+    opacity: 1;
+  }
+  75% {
+    transform: translateY(6px) scale(1.03);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(11px) scale(0.95);
+    opacity: 0;
+  }
+}
+
+@keyframes fx-titan-jaw-bottom {
+  0% {
+    transform: translateY(20px) scale(1.12);
+    opacity: 0.2;
+  }
+  45% {
+    transform: translateY(-10px) scale(1);
+    opacity: 1;
+  }
+  75% {
+    transform: translateY(-6px) scale(1.03);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-11px) scale(0.95);
+    opacity: 0;
+  }
+}
+
+@keyframes fx-titan-sparks {
+  0% {
+    transform: translate(-50%, -50%) scale(0.4) rotate(0deg);
+    opacity: 1;
+  }
+  65% {
+    transform: translate(-50%, -50%) scale(1.18) rotate(220deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.35) rotate(340deg);
+    opacity: 0;
+  }
 }
 
 /* Cloned Ball Mark (複製) */

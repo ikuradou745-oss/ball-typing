@@ -9,6 +9,7 @@ import {
   WOOD_WALL_SVG,
   getCatalogBallsByRarity,
   getNextRarity,
+  getVsCatalogBallsByRarity,
 } from './assets/ballImages.js';
 import {
   PRESENCE_HEARTBEAT_INTERVAL_MS,
@@ -108,6 +109,7 @@ import {
   getGuaranteedPityRarity,
   getNextBallGuideSummary,
   normalizePityWins,
+  pickVsEnemyBallForUnit,
   serializeBattleState,
 } from './lib/ballProgressHelpers.js';
 import {
@@ -126,6 +128,7 @@ import {
   ENDLESS_FIRST_PLACE_COINS,
   buildEndlessEnemySpecs,
   computeUnclaimedEndlessRewards,
+  getEndlessRewardForRank,
   getEndlessWaveConfig,
   getJstSaturdayWeekKey,
   rankEndlessLeaderboard,
@@ -491,6 +494,44 @@ function playAttackHitSound(vol, isStrong) {
   }
 }
 
+function playTitanEatSound(vol) {
+  try {
+    const scale = clampVolume(vol) / 100;
+    if (scale <= 0) return;
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    // Mechanical drill whirr
+    const drillOsc = ctx.createOscillator();
+    const drillGain = ctx.createGain();
+    drillOsc.type = 'sawtooth';
+    drillOsc.frequency.setValueAtTime(140, now);
+    drillOsc.frequency.linearRampToValueAtTime(240, now + 0.14);
+    drillOsc.frequency.exponentialRampToValueAtTime(75, now + 0.28);
+    drillGain.gain.setValueAtTime(0.08 * scale, now);
+    drillGain.gain.exponentialRampToValueAtTime(0.001, now + 0.29);
+    drillOsc.connect(drillGain);
+    drillGain.connect(ctx.destination);
+    drillOsc.start(now);
+    drillOsc.stop(now + 0.3);
+
+    // Chomp snap
+    const biteOsc = ctx.createOscillator();
+    const biteGain = ctx.createGain();
+    biteOsc.type = 'square';
+    biteOsc.frequency.setValueAtTime(220, now + 0.09);
+    biteOsc.frequency.exponentialRampToValueAtTime(62, now + 0.24);
+    biteGain.gain.setValueAtTime(0.11 * scale, now + 0.09);
+    biteGain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+    biteOsc.connect(biteGain);
+    biteGain.connect(ctx.destination);
+    biteOsc.start(now + 0.09);
+    biteOsc.stop(now + 0.26);
+  } catch {
+    // Optional audio
+  }
+}
+
 function playHealSound(vol) {
   try {
     const scale = clampVolume(vol) / 100;
@@ -649,6 +690,7 @@ const endlessPartyBtn = document.getElementById('endless-party-btn');
 const endlessWeekLabel = document.getElementById('endless-week-label');
 const endlessLeaderboardList = document.getElementById('endless-leaderboard-list');
 const endlessSelfRankNote = document.getElementById('endless-self-rank-note');
+const endlessRewardRank1ArtEl = document.getElementById('endless-reward-rank1-art');
 
 const partyFeedbackMsg = document.getElementById('party-feedback-msg');
 const partyHubView = document.getElementById('party-hub-view');
@@ -1247,24 +1289,9 @@ function countOwnedByRarity(rarity) {
 }
 
 function pickEnemyBallForPlayerUnit(playerUnit) {
-  const baseRarity = playerUnit.rarity;
-  const ownedOfBaseRarity = countOwnedByRarity(baseRarity);
-  let targetRarity = baseRarity;
-
-  const nextRarity = getNextRarity(baseRarity);
-  const nextCandidates = nextRarity ? getCatalogBallsByRarity(nextRarity) : [];
-  const { upgraded } = resolveEnemyTargetRarity(
-    baseRarity,
-    ownedOfBaseRarity,
-    Boolean(nextRarity && nextCandidates.length > 0)
-  );
-  if (upgraded && nextRarity) {
-    targetRarity = nextRarity;
-  }
-
-  const pool = getCatalogBallsByRarity(targetRarity);
-  const fallbackPool = pool.length > 0 ? pool : getCatalogBallsByRarity(baseRarity);
-  return fallbackPool[Math.floor(Math.random() * fallbackPool.length)];
+  return pickVsEnemyBallForUnit(playerUnit, profile, BALL_CATALOG, {
+    countOwnedByRarityFn: countOwnedByRarity,
+  });
 }
 
 function createUnitInstance(ball, uid) {
@@ -1474,10 +1501,10 @@ function initBattleState(mode = 'vs') {
       return createUnitInstance({ ...picked, level: playerUnit.level }, `e_${idx}`);
     });
 
-    // If the player has reached the guaranteed win threshold for Rare+, ensure at least 1 enemy spawns at that rarity
+    // If the player has reached the guaranteed win threshold for Rare+, ensure at least 1 enemy spawns at that rarity (never unique)
     const guaranteedRarity = getGuaranteedPityRarity(profile, BALL_CATALOG);
     if (guaranteedRarity && !enemyTeam.some((u) => u.rarity === guaranteedRarity)) {
-      const candidates = getCatalogBallsByRarity(guaranteedRarity);
+      const candidates = getVsCatalogBallsByRarity(guaranteedRarity);
       if (candidates.length > 0) {
         const slotIdx = Math.floor(Math.random() * enemyTeam.length);
         const picked = candidates[Math.floor(Math.random() * candidates.length)];
@@ -1573,6 +1600,14 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
         charge === 4
           ? `<span class="battle-unit-status-chip battle-chip-magician-ready">次 ${nextSpell.label}!</span>`
           : `<span class="battle-unit-status-chip battle-chip-magician">${nextSpell.label} ${charge}/5</span>`
+      );
+    }
+    if (unit.ballId === 'titan_drill_ball') {
+      const eatCharge = (unit.attacksMade || 0) % 5;
+      chips.push(
+        eatCharge === 4
+          ? '<span class="battle-unit-status-chip battle-chip-titan-ready">次 捕食!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-titan">捕食 ${eatCharge}/5</span>`
       );
     }
     if (unit.isHardened) {
@@ -1998,6 +2033,79 @@ function spawnThunderBoltFx(targetUid) {
   setTimeout(() => {
     bolt.remove();
   }, Math.max(130, Math.round(390 / getBattleSpeed())));
+}
+
+function spawnTitanDrillBiteFx(targetUid, isPlayerAttacker) {
+  if (!battleFxLayer || !targetUid) return;
+  const targetPos = getUnitSpriteCenterInFxLayer(targetUid);
+  if (!targetPos) return;
+
+  const bite = document.createElement('div');
+  bite.className = `battle-titan-bite-fx ${isPlayerAttacker ? 'battle-titan-bite-from-right' : 'battle-titan-bite-from-left'}`;
+  bite.style.setProperty('--fx-target-x', `${targetPos.x}px`);
+  bite.style.setProperty('--fx-target-y', `${targetPos.y}px`);
+  bite.innerHTML = `
+    <div class="battle-titan-jaw-top" aria-hidden="true">
+      <svg viewBox="0 0 84 42" width="100%" height="100%">
+        <path d="M4 34 Q42 2 80 34 L72 34 L64 24 L56 35 L48 23 L42 36 L34 23 L26 35 L18 24 L10 34 Z" fill="#EF4444" stroke="#000000" stroke-width="3" stroke-linejoin="round" />
+        <polygon points="10,33 18,24 25,34 33,23 41,35 49,23 57,34 65,24 72,33 65,28 57,37 49,28 41,38 33,28 25,37 18,28" fill="#FFFFFF" stroke="#000000" stroke-width="1.4" stroke-linejoin="round" />
+      </svg>
+    </div>
+    <div class="battle-titan-jaw-bottom" aria-hidden="true">
+      <svg viewBox="0 0 84 42" width="100%" height="100%">
+        <path d="M4 8 Q42 40 80 8 L72 8 L64 18 L56 7 L48 19 L42 6 L34 19 L26 7 L18 18 L10 8 Z" fill="#991B1B" stroke="#000000" stroke-width="3" stroke-linejoin="round" />
+        <polygon points="10,9 18,18 25,8 33,19 41,7 49,19 57,8 65,18 72,9 65,14 57,5 49,14 41,4 33,14 25,5 18,14" fill="#FFFFFF" stroke="#000000" stroke-width="1.4" stroke-linejoin="round" />
+      </svg>
+    </div>
+    <div class="battle-titan-drill-sparks" aria-hidden="true">
+      <svg viewBox="0 0 64 64" width="100%" height="100%">
+        <polygon points="32,2 38,22 60,16 44,32 58,50 36,42 26,62 24,40 4,38 22,26" fill="#FACC15" stroke="#000000" stroke-width="2.5" stroke-linejoin="round" />
+        <circle cx="32" cy="32" r="9" fill="#EF4444" stroke="#FFFFFF" stroke-width="2" />
+      </svg>
+    </div>
+  `;
+  battleFxLayer.appendChild(bite);
+  setTimeout(() => {
+    bite.remove();
+  }, Math.max(150, Math.round(360 / getBattleSpeed())));
+}
+
+async function playTitanDrillEatFx(attackerUid, defenderUid, isPlayerAttacker, sessionId) {
+  const attackerEl = battleScreenEl?.querySelector(`.battle-unit[data-uid="${attackerUid}"]`);
+  const defenderEl = battleScreenEl?.querySelector(`.battle-unit[data-uid="${defenderUid}"]`);
+  const fromPos = getUnitSpriteCenterInFxLayer(attackerUid);
+  const toPos = getUnitSpriteCenterInFxLayer(defenderUid);
+
+  if (!attackerEl || !fromPos || !toPos) {
+    await battleDelay(260);
+    return;
+  }
+
+  const stopOffset = isPlayerAttacker ? 28 : -28;
+  const dx = toPos.x - fromPos.x + stopOffset;
+  const dy = toPos.y - fromPos.y;
+
+  attackerEl.style.setProperty('--titan-dx', `${dx}px`);
+  attackerEl.style.setProperty('--titan-dy', `${dy}px`);
+  attackerEl.classList.add('battle-unit-titan-charging');
+
+  await battleDelay(220);
+  if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+
+  attackerEl.classList.add('battle-unit-titan-drilling');
+  if (defenderEl) defenderEl.classList.add('battle-unit-titan-bitten');
+  spawnTitanDrillBiteFx(defenderUid, isPlayerAttacker);
+  playTitanEatSound(profile.volume);
+
+  await battleDelay(320);
+  if (defenderEl) defenderEl.classList.remove('battle-unit-titan-bitten');
+  attackerEl.classList.remove('battle-unit-titan-drilling');
+  attackerEl.classList.remove('battle-unit-titan-charging');
+  attackerEl.style.removeProperty('--titan-dx');
+  attackerEl.style.removeProperty('--titan-dy');
+
+  if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+  await battleDelay(190);
 }
 
 function spawnHealWaveFx(fromUid, toUid) {
@@ -2833,34 +2941,39 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
     isRedLaserShot,
     chosenSpell,
     isSuperJump,
+    isTitanEat: willTitanEat,
   });
 
-  const attackerEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${attacker.uid}"]`);
-  if (attackerEl) {
-    if (fxSpec.kind === 'laser_beam') {
-      attackerEl.classList.add(
-        isPlayerAttacker ? 'battle-unit-laser-recoil-left' : 'battle-unit-laser-recoil-right'
-      );
-    } else if (isSuperJump) {
-      attackerEl.classList.add(
-        isPlayerAttacker ? 'battle-unit-super-jump-left' : 'battle-unit-super-jump-right'
-      );
-    } else {
-      attackerEl.classList.add(
-        isPlayerAttacker ? 'battle-unit-lunge-left' : 'battle-unit-lunge-right'
-      );
-    }
-  }
-
-  if (fxSpec.kind === 'laser_beam') {
-    spawnLaserBeamFx(attacker.uid, defender.uid, fxSpec.beamVariant);
-  } else if (fxSpec.useThunderBolt) {
-    spawnThunderBoltFx(defender.uid);
+  if (fxSpec.kind === 'titan_eat') {
+    await playTitanDrillEatFx(attacker.uid, defender.uid, isPlayerAttacker, sessionId);
   } else {
-    spawnProjectileFx(isPlayerAttacker, fxSpec.projectileVariant || 'normal', attacker.uid, defender.uid);
-  }
+    const attackerEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${attacker.uid}"]`);
+    if (attackerEl) {
+      if (fxSpec.kind === 'laser_beam') {
+        attackerEl.classList.add(
+          isPlayerAttacker ? 'battle-unit-laser-recoil-left' : 'battle-unit-laser-recoil-right'
+        );
+      } else if (isSuperJump) {
+        attackerEl.classList.add(
+          isPlayerAttacker ? 'battle-unit-super-jump-left' : 'battle-unit-super-jump-right'
+        );
+      } else {
+        attackerEl.classList.add(
+          isPlayerAttacker ? 'battle-unit-lunge-left' : 'battle-unit-lunge-right'
+        );
+      }
+    }
 
-  await battleDelay(fxSpec.castDelayMs);
+    if (fxSpec.kind === 'laser_beam') {
+      spawnLaserBeamFx(attacker.uid, defender.uid, fxSpec.beamVariant);
+    } else if (fxSpec.useThunderBolt) {
+      spawnThunderBoltFx(defender.uid);
+    } else {
+      spawnProjectileFx(isPlayerAttacker, fxSpec.projectileVariant || 'normal', attacker.uid, defender.uid);
+    }
+
+    await battleDelay(fxSpec.castDelayMs);
+  }
   if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
 
   // Sword Ball 4th-incoming-attack Parry check (invalid against piercing or non-physical attacks like Laser / Magician spells)
@@ -2982,7 +3095,7 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
     const swallowRes = applySwallowToUnit(defender, attacker, 2);
     if (swallowRes.applied) {
       renderBattleUnits();
-      playAttackHitSound(profile.volume, true);
+      playTitanEatSound(profile.volume);
       showUnitImpactAndPopup(attacker.uid, 'ドリル捕食!', 'battle-float-titan', false);
       showUnitImpactAndPopup(
         defender.uid,
@@ -3457,37 +3570,41 @@ async function animatePartyRoundEvents(payload) {
       const attacker = findPartyLocalUnit(ev.attackerUid);
       const defender = findPartyLocalUnit(ev.defenderUid);
       const fxSpec = ev.fxSpec || {};
-      const attackerEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${ev.attackerUid}"]`);
-      if (attackerEl) {
+      if (fxSpec.kind === 'titan_eat' || ev.isTitanEat) {
+        await playTitanDrillEatFx(ev.attackerUid, ev.defenderUid, ev.isPlayerAttacker, sessionId);
+      } else {
+        const attackerEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${ev.attackerUid}"]`);
+        if (attackerEl) {
+          if (fxSpec.kind === 'laser_beam') {
+            attackerEl.classList.add(
+              ev.isPlayerAttacker ? 'battle-unit-laser-recoil-left' : 'battle-unit-laser-recoil-right'
+            );
+          } else if (ev.isSuperJump) {
+            attackerEl.classList.add(
+              ev.isPlayerAttacker ? 'battle-unit-super-jump-left' : 'battle-unit-super-jump-right'
+            );
+          } else {
+            attackerEl.classList.add(
+              ev.isPlayerAttacker ? 'battle-unit-lunge-left' : 'battle-unit-lunge-right'
+            );
+          }
+        }
+
         if (fxSpec.kind === 'laser_beam') {
-          attackerEl.classList.add(
-            ev.isPlayerAttacker ? 'battle-unit-laser-recoil-left' : 'battle-unit-laser-recoil-right'
-          );
-        } else if (ev.isSuperJump) {
-          attackerEl.classList.add(
-            ev.isPlayerAttacker ? 'battle-unit-super-jump-left' : 'battle-unit-super-jump-right'
-          );
+          spawnLaserBeamFx(ev.attackerUid, ev.defenderUid, fxSpec.beamVariant);
+        } else if (fxSpec.useThunderBolt) {
+          spawnThunderBoltFx(ev.defenderUid);
         } else {
-          attackerEl.classList.add(
-            ev.isPlayerAttacker ? 'battle-unit-lunge-left' : 'battle-unit-lunge-right'
+          spawnProjectileFx(
+            ev.isPlayerAttacker,
+            fxSpec.projectileVariant || 'normal',
+            ev.attackerUid,
+            ev.defenderUid
           );
         }
-      }
 
-      if (fxSpec.kind === 'laser_beam') {
-        spawnLaserBeamFx(ev.attackerUid, ev.defenderUid, fxSpec.beamVariant);
-      } else if (fxSpec.useThunderBolt) {
-        spawnThunderBoltFx(ev.defenderUid);
-      } else {
-        spawnProjectileFx(
-          ev.isPlayerAttacker,
-          fxSpec.projectileVariant || 'normal',
-          ev.attackerUid,
-          ev.defenderUid
-        );
+        await battleDelay(fxSpec.castDelayMs || 190);
       }
-
-      await battleDelay(fxSpec.castDelayMs || 190);
       if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
 
       if (ev.type === 'attack_parried') {
@@ -3719,7 +3836,7 @@ async function animatePartyRoundEvents(payload) {
         target.eatenDigestDmg = ev.digestDmg || 1;
       }
       renderBattleUnits();
-      playAttackHitSound(profile.volume, true);
+      playTitanEatSound(profile.volume);
       if (attacker) {
         showUnitImpactAndPopup(attacker.uid, 'ドリル捕食!', 'battle-float-titan', false);
       }
@@ -4616,6 +4733,13 @@ function renderEndlessScreen() {
   if (endlessWeekLabel) {
     endlessWeekLabel.textContent = `${currentWeekKey}週（毎週土曜更新）`;
   }
+  if (endlessRewardRank1ArtEl && !endlessRewardRank1ArtEl.dataset.rendered) {
+    const titanBall = BALL_CATALOG[ENDLESS_FIRST_PLACE_BALL_ID];
+    if (titanBall?.svg) {
+      endlessRewardRank1ArtEl.innerHTML = titanBall.svg;
+      endlessRewardRank1ArtEl.dataset.rendered = '1';
+    }
+  }
 
   const weekEntries = allEndlessScores.filter((e) => e && e.weekId === currentWeekKey);
   const ranked = rankEndlessLeaderboard(weekEntries, 5);
@@ -4726,20 +4850,29 @@ function claimEndlessGiftReward(reward) {
   const claimedSet = new Set(profile.claimedEndlessWeeks || []);
   if (claimedSet.has(reward.weekId)) return;
 
-  const ballId = reward.ballId || ENDLESS_FIRST_PLACE_BALL_ID;
-  const coins = Number(reward.coins) || ENDLESS_FIRST_PLACE_COINS;
-  const nextOwned = profile.ownedBalls.includes(ballId)
-    ? profile.ownedBalls
-    : [...profile.ownedBalls, ballId];
-  const nextCounts = {
-    ...profile.ballCounts,
-    [ballId]: (profile.ballCounts[ballId] || 0) + 1,
-  };
-  const nextCloned = { ...(profile.clonedBalls || {}) };
-  delete nextCloned[ballId];
-  const nextLevels = { ...(profile.ballLevels || {}) };
-  if (!nextLevels[ballId] || nextLevels[ballId] < 1) {
-    nextLevels[ballId] = 1;
+  const ballId = reward.ballId || null;
+  const rankSpec = getEndlessRewardForRank(reward.rank || 1);
+  const coins = Math.max(0, Number(reward.coins ?? rankSpec?.coins ?? 0));
+
+  let nextOwned = profile.ownedBalls;
+  let nextCounts = profile.ballCounts;
+  let nextCloned = profile.clonedBalls || {};
+  let nextLevels = profile.ballLevels || {};
+
+  if (ballId) {
+    nextOwned = profile.ownedBalls.includes(ballId)
+      ? profile.ownedBalls
+      : [...profile.ownedBalls, ballId];
+    nextCounts = {
+      ...profile.ballCounts,
+      [ballId]: (profile.ballCounts[ballId] || 0) + 1,
+    };
+    nextCloned = { ...(profile.clonedBalls || {}) };
+    delete nextCloned[ballId];
+    nextLevels = { ...(profile.ballLevels || {}) };
+    if (!nextLevels[ballId] || nextLevels[ballId] < 1) {
+      nextLevels[ballId] = 1;
+    }
   }
 
   profile = {
@@ -4762,8 +4895,11 @@ function claimEndlessGiftReward(reward) {
   playVictoryFanfare(profile.volume);
   refreshUnclaimedEndlessRewards();
   renderGiftModal();
+  const rankPrefix = reward.rank ? `${reward.rank}位報酬：` : '';
   setGiftFeedback(
-    `「${reward.ballName || 'タイタンドリルボール'}」と ${coins.toLocaleString()} コインを受け取りました！`
+    ballId
+      ? `${rankPrefix}「${reward.ballName || 'タイタンドリルボール'}」と ${coins.toLocaleString()} コインを受け取りました！`
+      : `${rankPrefix}${coins.toLocaleString()} コインを受け取りました！`
   );
 }
 
@@ -4781,10 +4917,14 @@ function renderGiftModal() {
     info.className = 'gift-card-info';
     const title = document.createElement('div');
     title.className = 'gift-card-title';
-    title.textContent = `🏆 エンドレス週間1位報酬 (${reward.weekId}週 / Wave ${reward.bestWave})`;
+    const rankLabel = reward.rank || 1;
+    title.textContent = `🏆 エンドレス週間${rankLabel}位報酬 (${reward.weekId}週 / Wave ${reward.bestWave})`;
     const desc = document.createElement('div');
     desc.className = 'gift-card-desc';
-    desc.textContent = `${reward.ballName || 'タイタンドリルボール'} + ${(Number(reward.coins) || ENDLESS_FIRST_PLACE_COINS).toLocaleString()} 🪙`;
+    const coinText = `${(Number(reward.coins) || 0).toLocaleString()} 🪙 コイン`;
+    desc.textContent = reward.ballId
+      ? `${reward.ballName || 'タイタンドリルボール'} + ${coinText}`
+      : coinText;
     info.appendChild(title);
     info.appendChild(desc);
 

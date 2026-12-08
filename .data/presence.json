@@ -64,11 +64,23 @@
     "username": "らもPC",
     "isAdminVerified": true,
     "dayKey": "2026-12-08",
-    "isOnline": false,
+    "isOnline": true,
     "lastLoginAt": "2026-12-08T06:35:06.874Z",
     "lastLoginAtMs": 1796711706874,
-    "lastSeenAt": "2026-12-08T06:47:53.629Z",
-    "lastSeenAtMs": 1796712473629,
+    "lastSeenAt": "2026-12-08T11:23:29.357Z",
+    "lastSeenAtMs": 1796729009357,
+    "existsInFirestore": true
+  },
+  "1cc7a4aae31fd675eacacb1c": {
+    "visitorId": "1cc7a4aae31fd675eacacb1c",
+    "username": "Tester1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-08",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-08T11:32:08.612Z",
+    "lastLoginAtMs": 1796729528612,
+    "lastSeenAt": "2026-12-08T11:32:21.597Z",
+    "lastSeenAtMs": 1796729541597,
     "existsInFirestore": true
   },
   "2136abba602889cf03a0d17b": {
@@ -187,8 +199,8 @@
     "isOnline": true,
     "lastLoginAt": "2026-12-08T06:47:47.482Z",
     "lastLoginAtMs": 1796712467482,
-    "lastSeenAt": "2026-12-08T08:07:37.605Z",
-    "lastSeenAtMs": 1796717257605,
+    "lastSeenAt": "2026-12-08T11:32:21.588Z",
+    "lastSeenAtMs": 1796729541588,
     "existsInFirestore": true
   },
   "425da2b1e4a9b4291c0953b1": {
@@ -647,6 +659,18 @@
     "lastSeenAtMs": 1796463173005,
     "existsInFirestore": true
   },
+  "b53758e7bcb24ab77ce8bdf2": {
+    "visitorId": "b53758e7bcb24ab77ce8bdf2",
+    "username": "Tester1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-08",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-08T11:30:54.647Z",
+    "lastLoginAtMs": 1796729454647,
+    "lastSeenAt": "2026-12-08T11:31:38.855Z",
+    "lastSeenAtMs": 1796729498855,
+    "existsInFirestore": true
+  },
   "b5413d5a4d0d3d9a2b32157b": {
     "visitorId": "b5413d5a4d0d3d9a2b32157b",
     "username": "プレイヤー1",
@@ -945,6 +969,18 @@
     "lastLoginAtMs": 1795503612973,
     "lastSeenAt": "2026-11-24T07:00:20.323Z",
     "lastSeenAtMs": 1795503620323,
+    "existsInFirestore": true
+  },
+  "f08fd9a206686aa3217872d3": {
+    "visitorId": "f08fd9a206686aa3217872d3",
+    "username": "Tester1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-08",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-08T11:17:33.186Z",
+    "lastLoginAtMs": 1796728653186,
+    "lastSeenAt": "2026-12-08T11:18:05.716Z",
+    "lastSeenAtMs": 1796728685716,
     "existsInFirestore": true
   },
   "f3d033c3eb3a8ea880440120": {

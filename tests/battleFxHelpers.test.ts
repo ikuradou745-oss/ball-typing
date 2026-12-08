@@ -108,6 +108,18 @@ test('getAttackFxSpec picks beam, magic spell, and normal projectile specs clean
   });
   assert.equal(normal.kind, 'projectile');
   assert.equal(normal.projectileVariant, 'normal');
+
+  const titanEat = getAttackFxSpec({
+    ballId: 'titan_drill_ball',
+    isLaserShot: false,
+    isRedLaserShot: false,
+    chosenSpell: null,
+    isSuperJump: false,
+    isTitanEat: true,
+  });
+  assert.equal(titanEat.kind, 'titan_eat');
+  assert.equal(titanEat.burstVariant, 'titan-eat');
+  assert.equal(titanEat.castDelayMs, 560);
 });
 
 test('getStartOfTurnStatusFxList builds FX entries for burn, ice, freeze lock, and stun lock', () => {
@@ -139,5 +151,6 @@ test('getBurstColorSpec resolves elemental and fallback burst styles', () => {
   assert.equal(getBurstColorSpec('thunder').outerFill, '#FACC15');
   assert.equal(getBurstColorSpec('laser').outerFill, '#22D3EE');
   assert.equal(getBurstColorSpec('red-laser').outerFill, '#EF4444');
+  assert.equal(getBurstColorSpec('titan-eat').outerFill, '#EF4444');
   assert.equal(getBurstColorSpec('unknown').outerFill, '#FACC15');
 });

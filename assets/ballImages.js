@@ -363,28 +363,26 @@ function createMagicianBallSvg() {
 function createTitanDrillBallSvg() {
   return `
     <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
-      <defs>
-        <linearGradient id="titanAuraGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#F472B6" />
-          <stop offset="50%" stop-color="#A855F7" />
-          <stop offset="100%" stop-color="#4ADE80" />
-        </linearGradient>
-      </defs>
-      <!-- Unique aura core body -->
-      <circle cx="28" cy="34" r="24" fill="url(#titanAuraGrad)" stroke="#000000" stroke-width="4" />
-      <path d="M8 40 A21 21 0 0 0 48 40 A23 19 0 0 1 8 40 Z" fill="#3B0764" opacity="0.45" />
-      <!-- Mechanical armor plates -->
-      <path d="M12 24 Q26 16 40 24" fill="none" stroke="#F8FAFC" stroke-width="3" stroke-linecap="round" opacity="0.85" />
-      <circle cx="24" cy="34" r="7.5" fill="#1E1B4B" stroke="#000000" stroke-width="2.6" />
-      <circle cx="24" cy="34" r="4" fill="#4ADE80" />
-      <circle cx="24" cy="34" r="1.8" fill="#FFFFFF" />
-      <!-- Massive forward spiral drill cone -->
-      <polygon points="34,20 62,34 34,48" fill="#E2E8F0" stroke="#000000" stroke-width="3.2" stroke-linejoin="round" />
-      <path d="M38 24 L42 44 M45 27 L49 41 M52 30 L55 38" stroke="#A855F7" stroke-width="2.6" stroke-linecap="round" />
-      <path d="M36 22 L60 34 L36 30 Z" fill="#FFFFFF" opacity="0.55" />
-      <!-- Neon fangs/jaw accent -->
-      <polygon points="15,43 20,51 25,44 30,52 34,44" fill="#F472B6" stroke="#000000" stroke-width="2" stroke-linejoin="round" />
-      <ellipse cx="17" cy="20" rx="5.2" ry="2.6" transform="rotate(-24 17 20)" fill="#FFFFFF" opacity="0.85" />
+      <!-- Crimson red mechanical ball body -->
+      <circle cx="36" cy="33" r="23" fill="#EF4444" stroke="#000000" stroke-width="4" />
+      <path d="M16 40 A21 21 0 0 0 56 40 A23 18 0 0 1 16 40 Z" fill="#991B1B" opacity="0.62" />
+      <circle cx="38" cy="27" r="15" fill="#FCA5A5" opacity="0.34" />
+      <!-- Dark armor collar & brow -->
+      <path d="M24 21 Q38 14 52 22" fill="none" stroke="#1E293B" stroke-width="4.2" stroke-linecap="round" />
+      <path d="M25 21 Q38 15 51 22" fill="none" stroke="#FECACA" stroke-width="1.6" stroke-linecap="round" />
+      <!-- Glowing mechanical eye -->
+      <circle cx="39" cy="31" r="7.2" fill="#111827" stroke="#000000" stroke-width="2.5" />
+      <circle cx="39" cy="31" r="4" fill="#FACC15" />
+      <circle cx="37.8" cy="29.8" r="1.6" fill="#FFFFFF" />
+      <!-- Sharp devouring jaw & fangs -->
+      <path d="M25 41 L51 41 L47 50 Q38 55 28 50 Z" fill="#450A0A" stroke="#000000" stroke-width="2.4" stroke-linejoin="round" />
+      <polygon points="27,41 31,48 35,41 39,48 43,41 47,48 50,41" fill="#FFFFFF" stroke="#000000" stroke-width="1.4" stroke-linejoin="round" />
+      <!-- Forward spiral drill cone pointing left toward enemy -->
+      <polygon points="30,19 2,33 30,47" fill="#E2E8F0" stroke="#000000" stroke-width="3.2" stroke-linejoin="round" />
+      <polygon points="28,22 6,33 28,31" fill="#FFFFFF" opacity="0.62" />
+      <path d="M25 22 L21 44 M18 25 L14 41 M11 28 L8 38" stroke="#DC2626" stroke-width="2.6" stroke-linecap="round" />
+      <!-- Glossy red specular highlight -->
+      <ellipse cx="44" cy="18" rx="5.6" ry="2.6" transform="rotate(24 44 18)" fill="#FFFFFF" opacity="0.82" />
     </svg>
   `.trim();
 }
@@ -624,6 +622,7 @@ export const BALL_CATALOG = {
     attributes: ['物理', '捕食'],
     piercing: false,
     isPhysical: true,
+    excludeFromVs: true,
     abilityTitle: '特殊能力（ユニーク）',
     ability: '5ターンに1度攻撃時、敵の先頭ボールを2ターンの間「食べる」（相手の攻撃力を50%半減＋消化ダメージを与え、その間は後ろのボールをターゲットにする）。',
     svg: createTitanDrillBallSvg(),
@@ -632,6 +631,13 @@ export const BALL_CATALOG = {
 
 export function getCatalogBallsByRarity(rarity) {
   return Object.values(BALL_CATALOG).filter((ball) => ball.rarity === rarity);
+}
+
+export function getVsCatalogBallsByRarity(rarity) {
+  if (!rarity || rarity === 'unique') return [];
+  return Object.values(BALL_CATALOG).filter(
+    (ball) => ball && ball.rarity === rarity && ball.rarity !== 'unique' && !ball.excludeFromVs
+  );
 }
 
 export function getNextRarity(rarity) {
