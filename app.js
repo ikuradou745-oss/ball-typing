@@ -2,6 +2,7 @@ import './lib/consoleGuard.js';
 import {
   BALL_CATALOG,
   FLOWER_UNIT_SVG,
+  RARITY_ORDER,
   RARITY_STYLES,
   SEED_UNIT_SVG,
   SPROUT_UNIT_SVG,
@@ -252,6 +253,8 @@ function loadProfile() {
         ballCounts: { [DEFAULT_BALL_ID]: 1 },
         equippedBalls: [DEFAULT_BALL_ID],
         pityWins: normalizePityWins({}),
+        coins: 0,
+        ballLevels: { [DEFAULT_BALL_ID]: 1 },
       };
     }
     const parsed = JSON.parse(raw);
@@ -271,7 +274,14 @@ function loadProfile() {
     const ballCounts = normalizeBallCounts(parsed.ballCounts, ownedBalls);
     const equippedBalls = normalizeEquippedBalls(parsed.equippedBalls, ownedBalls, ballCounts);
     const pityWins = normalizePityWins(parsed.pityWins);
-    return { username, pixels, volume, ownedBalls, ballCounts, equippedBalls, pityWins };
+    const coins = typeof parsed.coins === 'number' ? Math.max(0, Math.floor(parsed.coins)) : 0;
+    const ballLevels = parsed.ballLevels && typeof parsed.ballLevels === 'object' ? parsed.ballLevels : {};
+    ownedBalls.forEach((id) => {
+      if (typeof ballLevels[id] !== 'number' || ballLevels[id] < 1) {
+        ballLevels[id] = 1;
+      }
+    });
+    return { username, pixels, volume, ownedBalls, ballCounts, equippedBalls, pityWins, coins, ballLevels };
   } catch {
     return {
       username: DEFAULT_USERNAME,
@@ -281,6 +291,8 @@ function loadProfile() {
       ballCounts: { [DEFAULT_BALL_ID]: 1 },
       equippedBalls: [DEFAULT_BALL_ID],
       pityWins: normalizePityWins({}),
+      coins: 0,
+      ballLevels: { [DEFAULT_BALL_ID]: 1 },
     };
   }
 }
@@ -610,6 +622,7 @@ const battleResultHomeBtn = document.getElementById('battle-result-home-btn');
 
 const equipModeEquipBtn = document.getElementById('equip-mode-equip-btn');
 const equipModeInfoBtn = document.getElementById('equip-mode-info-btn');
+const equipModeLevelupBtn = document.getElementById('equip-mode-levelup-btn');
 const equipTopHint = document.getElementById('equip-top-hint');
 const equipBottomHint = document.getElementById('equip-bottom-hint');
 const equipStatusMsg = document.getElementById('equip-status-msg');
@@ -633,6 +646,20 @@ const ballDetailHp = document.getElementById('ball-detail-hp');
 const ballDetailAtk = document.getElementById('ball-detail-atk');
 const ballDetailAbilityTitle = document.getElementById('ball-detail-ability-title');
 const ballDetailAbilityDesc = document.getElementById('ball-detail-ability-desc');
+
+const ballLevelupModal = document.getElementById('ball-levelup-modal');
+const ballLevelupName = document.getElementById('ball-levelup-name');
+const ballLevelupXBtn = document.getElementById('ball-levelup-x-btn');
+const ballLevelupCloseBtn = document.getElementById('ball-levelup-close-btn');
+const ballLevelupHero = document.getElementById('ball-levelup-hero');
+const ballLevelupSprite = document.getElementById('ball-levelup-sprite');
+const ballLevelupRarity = document.getElementById('ball-levelup-rarity');
+const ballLevelupLevel = document.getElementById('ball-levelup-level');
+const ballLevelupHp = document.getElementById('ball-levelup-hp');
+const ballLevelupAtk = document.getElementById('ball-levelup-atk');
+const ballLevelupCost = document.getElementById('ball-levelup-cost');
+const ballLevelupFeedback = document.getElementById('ball-levelup-feedback');
+const ballLevelupActionBtn = document.getElementById('ball-levelup-action-btn');
 
 const hudAvatarCanvas = document.getElementById('hud-avatar-canvas');
 const hudUsernameEl = document.getElementById('hud-username');
@@ -765,6 +792,10 @@ function renderHud() {
   if (battleResumeHomeBtn) {
     battleResumeHomeBtn.classList.toggle('hidden', !isAdminAuthenticated);
   }
+  const hudCoinText = document.getElementById('hud-coin-text');
+  if (hudCoinText) {
+    hudCoinText.textContent = (profile.coins || 0).toLocaleString();
+  }
   renderAvatarCanvas(hudAvatarCanvas, profile.pixels);
   hudAvatarCanvas.setAttribute('aria-label', `${profile.username}のアイコン`);
 }
@@ -865,28 +896,29 @@ function createBallCardHTML(ball, footerLabel) {
 
 function openBallDetailModal(ball) {
   playOpenSound(profile.volume);
-  const rarityInfo = RARITY_STYLES[ball.rarity] || RARITY_STYLES.common;
   const isOwned = profile.ownedBalls.includes(ball.id);
-  const isEquipped = profile.equippedBalls.includes(ball.id);
+  const displayBall = isOwned ? getBallWithCurrentLevel(ball) : ball;
+  const rarityInfo = RARITY_STYLES[displayBall.rarity] || RARITY_STYLES.common;
+  const isEquipped = profile.equippedBalls.includes(displayBall.id);
 
-  ballDetailName.textContent = ball.name;
+  ballDetailName.textContent = displayBall.name;
   ballDetailHero.style.backgroundColor = rarityInfo.cardBg;
-  ballDetailSprite.innerHTML = ball.svg;
+  ballDetailSprite.innerHTML = displayBall.svg;
   ballDetailRarity.textContent = rarityInfo.label;
-  ballDetailLevel.textContent = `Lv.${ball.level}`;
+  ballDetailLevel.textContent = `Lv.${displayBall.level}`;
   ballDetailOwnership.textContent = isEquipped ? '装備中' : isOwned ? '所持中' : '未所持';
   if (ballDetailAttribute) {
-    if (Array.isArray(ball.attributes) && ball.attributes.length > 0) {
-      ballDetailAttribute.textContent = `属性: ${ball.attributes.join('・')}`;
+    if (Array.isArray(displayBall.attributes) && displayBall.attributes.length > 0) {
+      ballDetailAttribute.textContent = `属性: ${displayBall.attributes.join('・')}`;
       ballDetailAttribute.classList.remove('hidden');
     } else {
       ballDetailAttribute.classList.add('hidden');
     }
   }
-  ballDetailHp.textContent = String(ball.hp);
-  ballDetailAtk.textContent = String(ball.atk);
-  ballDetailAbilityTitle.textContent = ball.abilityTitle || '特殊能力';
-  ballDetailAbilityDesc.textContent = ball.ability || '特殊能力なし';
+  ballDetailHp.textContent = String(displayBall.hp);
+  ballDetailAtk.textContent = String(displayBall.atk);
+  ballDetailAbilityTitle.textContent = displayBall.abilityTitle || '特殊能力';
+  ballDetailAbilityDesc.textContent = displayBall.ability || '特殊能力なし';
 
   ballDetailModal.classList.remove('hidden');
 }
@@ -897,18 +929,104 @@ function closeBallDetailModal() {
   ballDetailModal.classList.add('hidden');
 }
 
+let activeLevelUpBall = null;
+
+function computeScaledStatsForLevel(baseHp, baseAtk, level) {
+  const safeLv = Math.max(1, Math.min(50, Math.floor(Number(level) || 1)));
+  return {
+    level: safeLv,
+    hp: roundStat(baseHp * Math.pow(1.0185, safeLv - 1)),
+    atk: roundStat(baseAtk * (1 + Math.floor((safeLv - 1) / 10) * 0.4)),
+  };
+}
+
+function getBallWithCurrentLevel(ball) {
+  if (!ball) return ball;
+  const base = BALL_CATALOG[ball.id] || ball;
+  const currentLv =
+    profile && profile.ballLevels ? (profile.ballLevels[base.id] || 1) : (base.level || 1);
+  const scaled = computeScaledStatsForLevel(base.hp, base.atk, currentLv);
+  return {
+    ...base,
+    level: scaled.level,
+    hp: scaled.hp,
+    atk: scaled.atk,
+  };
+}
+
+function openBallLevelUpModal(ball) {
+  playOpenSound(profile.volume);
+  const baseBall = BALL_CATALOG[ball.id] || ball;
+  const leveledBall = getBallWithCurrentLevel(baseBall);
+  activeLevelUpBall = baseBall;
+  const currentLv = leveledBall.level;
+  const isMax = currentLv >= 50;
+  const cost = isMax ? 0 : 1000 * currentLv;
+
+  const rarityInfo = RARITY_STYLES[leveledBall.rarity] || RARITY_STYLES.common;
+  ballLevelupHero.style.backgroundColor = rarityInfo.cardBg;
+  ballLevelupSprite.innerHTML = leveledBall.svg;
+  ballLevelupName.textContent = `${leveledBall.name} レベルアップ`;
+  ballLevelupRarity.textContent = rarityInfo.label;
+  ballLevelupRarity.style.backgroundColor = rarityInfo.badgeBg;
+  ballLevelupLevel.textContent = isMax ? `Lv.${currentLv} (MAX)` : `Lv.${currentLv} → Lv.${currentLv + 1}`;
+
+  if (isMax) {
+    ballLevelupHp.textContent = String(leveledBall.hp);
+    ballLevelupAtk.textContent = String(leveledBall.atk);
+  } else {
+    const nextStats = computeScaledStatsForLevel(baseBall.hp, baseBall.atk, currentLv + 1);
+    ballLevelupHp.textContent = nextStats.hp !== leveledBall.hp ? `${leveledBall.hp} → ${nextStats.hp}` : String(leveledBall.hp);
+    ballLevelupAtk.textContent = nextStats.atk !== leveledBall.atk ? `${leveledBall.atk} → ${nextStats.atk}` : String(leveledBall.atk);
+  }
+  ballLevelupCost.textContent = isMax ? 'MAX (Lv.50)' : `${cost.toLocaleString()} 🪙 (所持: ${(profile.coins || 0).toLocaleString()})`;
+  ballLevelupFeedback.classList.add('hidden');
+  ballLevelupActionBtn.disabled = isMax;
+  ballLevelupActionBtn.textContent = isMax ? '最大レベルです' : `レベルアップ (${cost.toLocaleString()} 🪙)`;
+
+  ballLevelupModal.classList.remove('hidden');
+}
+
+function closeBallLevelUpModal() {
+  if (ballLevelupModal.classList.contains('hidden')) return;
+  playClickSound(profile.volume);
+  ballLevelupModal.classList.add('hidden');
+  activeLevelUpBall = null;
+}
+
+function computeBattleWinCoins(enemyTeam) {
+  if (!Array.isArray(enemyTeam) || enemyTeam.length === 0) return 100;
+  const realEnemies = enemyTeam.filter((enemy) => enemy && !enemy.isWall && !enemy.isFlower);
+  const list = realEnemies.length > 0 ? realEnemies : enemyTeam;
+  return list.reduce((sum, enemy) => {
+    const rIdx = RARITY_ORDER.indexOf(enemy.rarity);
+    const rVal = rIdx >= 0 ? rIdx + 1 : 1;
+    return sum + 100 * rVal;
+  }, 0);
+}
+
 function renderEquipScreen() {
   const isInfoMode = equipMode === 'info';
+  const isLevelupMode = equipMode === 'levelup';
 
-  equipModeEquipBtn.setAttribute('aria-selected', String(!isInfoMode));
+  equipModeEquipBtn.setAttribute('aria-selected', String(!isInfoMode && !isLevelupMode));
   equipModeInfoBtn.setAttribute('aria-selected', String(isInfoMode));
-  equipModeEquipBtn.classList.toggle('equip-mode-btn-active-equip', !isInfoMode);
-  equipModeInfoBtn.classList.toggle('equip-mode-btn-active-info', isInfoMode);
+  equipModeLevelupBtn.setAttribute('aria-selected', String(isLevelupMode));
 
-  equipTopHint.textContent = isInfoMode ? 'タップして能力を見る' : 'タップして外す';
-  equipBottomHint.textContent = isInfoMode
-    ? 'タップして能力を見る'
-    : 'タップして装備 (同じボール最大2体)';
+  equipModeEquipBtn.classList.toggle('equip-mode-btn-active-equip', !isInfoMode && !isLevelupMode);
+  equipModeInfoBtn.classList.toggle('equip-mode-btn-active-info', isInfoMode);
+  equipModeLevelupBtn.classList.toggle('equip-mode-btn-active-levelup', isLevelupMode);
+
+  if (isLevelupMode) {
+    equipTopHint.textContent = 'タップしてレベルアップ';
+    equipBottomHint.textContent = 'タップしてボールをレベルアップ (最大Lv.50)';
+  } else if (isInfoMode) {
+    equipTopHint.textContent = 'タップして能力を見る';
+    equipBottomHint.textContent = 'タップして能力を見る';
+  } else {
+    equipTopHint.textContent = 'タップして外す';
+    equipBottomHint.textContent = 'タップして装備 (同じボール最大2体)';
+  }
 
   const totalOwnedCount = profile.ownedBalls.reduce(
     (sum, id) => sum + (profile.ballCounts[id] || 1),
@@ -921,7 +1039,8 @@ function renderEquipScreen() {
   equippedSlotsGrid.innerHTML = '';
   for (let slotIndex = 0; slotIndex < MAX_EQUIPPED_BALLS; slotIndex++) {
     const ballId = profile.equippedBalls[slotIndex];
-    const ball = ballId ? BALL_CATALOG[ballId] : null;
+    const rawBall = ballId ? BALL_CATALOG[ballId] : null;
+    const ball = rawBall ? getBallWithCurrentLevel(rawBall) : null;
     if (ball) {
       const slotBtn = document.createElement('button');
       const card = createBallCardHTML(ball, ball.name);
@@ -932,12 +1051,16 @@ function renderEquipScreen() {
         'aria-label',
         isInfoMode
           ? `${ball.name}（タップして性能・能力を見る）`
-          : `${ball.name}（装備中・タップで外す）`
+          : isLevelupMode
+            ? `${ball.name}（タップしてレベルアップ）`
+            : `${ball.name}（装備中・タップで外す）`
       );
       slotBtn.innerHTML = card.html;
       slotBtn.addEventListener('click', () => {
         if (equipMode === 'info') {
           openBallDetailModal(ball);
+        } else if (equipMode === 'levelup') {
+          openBallLevelUpModal(ball);
         } else {
           unequipBallAtSlot(slotIndex, slotBtn);
         }
@@ -951,7 +1074,7 @@ function renderEquipScreen() {
     }
   }
 
-  // Lower: Owned Balls (only owned balls can be inspected in 説明モード)
+  // Lower: Owned Balls
   const query = ballSearchQuery.trim().toLowerCase();
   const filteredOwned = profile.ownedBalls.filter((ballId) => {
     const ball = BALL_CATALOG[ballId];
@@ -968,26 +1091,31 @@ function renderEquipScreen() {
     ownedBallsGrid.appendChild(emptyMsg);
   } else {
     filteredOwned.forEach((ballId) => {
-      const ball = BALL_CATALOG[ballId];
-      if (!ball) return;
+      const rawBall = BALL_CATALOG[ballId];
+      if (!rawBall) return;
+      const ball = getBallWithCurrentLevel(rawBall);
       const ownedCount = profile.ballCounts[ballId] || 1;
       const isEquipped = profile.equippedBalls.includes(ballId);
       const cardBtn = document.createElement('button');
       const card = createBallCardHTML(ball, `${ball.name} ×${ownedCount}`);
       cardBtn.type = 'button';
-      cardBtn.className = `ball-card ${isEquipped ? 'ball-card-equipped-highlight' : ''}`;
+      cardBtn.className = `ball-card ${isEquipped && !isLevelupMode ? 'ball-card-equipped-highlight' : ''}`;
       cardBtn.style.backgroundColor = card.bg;
       cardBtn.setAttribute('aria-pressed', String(isEquipped));
       cardBtn.setAttribute(
         'aria-label',
         isInfoMode
           ? `${ball.name}（タップして性能・能力を見る）`
-          : `${ball.name}（所持${ownedCount}個）：${isEquipped ? '装備中' : '未装備'}`
+          : isLevelupMode
+            ? `${ball.name}（タップしてレベルアップ）`
+            : `${ball.name}（所持${ownedCount}個）：${isEquipped ? '装備中' : '未装備'}`
       );
       cardBtn.innerHTML = card.html;
       cardBtn.addEventListener('click', () => {
         if (equipMode === 'info') {
           openBallDetailModal(ball);
+        } else if (equipMode === 'levelup') {
+          openBallLevelUpModal(ball);
         } else {
           toggleEquipBall(ball.id, cardBtn);
         }
@@ -1040,16 +1168,21 @@ function pickEnemyBallForPlayerUnit(playerUnit) {
 }
 
 function createUnitInstance(ball, uid) {
+  const isEnemy = uid.startsWith('e_');
+  const rawLevel = isEnemy
+    ? (ball.level || 1)
+    : (profile && profile.ballLevels ? (profile.ballLevels[ball.id] || 1) : (ball.level || 1));
+  const scaled = computeScaledStatsForLevel(ball.hp, ball.atk, rawLevel);
   return {
     uid,
     ballId: ball.id,
     name: ball.name,
     rarity: ball.rarity,
-    level: ball.level,
-    maxHp: ball.hp,
-    hp: ball.hp,
-    baseAtk: ball.atk,
-    atk: ball.atk,
+    level: scaled.level,
+    maxHp: scaled.hp,
+    hp: scaled.hp,
+    baseAtk: scaled.atk,
+    atk: scaled.atk,
     attributes: Array.isArray(ball.attributes) ? [...ball.attributes] : [],
     piercing: Boolean(ball.piercing),
     isPhysical: ball.isPhysical !== false,
@@ -1897,7 +2030,7 @@ function showUnitImpactAndPopup(uid, label, popupType, showBurst, burstVariant =
 }
 
 function openPartyBattleResultModal(didWin) {
-  if (!battleState) return;
+  if (!battleState || battleState.turn === 'finished') return;
   battleState.turn = 'finished';
   battleState.isResolvingTurn = true;
   clearActiveBattleSnapshot();
@@ -1906,8 +2039,8 @@ function openPartyBattleResultModal(didWin) {
   battleResultHeader.classList.toggle('battle-result-header-win', didWin);
   battleResultHeader.classList.toggle('battle-result-header-lose', !didWin);
   battleResultTitle.textContent = didWin ? '勝利！' : '敗北...';
-  battleResultSummary.textContent = `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${(battleState.maxMultiplierReached || 1).toFixed(1)}${didWin ? '（パーティー戦：ボール獲得なし・勝利判定あり）' : ''}`;
 
+  let earnedCoins = 0;
   if (didWin) {
     profile = {
       ...profile,
@@ -1915,15 +2048,29 @@ function openPartyBattleResultModal(didWin) {
         ignoreSawTarget: true,
       }),
     };
+    if (battleState.enemyTeam) {
+      earnedCoins = computeBattleWinCoins(battleState.enemyTeam);
+      profile.coins = (profile.coins || 0) + earnedCoins;
+    }
     saveProfile(profile);
+    renderHud();
     playVictoryFanfare(profile.volume);
   } else {
     playKnockoutSound(profile.volume);
   }
 
-  battleRewardSection.classList.add('hidden');
-  battleRewardGrid.innerHTML = '';
-  battleRewardClaimedMsg.classList.add('hidden');
+  battleResultSummary.textContent = `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${(battleState.maxMultiplierReached || 1).toFixed(1)}${didWin ? `（パーティー戦）${earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙` : ''}` : ''}`;
+
+  if (didWin) {
+    battleRewardSection.classList.add('hidden');
+    battleRewardGrid.innerHTML = '';
+    battleRewardClaimedMsg.classList.add('hidden');
+  } else {
+    battleRewardSection.classList.add('hidden');
+    battleRewardGrid.innerHTML = '';
+    battleRewardClaimedMsg.classList.add('hidden');
+  }
+
   battleRetryBtn.classList.add('hidden');
   battleResultEquipBtn.classList.add('hidden');
   if (battleResultPartyRoomBtn) {
@@ -1959,7 +2106,7 @@ function openPartyAbortedResultModal(leftMemberName) {
 }
 
 function openBattleResultModal(didWin) {
-  if (!battleState) return;
+  if (!battleState || battleState.turn === 'finished') return;
   if (battleState.isParty) {
     openPartyBattleResultModal(didWin);
     return;
@@ -1976,15 +2123,26 @@ function openBattleResultModal(didWin) {
   battleResultHeader.classList.toggle('battle-result-header-lose', !didWin);
   battleResultTitle.textContent = didWin ? '勝利！' : '敗北...';
 
-  battleResultSummary.textContent = `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${battleState.maxMultiplierReached.toFixed(1)}`;
-
+  let earnedCoins = 0;
   if (didWin) {
     profile = {
       ...profile,
       pityWins: advancePityOnBattleWin(profile, battleState.enemyTeam, BALL_CATALOG),
     };
+    if (battleState.enemyTeam) {
+      earnedCoins = computeBattleWinCoins(battleState.enemyTeam);
+      profile.coins = (profile.coins || 0) + earnedCoins;
+    }
     saveProfile(profile);
+    renderHud();
     playVictoryFanfare(profile.volume);
+  } else {
+    playKnockoutSound(profile.volume);
+  }
+
+  battleResultSummary.textContent = `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${battleState.maxMultiplierReached.toFixed(1)}${didWin && earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙` : ''}`;
+
+  if (didWin) {
     battleRewardSection.classList.remove('hidden');
     battleRewardClaimedMsg.classList.add('hidden');
     battleRetryBtn.classList.add('hidden');
@@ -2031,7 +2189,6 @@ function openBattleResultModal(didWin) {
       battleRewardGrid.appendChild(btn);
     });
   } else {
-    playKnockoutSound(profile.volume);
     battleRewardSection.classList.add('hidden');
     battleRewardGrid.innerHTML = '';
     battleRewardClaimedMsg.classList.add('hidden');
@@ -4445,6 +4602,10 @@ window.addEventListener('keydown', (e) => {
       closeSurveyModal();
       return;
     }
+    if (!ballLevelupModal.classList.contains('hidden')) {
+      closeBallLevelUpModal();
+      return;
+    }
     if (!ballDetailModal.classList.contains('hidden')) {
       closeBallDetailModal();
       return;
@@ -4475,12 +4636,57 @@ equipModeInfoBtn.addEventListener('click', () => {
   renderEquipScreen();
 });
 
+equipModeLevelupBtn.addEventListener('click', () => {
+  if (equipMode === 'levelup') return;
+  playClickSound(profile.volume);
+  equipMode = 'levelup';
+  equipStatusMsg.classList.add('hidden');
+  renderEquipScreen();
+});
+
 ballDetailXBtn.addEventListener('click', closeBallDetailModal);
 ballDetailCloseBtn.addEventListener('click', closeBallDetailModal);
 ballDetailModal.addEventListener('click', (e) => {
   if (e.target === ballDetailModal) {
     closeBallDetailModal();
   }
+});
+
+ballLevelupXBtn.addEventListener('click', closeBallLevelUpModal);
+ballLevelupCloseBtn.addEventListener('click', closeBallLevelUpModal);
+ballLevelupModal.addEventListener('click', (e) => {
+  if (e.target === ballLevelupModal) {
+    closeBallLevelUpModal();
+  }
+});
+
+ballLevelupActionBtn.addEventListener('click', () => {
+  if (!activeLevelUpBall) return;
+  if (!profile.ballLevels || typeof profile.ballLevels !== 'object') {
+    profile.ballLevels = {};
+  }
+  const currentLv = profile.ballLevels[activeLevelUpBall.id] || 1;
+  if (currentLv >= 50) {
+    playErrorSound(profile.volume);
+    return;
+  }
+  const cost = 1000 * currentLv;
+  if ((profile.coins || 0) < cost) {
+    playErrorSound(profile.volume);
+    ballLevelupFeedback.textContent = 'コインが足りません！対戦モードで勝利してコインを稼ごう！';
+    ballLevelupFeedback.classList.remove('hidden');
+    triggerShake(ballLevelupModal);
+    return;
+  }
+
+  profile.coins -= cost;
+  profile.ballLevels[activeLevelUpBall.id] = currentLv + 1;
+  saveProfile(profile);
+  renderHud();
+  renderEquipScreen();
+  playSaveSound(profile.volume);
+
+  openBallLevelUpModal(activeLevelUpBall);
 });
 
 magicianSpellButtons.forEach((btn) => {

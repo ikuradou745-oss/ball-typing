@@ -159,8 +159,15 @@ body {
   white-space: nowrap;
 }
 
-.hud-profile-btn {
+.hud-right-group {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hud-profile-btn {
+  margin-left: 0;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1840,9 +1847,9 @@ body {
 
 .equip-mode-bar {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
-  max-width: 420px;
+  max-width: 520px;
 }
 
 .equip-mode-btn {
@@ -1866,6 +1873,11 @@ body {
 
 .equip-mode-btn-active-info {
   background-color: #3196e2;
+  color: #ffffff;
+}
+
+.equip-mode-btn-active-levelup {
+  background-color: #22c55e;
   color: #ffffff;
 }
 
@@ -4009,11 +4021,26 @@ body {
     font-size: 12px;
   }
 
+  .hud-right-group {
+    gap: 6px;
+  }
+
+  .hud-coin-badge {
+    min-height: 38px;
+    padding: 4px 10px;
+    font-size: 13px;
+  }
+
   .hud-profile-btn {
     max-width: 100%;
     min-height: 44px;
     gap: 8px;
     padding: 4px 10px 4px 4px;
+  }
+
+  .equip-mode-btn {
+    padding: 6px 8px;
+    font-size: 13px;
   }
 
   .avatar-canvas {
@@ -5002,4 +5029,50 @@ body {
   text-align: center;
   padding: 24px;
   word-break: break-all;
+}
+
+/* HUD Coin Badge */
+.hud-coin-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 6px 14px;
+  border: 3px solid #000000;
+  border-radius: 14px;
+  background-color: #fef08a;
+  box-shadow: 0 4px 0 #000000;
+  font-size: 16px;
+  font-weight: 900;
+  color: #713f12;
+  white-space: nowrap;
+}
+
+.hud-coin-icon {
+  font-size: 18px;
+}
+
+.hud-coin-text {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Level-Up Cost Row */
+.ball-levelup-cost-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 12px;
+  background-color: #fef08a;
+  border: 2px solid #000000;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: 900;
+  color: #713f12;
+}
+
+.ball-levelup-cost-value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }

@@ -88,44 +88,51 @@
           <span>戻る</span>
         </button>
 
-        <button
-          id="open-settings-btn"
-          type="button"
-          class="arcade-btn hud-profile-btn"
-          aria-label="設定とプロフィールを開く"
-          title="設定・プロフィール"
-        >
-          <span class="hud-avatar-frame">
-            <canvas
-              id="hud-avatar-canvas"
-              width="16"
-              height="16"
-              class="pixelated avatar-canvas"
-              aria-label="プレイヤーアイコン"
-              role="img"
-            ></canvas>
-          </span>
-          <span class="hud-name-wrap">
-            <span id="hud-username" class="hud-username">プレイヤー1</span>
-            <span
-              id="hud-verified-badge"
-              class="verified-badge hidden"
-              title="管理者認証済み"
-              aria-label="管理者認証済み"
-            >
-              <svg viewBox="0 0 24 24" class="verified-badge-svg" aria-hidden="true">
-                <circle cx="12" cy="12" r="10" fill="#38BDF8" stroke="#000000" stroke-width="2.2" />
-                <path d="M7.5 12.2 10.6 15.3 16.8 9.1" fill="none" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+        <div class="hud-right-group">
+          <div id="hud-coin-badge" class="hud-coin-badge" title="所持コイン">
+            <span class="hud-coin-icon" aria-hidden="true">🪙</span>
+            <span id="hud-coin-text" class="hud-coin-text">0</span>
+          </div>
+
+          <button
+            id="open-settings-btn"
+            type="button"
+            class="arcade-btn hud-profile-btn"
+            aria-label="設定とプロフィールを開く"
+            title="設定・プロフィール"
+          >
+            <span class="hud-avatar-frame">
+              <canvas
+                id="hud-avatar-canvas"
+                width="16"
+                height="16"
+                class="pixelated avatar-canvas"
+                aria-label="プレイヤーアイコン"
+                role="img"
+              ></canvas>
+            </span>
+            <span class="hud-name-wrap">
+              <span id="hud-username" class="hud-username">プレイヤー1</span>
+              <span
+                id="hud-verified-badge"
+                class="verified-badge hidden"
+                title="管理者認証済み"
+                aria-label="管理者認証済み"
+              >
+                <svg viewBox="0 0 24 24" class="verified-badge-svg" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" fill="#38BDF8" stroke="#000000" stroke-width="2.2" />
+                  <path d="M7.5 12.2 10.6 15.3 16.8 9.1" fill="none" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </span>
+            </span>
+            <span class="hud-gear-badge" aria-hidden="true">
+              <svg viewBox="0 0 24 24" class="icon-svg" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+                <circle cx="12" cy="12" r="3" />
               </svg>
             </span>
-          </span>
-          <span class="hud-gear-badge" aria-hidden="true">
-            <svg viewBox="0 0 24 24" class="icon-svg" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
-              <circle cx="12" cy="12" r="3" />
-            </svg>
-          </span>
-        </button>
+          </button>
+        </div>
       </header>
 
       <!-- Center Home Menu Stage -->
@@ -149,10 +156,10 @@
         <!-- Christmas Event Widget -->
         <div class="christmas-event-card arcade-card">
           <div class="christmas-event-header">🎄クリスマスイベント🎄</div>
-          <div class="christmas-event-desc">今日ログインした人が15人を超えたら制作スタート！！</div>
+          <div class="christmas-event-desc">今日ログインした人が10人を超えたら制作スタート！！</div>
           <div id="christmas-progress-wrap" class="christmas-progress-wrap">
             <div id="christmas-progress-bar" class="christmas-progress-bar" style="width: 0%;"></div>
-            <span id="christmas-progress-text" class="christmas-progress-text">0 / 15 人</span>
+            <span id="christmas-progress-text" class="christmas-progress-text">0 / 10 人</span>
           </div>
           <div id="christmas-achieved-badge" class="christmas-achieved-badge hidden">達成！</div>
         </div>
@@ -300,6 +307,15 @@
               class="arcade-btn-sm equip-mode-btn"
             >
               説明モード
+            </button>
+            <button
+              id="equip-mode-levelup-btn"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              class="arcade-btn-sm equip-mode-btn"
+            >
+              レベルアップ
             </button>
           </div>
 
@@ -746,6 +762,74 @@
 
         <div class="modal-footer modal-footer-center">
           <button id="ball-detail-close-btn" type="button" class="arcade-btn btn-gold btn-close-notice">
+            閉じる
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Ball Level-Up Modal -->
+    <div
+      id="ball-levelup-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ball-levelup-name"
+    >
+      <div class="arcade-card ball-detail-dialog">
+        <div class="modal-header modal-header-between">
+          <h2 id="ball-levelup-name" class="modal-title arcade-outline-white">ボールレベルアップ</h2>
+          <button
+            id="ball-levelup-x-btn"
+            type="button"
+            class="arcade-btn-sm btn-close-x"
+            aria-label="閉じる"
+          >
+            <svg viewBox="0 0 24 24" class="icon-svg" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="ball-detail-body">
+          <div id="ball-levelup-hero" class="ball-detail-hero">
+            <div id="ball-levelup-sprite" class="ball-detail-sprite-wrap"></div>
+            <div class="ball-detail-badges">
+              <span id="ball-levelup-rarity" class="ball-detail-tag">コモン</span>
+              <span id="ball-levelup-level" class="ball-detail-tag ball-level-tag">Lv.1</span>
+            </div>
+          </div>
+
+          <div class="ball-detail-stats-grid">
+            <div class="ball-detail-stat-box">
+              <span class="ball-detail-stat-label">
+                <span class="stat-heart" aria-hidden="true">♥</span> HP
+              </span>
+              <span id="ball-levelup-hp" class="ball-detail-stat-value">10</span>
+            </div>
+            <div class="ball-detail-stat-box">
+              <span class="ball-detail-stat-label">
+                <span class="stat-sword" aria-hidden="true">⚔</span> 攻撃力
+              </span>
+              <span id="ball-levelup-atk" class="ball-detail-stat-value">1</span>
+            </div>
+          </div>
+
+          <div class="ball-detail-ability-box">
+            <div class="ball-levelup-cost-row">
+              <span>必要コイン:</span>
+              <span id="ball-levelup-cost" class="ball-levelup-cost-value">1,000 🪙</span>
+            </div>
+            <p id="ball-levelup-feedback" class="survey-feedback hidden" role="status" aria-live="polite"></p>
+          </div>
+        </div>
+
+        <div class="modal-footer modal-footer-center">
+          <button id="ball-levelup-action-btn" type="button" class="arcade-btn btn-green">
+            レベルアップする
+          </button>
+          <button id="ball-levelup-close-btn" type="button" class="arcade-btn btn-white">
             閉じる
           </button>
         </div>
