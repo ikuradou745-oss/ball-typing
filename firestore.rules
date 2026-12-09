@@ -142,7 +142,9 @@ service cloud.firestore {
         m.keys().hasAll(['memberId', 'tabProfileKey', 'visitorId', 'username', 'isAdminVerified', 'avatarHex', 'equippedBalls', 'highestRarity']) &&
         m.keys().hasOnly(['memberId', 'tabProfileKey', 'visitorId', 'username', 'isAdminVerified', 'avatarHex', 'equippedBalls', 'ballLevels', 'highestRarity', 'lastActiveAtMs']) &&
         isValidId(m.memberId) &&
-        isValidId(m.tabProfileKey) &&
+        m.tabProfileKey is string &&
+        m.tabProfileKey.size() >= 1 &&
+        m.tabProfileKey.size() <= 128 &&
         m.visitorId is string &&
         m.visitorId.size() <= 128 &&
         m.username is string &&
@@ -173,13 +175,10 @@ service cloud.firestore {
         b.keys().hasAll(['battleId', 'isParty', 'status', 'roundIndex', 'turn', 'enemyRarity', 'playerTeam', 'enemyTeam', 'currentWord', 'wordsCompleted', 'perfectWordsCount', 'maxMultiplierReached']) &&
         b.keys().hasOnly(['battleId', 'isParty', 'isEndless', 'wave', 'partyMemberCount', 'initialPlayerRoster', 'status', 'roundIndex', 'turn', 'enemyRarity', 'playerTeam', 'enemyTeam', 'currentWord', 'wordsCompleted', 'perfectWordsCount', 'maxMultiplierReached', 'winner', 'abortedReason', 'leftMemberName']) &&
         b.status in ['active', 'finished', 'aborted'] &&
-        isValidId(b.battleId) &&
-        b.isParty is bool &&
+        b.battleId is string &&
+        b.battleId.size() >= 1 &&
+        b.battleId.size() <= 128 &&
         b.isParty == true &&
-        (!('isEndless' in b) || b.isEndless is bool) &&
-        (!('wave' in b) || (b.wave is int && b.wave >= 1 && b.wave <= 10000)) &&
-        (!('partyMemberCount' in b) || (b.partyMemberCount is int && b.partyMemberCount >= 1 && b.partyMemberCount <= 4)) &&
-        (!('initialPlayerRoster' in b) || (b.initialPlayerRoster is list && b.initialPlayerRoster.size() <= 40)) &&
         b.roundIndex is int &&
         b.roundIndex >= 0 &&
         b.roundIndex <= 10000 &&
@@ -193,7 +192,9 @@ service cloud.firestore {
         b.enemyTeam is list &&
         b.enemyTeam.size() >= 1 &&
         b.enemyTeam.size() <= 40 &&
-        b.currentWord is map;
+        b.currentWord is map &&
+        (!('isEndless' in b) || b.isEndless is bool) &&
+        (!('wave' in b) || (b.wave is int && b.wave >= 1 && b.wave <= 10000));
     }
 
     function isValidPartyBattleMap(b) {
@@ -215,7 +216,6 @@ service cloud.firestore {
     function isValidPartyRoom(data, roomId) {
       return data.keys().hasAll(['roomId', 'roomName', 'leaderId', 'leaderName', 'maxMembers', 'memberCount', 'memberNames', 'members', 'bannedIds', 'status', 'lobbyScope', 'battle', 'eventSeq', 'lastEvent', 'serverAuth', 'createdAt', 'updatedAt']) &&
         data.keys().hasOnly(['roomId', 'roomName', 'leaderId', 'leaderName', 'maxMembers', 'memberCount', 'memberNames', 'members', 'bannedIds', 'status', 'lobbyScope', 'battle', 'eventSeq', 'lastEvent', 'serverAuth', 'createdAt', 'updatedAt']) &&
-        isValidId(data.roomId) &&
         data.roomId == roomId &&
         data.roomName is string &&
         data.roomName.size() >= 1 &&
@@ -224,19 +224,16 @@ service cloud.firestore {
         data.leaderName is string &&
         data.leaderName.size() >= 1 &&
         data.leaderName.size() <= 20 &&
-        data.maxMembers is int &&
         data.maxMembers == 4 &&
         data.memberCount is int &&
         data.memberCount >= 0 &&
         data.memberCount <= 4 &&
         data.memberNames is list &&
         data.memberNames.size() == data.memberCount &&
-        data.memberNames.size() <= 4 &&
-        (data.memberNames.size() == 0 || (data.memberNames[0] is string && data.memberNames[0].size() >= 1 && data.memberNames[0].size() <= 20)) &&
+        (data.memberCount == 0 || (data.memberNames[0] is string && data.memberNames[0].size() >= 1 && data.memberNames[0].size() <= 20)) &&
         data.members is list &&
         data.members.size() == data.memberCount &&
-        data.members.size() <= 4 &&
-        (data.members.size() == 0 || (isValidPartyMemberEntry(data.members[0]) && data.members[0].memberId == data.leaderId)) &&
+        (data.memberCount == 0 || (isValidPartyMemberEntry(data.members[0]) && data.members[0].memberId == data.leaderId)) &&
         data.bannedIds is list &&
         data.bannedIds.size() <= 50 &&
         (data.bannedIds.size() == 0 || (data.bannedIds[0] is string && data.bannedIds[0].size() >= 1 && data.bannedIds[0].size() <= 128)) &&
@@ -250,7 +247,6 @@ service cloud.firestore {
         isValidPartyEventMap(data.lastEvent) &&
         isServerAuth(data.serverAuth) &&
         data.createdAt is timestamp &&
-        data.updatedAt is timestamp &&
         data.updatedAt == request.time;
     }
 

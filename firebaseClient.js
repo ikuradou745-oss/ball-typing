@@ -335,12 +335,7 @@ async function fetchBackendJson(url, options = {}) {
   try {
     const resp = await fetch(url, options);
     const contentType = (resp.headers?.get('content-type') || '').toLowerCase();
-    if (
-      resp.status === 404 ||
-      resp.status === 405 ||
-      resp.status === 501 ||
-      !contentType.includes('application/json')
-    ) {
+    if (!contentType.includes('application/json') || resp.status === 405 || resp.status === 501) {
       detectedBackendMode = 'static';
       return { backendAvailable: false, ok: false, status: resp.status, data: null };
     }
@@ -1642,24 +1637,44 @@ export function connectPartyStream(onEvent) {
     if (partyStreamDisposed) return;
 
     if (mode === 'server') {
-      const clientId = getPartyClientId();
-      const tabProfileKey = getPartyTabProfileKey();
-      try {
-        const url = `/api/party/stream?clientId=${encodeURIComponent(clientId)}&tabProfileKey=${encodeURIComponent(tabProfileKey)}`;
-        const es = new EventSource(url);
-        partyEventSource = es;
-        es.onmessage = (evt) => {
-          if (!evt.data) return;
-          try {
-            const parsed = JSON.parse(evt.data);
-            if (partyEventCallback) partyEventCallback(parsed);
-          } catch {
-            // Ignore malformed SSE payload
-          }
-        };
-      } catch {
-        // Ignore EventSource errors
-      }
+      const openServerSse = () => {
+        if (partyStreamDisposed) return;
+        const clientId = getPartyClientId();
+        const tabProfileKey = getPartyTabProfileKey();
+        try {
+          const url = `/api/party/stream?clientId=${encodeURIComponent(clientId)}&tabProfileKey=${encodeURIComponent(tabProfileKey)}`;
+          const es = new EventSource(url);
+          partyEventSource = es;
+          es.onmessage = (evt) => {
+            if (!evt.data) return;
+            try {
+              const parsed = JSON.parse(evt.data);
+              if (partyEventCallback) partyEventCallback(parsed);
+            } catch {
+              // Ignore malformed SSE payload
+            }
+          };
+          es.onerror = () => {
+            if (partyStreamDisposed) return;
+            if (es.readyState === EventSource.CLOSED && partyEventSource === es) {
+              try {
+                es.close();
+              } catch {
+                // Ignore
+              }
+              partyEventSource = null;
+              setTimeout(() => {
+                if (!partyStreamDisposed && !partyEventSource) {
+                  openServerSse();
+                }
+              }, 1200);
+            }
+          };
+        } catch {
+          // Ignore EventSource errors
+        }
+      };
+      openServerSse();
       return;
     }
 
@@ -1691,6 +1706,40 @@ export function disconnectPartyStream() {
     staticLobbyUnsubscribe = null;
   }
   clearStaticJoinedRoomTracking();
+}
+
+export async function fetchPartyRoomState(roomId) {
+  const cleanRoomId = sanitizePartyTokenId(roomId);
+  if (!cleanRoomId) {
+    return { ok: false, status: 400, data: null };
+  }
+  const mode = await ensurePartyBackendMode();
+  if (mode === 'server') {
+    const res = await callPartyApi(`/api/party/rooms/${encodeURIComponent(cleanRoomId)}`, 'GET');
+    if (res.backendAvailable) return res;
+  }
+  try {
+    const { db } = await ensureFirebase();
+    const snap = await getDocFromServer(doc(db, 'partyRooms', cleanRoomId));
+    if (!snap.exists()) {
+      return { ok: false, status: 404, data: null };
+    }
+    const raw = snap.data();
+    cachedActiveStaticRoomRaw = raw;
+    const withBattle = normalizeStaticPartyRoom(raw, { includeBattle: true });
+    const withoutBattle = normalizeStaticPartyRoom(raw, { includeBattle: false });
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        ok: true,
+        room: withoutBattle,
+        battle: withBattle?.battle || null,
+      },
+    };
+  } catch {
+    return { ok: false, status: 500, data: null };
+  }
 }
 
 async function callPartyApi(url, method = 'GET', bodyObj = null) {
@@ -2133,6 +2182,7 @@ export async function startPartyBattle(roomId, mode = 'vs') {
       return { ok: false, status: txOutcome.status, data: { ok: false, error: txOutcome.error } };
     }
     cachedActiveStaticRoomRaw = txOutcome.docData;
+    lastHandledStaticSeqByRoom.set(cleanRoomId, Number(txOutcome.docData.eventSeq) || 0);
     return {
       ok: true,
       status: 200,
@@ -2168,7 +2218,8 @@ export async function submitPartyWordComplete(roomId, payload) {
       if (!snap.exists()) {
         return { ok: false, status: 404, alreadyResolved: true };
       }
-      const res = applyStaticBattleWord(snap.data(), {
+      const existingRaw = snap.data();
+      const res = applyStaticBattleWord(existingRaw, {
         clientId,
         battleId: payload?.battleId,
         roundIndex: payload?.roundIndex,
@@ -2176,12 +2227,20 @@ export async function submitPartyWordComplete(roomId, payload) {
         hadMistake: payload?.hadMistake,
       });
       if (!res.ok) return res;
-      if (res.alreadyResolved) return res;
+      if (res.alreadyResolved) {
+        return { ...res, docData: existingRaw };
+      }
       tx.update(roomRef, {
         ...res.nextDoc,
         updatedAt: serverTimestamp(),
       });
-      return { ok: true, status: 200, alreadyResolved: false, finished: res.finished, docData: res.nextDoc };
+      return {
+        ok: true,
+        status: 200,
+        alreadyResolved: false,
+        finished: res.finished,
+        docData: res.nextDoc,
+      };
     });
 
     if (!txOutcome.ok) {
@@ -2190,6 +2249,30 @@ export async function submitPartyWordComplete(roomId, payload) {
     if (txOutcome.docData) {
       cachedActiveStaticRoomRaw = txOutcome.docData;
     }
+    const normalizedRoom = txOutcome.docData
+      ? normalizeStaticPartyRoom(txOutcome.docData, { includeBattle: false })
+      : null;
+    const normalizedWithBattle = txOutcome.docData
+      ? normalizeStaticPartyRoom(txOutcome.docData, { includeBattle: true })
+      : null;
+    let roundPayload = null;
+    if (!txOutcome.alreadyResolved && txOutcome.docData?.lastEvent?.type === 'party_round_resolved') {
+      const ev = txOutcome.docData.lastEvent;
+      lastHandledStaticSeqByRoom.set(cleanRoomId, Number(txOutcome.docData.eventSeq) || 0);
+      roundPayload = {
+        type: 'party_round_resolved',
+        roomId: cleanRoomId,
+        battleId: ev.battleId,
+        roundIndex: ev.roundIndex,
+        actorMemberId: ev.actorMemberId,
+        actorName: ev.actorName,
+        events: Array.isArray(ev.events) ? ev.events : [],
+        finished: Boolean(ev.finished),
+        winner: ev.winner || null,
+        battle: normalizedWithBattle?.battle || null,
+        room: normalizedRoom,
+      };
+    }
     return {
       ok: true,
       status: 200,
@@ -2197,6 +2280,9 @@ export async function submitPartyWordComplete(roomId, payload) {
         ok: true,
         alreadyResolved: Boolean(txOutcome.alreadyResolved),
         finished: Boolean(txOutcome.finished),
+        room: normalizedRoom,
+        battle: normalizedWithBattle?.battle || null,
+        roundPayload,
       },
     };
   } catch (error) {
@@ -2241,6 +2327,26 @@ export async function submitPartyMistake(roomId, payload) {
     if (txOutcome.docData) {
       cachedActiveStaticRoomRaw = txOutcome.docData;
     }
+    let mistakePayload = null;
+    if (txOutcome.triggered && txOutcome.docData?.lastEvent?.type === 'party_battle_mistake') {
+      const ev = txOutcome.docData.lastEvent;
+      lastHandledStaticSeqByRoom.set(cleanRoomId, Number(txOutcome.docData.eventSeq) || 0);
+      const normalizedRoom = normalizeStaticPartyRoom(txOutcome.docData, { includeBattle: false });
+      const normalizedWithBattle = normalizeStaticPartyRoom(txOutcome.docData, { includeBattle: true });
+      mistakePayload = {
+        type: 'party_battle_mistake',
+        roomId: cleanRoomId,
+        battleId: ev.battleId,
+        roundIndex: ev.roundIndex,
+        actorMemberId: ev.actorMemberId,
+        actorName: ev.actorName,
+        events: Array.isArray(ev.events) ? ev.events : [],
+        ended: Boolean(ev.ended),
+        winner: ev.winner || null,
+        battle: normalizedWithBattle?.battle || null,
+        room: normalizedRoom,
+      };
+    }
     return {
       ok: true,
       status: 200,
@@ -2248,6 +2354,7 @@ export async function submitPartyMistake(roomId, payload) {
         ok: true,
         triggered: Boolean(txOutcome.triggered),
         ended: Boolean(txOutcome.ended),
+        mistakePayload,
       },
     };
   } catch (error) {

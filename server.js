@@ -1032,76 +1032,84 @@ function broadcastPartyLobby() {
   }
 }
 
-async function syncPartyRoomToFirestore(room, { isClosed = false } = {}) {
-  if (!firestoreDb || !room) return;
-  try {
-    const bannedIds = Array.from(new Set([...room.bannedTabKeys, ...room.bannedVisitorIds])).slice(
-      0,
-      PARTY_BANNED_LIMIT
-    );
-    const activeMembers = isClosed ? [] : room.members.slice(0, PARTY_MAX_MEMBERS);
-    const memberNames = activeMembers.map((m) => m.username);
-    const members = activeMembers.map((m) => ({
-      memberId: m.memberId,
-      tabProfileKey: m.tabProfileKey || m.memberId,
-      visitorId: m.visitorId || '',
-      username: m.username,
-      isAdminVerified: Boolean(m.isAdminVerified),
-      avatarHex: encodeAvatarHex(m.pixels),
-      equippedBalls: [...m.equippedBalls],
-      ballLevels: m.ballLevels && typeof m.ballLevels === 'object' ? { ...m.ballLevels } : {},
-      highestRarity: m.highestRarity || 'common',
-    }));
-    const nextEventSeq = Number(room.eventSeq) || 0;
-    const battlePayload =
-      !isClosed && room.battle && room.battle.status && room.battle.status !== 'none'
-        ? stripUndefinedDeep(room.battle)
-        : { status: 'none' };
-    const lastEventPayload = { seq: nextEventSeq, type: 'server_sync' };
-    const basePayload = {
-      roomId: room.roomId,
-      roomName: room.roomName,
-      leaderId: room.leaderId,
-      leaderName: room.leaderName,
-      maxMembers: PARTY_MAX_MEMBERS,
-      memberCount: memberNames.length,
-      memberNames,
-      members,
-      bannedIds,
-      status: isClosed ? 'closed' : room.status,
-      lobbyScope: isClosed ? 'closed_party' : PARTY_LOBBY_SCOPE,
-      battle: battlePayload,
-      eventSeq: nextEventSeq,
-      lastEvent: lastEventPayload,
-      serverAuth: FIRESTORE_SERVER_AUTH,
-      updatedAt: serverTimestamp(),
-    };
-    if (!room.syncedToFirestore) {
-      room.syncedToFirestore = true;
-      await firestoreDb.setDoc('partyRooms', room.roomId, {
-        ...basePayload,
-        createdAt: serverTimestamp(),
-      });
-    } else {
-      await firestoreDb.updateDoc('partyRooms', room.roomId, {
-        roomName: basePayload.roomName,
-        leaderId: basePayload.leaderId,
-        leaderName: basePayload.leaderName,
-        memberCount: basePayload.memberCount,
-        memberNames: basePayload.memberNames,
-        members: basePayload.members,
-        bannedIds: basePayload.bannedIds,
-        status: basePayload.status,
-        lobbyScope: basePayload.lobbyScope,
-        battle: basePayload.battle,
-        eventSeq: basePayload.eventSeq,
-        lastEvent: basePayload.lastEvent,
-        updatedAt: serverTimestamp(),
-      });
-    }
-  } catch (err) {
-    console.warn('Firestore party room sync warning:', err?.message || err);
-  }
+function syncPartyRoomToFirestore(room, { isClosed = false } = {}) {
+  if (!firestoreDb || !room) return Promise.resolve();
+  const prevChain = room.firestoreSyncChain || Promise.resolve();
+  const nextChain = prevChain
+    .catch(() => {})
+    .then(async () => {
+      try {
+        const bannedIds = Array.from(new Set([...room.bannedTabKeys, ...room.bannedVisitorIds])).slice(
+          0,
+          PARTY_BANNED_LIMIT
+        );
+        const activeMembers = isClosed ? [] : room.members.slice(0, PARTY_MAX_MEMBERS);
+        const memberNames = activeMembers.map((m) => m.username);
+        const members = activeMembers.map((m) => ({
+          memberId: m.memberId,
+          tabProfileKey: m.tabProfileKey || m.memberId,
+          visitorId: m.visitorId || '',
+          username: m.username,
+          isAdminVerified: Boolean(m.isAdminVerified),
+          avatarHex: encodeAvatarHex(m.pixels),
+          equippedBalls: [...m.equippedBalls],
+          ballLevels: m.ballLevels && typeof m.ballLevels === 'object' ? { ...m.ballLevels } : {},
+          highestRarity: m.highestRarity || 'common',
+        }));
+        room.eventSeq = (Number(room.eventSeq) || 0) + (room.syncedToFirestore ? 1 : 0);
+        const nextEventSeq = Number(room.eventSeq) || 0;
+        const battlePayload =
+          !isClosed && room.battle && room.battle.status && room.battle.status !== 'none'
+            ? stripUndefinedDeep(room.battle)
+            : { status: 'none' };
+        const lastEventPayload = { seq: nextEventSeq, type: 'server_sync' };
+        const basePayload = {
+          roomId: room.roomId,
+          roomName: room.roomName,
+          leaderId: room.leaderId,
+          leaderName: room.leaderName,
+          maxMembers: PARTY_MAX_MEMBERS,
+          memberCount: memberNames.length,
+          memberNames,
+          members,
+          bannedIds,
+          status: isClosed ? 'closed' : room.status,
+          lobbyScope: isClosed ? 'closed_party' : PARTY_LOBBY_SCOPE,
+          battle: battlePayload,
+          eventSeq: nextEventSeq,
+          lastEvent: lastEventPayload,
+          serverAuth: FIRESTORE_SERVER_AUTH,
+          updatedAt: serverTimestamp(),
+        };
+        if (!room.syncedToFirestore) {
+          room.syncedToFirestore = true;
+          await firestoreDb.setDoc('partyRooms', room.roomId, {
+            ...basePayload,
+            createdAt: serverTimestamp(),
+          });
+        } else {
+          await firestoreDb.updateDoc('partyRooms', room.roomId, {
+            roomName: basePayload.roomName,
+            leaderId: basePayload.leaderId,
+            leaderName: basePayload.leaderName,
+            memberCount: basePayload.memberCount,
+            memberNames: basePayload.memberNames,
+            members: basePayload.members,
+            bannedIds: basePayload.bannedIds,
+            status: basePayload.status,
+            lobbyScope: basePayload.lobbyScope,
+            battle: basePayload.battle,
+            eventSeq: basePayload.eventSeq,
+            lastEvent: basePayload.lastEvent,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      } catch (err) {
+        console.warn('Firestore party room sync warning:', err?.message || err);
+      }
+    });
+  room.firestoreSyncChain = nextChain;
+  return nextChain;
 }
 
 function removeClientFromAnyParty(clientId, { tabProfileKey = '', targetRoomId = '', reason = 'left' } = {}) {
@@ -1180,6 +1188,11 @@ app.get('/api/party/stream', (req, res) => {
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('X-Accel-Buffering', 'no');
   res.flushHeaders?.();
+  try {
+    res.write('retry: 1000\n\n');
+  } catch {
+    // Ignore
+  }
 
   const existingTimer = pendingDisconnectTimers.get(clientId);
   if (existingTimer) {
@@ -1216,6 +1229,28 @@ app.get('/api/party/stream', (req, res) => {
     rooms: getPublicPartyRoomsList(),
   });
 
+  for (const room of partyRooms.values()) {
+    if (room.members.some((m) => m.memberId === clientId)) {
+      const serialized = serializePartyRoom(room, { includeBattle: false });
+      sendSsePayload(entry, {
+        type: 'party_room_update',
+        roomId: room.roomId,
+        event: 'resync',
+        room: serialized,
+      });
+      if (room.status === 'in_battle' && room.battle && room.battle.status === 'active') {
+        sendSsePayload(entry, {
+          type: 'party_battle_started',
+          roomId: room.roomId,
+          mode: room.battle.isEndless ? 'endless' : 'vs',
+          room: serialized,
+          battle: room.battle,
+        });
+      }
+      break;
+    }
+  }
+
   req.on('close', () => {
     clearInterval(keepAliveTimer);
     const current = partyStreams.get(clientId);
@@ -1226,7 +1261,7 @@ app.get('/api/party/stream', (req, res) => {
         if (!partyStreams.has(clientId)) {
           removeClientFromAnyParty(clientId, { reason: 'disconnect' });
         }
-      }, 2500);
+      }, 12000);
       pendingDisconnectTimers.set(clientId, timer);
     }
   });
@@ -1235,6 +1270,21 @@ app.get('/api/party/stream', (req, res) => {
 app.get('/api/party/rooms', (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.json({ ok: true, rooms: getPublicPartyRoomsList() });
+});
+
+app.get('/api/party/rooms/:roomId', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const roomId = sanitizeClientTokenId(req.params.roomId);
+  const room = roomId ? partyRooms.get(roomId) : null;
+  if (!room) {
+    res.status(404).json({ ok: false, error: '部屋が見つかりません。' });
+    return;
+  }
+  res.json({
+    ok: true,
+    room: serializePartyRoom(room, { includeBattle: false }),
+    battle: room.battle || null,
+  });
 });
 
 app.post('/api/party/rooms', async (req, res) => {
@@ -1593,7 +1643,12 @@ app.post('/api/party/rooms/:roomId/battle/word', (req, res) => {
   const roomId = sanitizeClientTokenId(req.params.roomId);
   const room = roomId ? partyRooms.get(roomId) : null;
   if (!room || room.status !== 'in_battle' || !room.battle || room.battle.status !== 'active') {
-    res.status(409).json({ ok: false, alreadyResolved: true });
+    res.status(409).json({
+      ok: false,
+      alreadyResolved: true,
+      room: room ? serializePartyRoom(room, { includeBattle: false }) : null,
+      battle: room?.battle || null,
+    });
     return;
   }
 
@@ -1608,7 +1663,12 @@ app.post('/api/party/rooms/:roomId/battle/word', (req, res) => {
   const battleId = sanitizeClientTokenId(body.battleId);
   const roundIndex = Number(body.roundIndex);
   if (battleId !== room.battle.battleId || roundIndex !== room.battle.roundIndex) {
-    res.json({ ok: true, alreadyResolved: true, battle: room.battle });
+    res.json({
+      ok: true,
+      alreadyResolved: true,
+      room: serializePartyRoom(room, { includeBattle: false }),
+      battle: room.battle,
+    });
     return;
   }
 
@@ -1623,7 +1683,7 @@ app.post('/api/party/rooms/:roomId/battle/word', (req, res) => {
   }
 
   const serialized = serializePartyRoom(room, { includeBattle: false });
-  broadcastToRoom(room, {
+  const roundPayload = {
     type: 'party_round_resolved',
     roomId,
     battleId: room.battle.battleId,
@@ -1633,9 +1693,10 @@ app.post('/api/party/rooms/:roomId/battle/word', (req, res) => {
     events: roundResult.events,
     finished: roundResult.finished,
     winner: roundResult.winner,
-    battle: room.battle,
+    battle: structuredClone(room.battle),
     room: serialized,
-  });
+  };
+  broadcastToRoom(room, roundPayload);
 
   if (roundResult.finished) {
     room.battle = null;
@@ -1645,7 +1706,12 @@ app.post('/api/party/rooms/:roomId/battle/word', (req, res) => {
     syncPartyRoomToFirestore(room);
   }
 
-  res.json({ ok: true, alreadyResolved: false, finished: roundResult.finished });
+  res.json({
+    ok: true,
+    alreadyResolved: false,
+    finished: roundResult.finished,
+    roundPayload,
+  });
 });
 
 app.post('/api/party/rooms/:roomId/battle/mistake', (req, res) => {
@@ -1682,7 +1748,7 @@ app.post('/api/party/rooms/:roomId/battle/mistake', (req, res) => {
   }
 
   const serialized = serializePartyRoom(room, { includeBattle: false });
-  broadcastToRoom(room, {
+  const mistakePayload = {
     type: 'party_battle_mistake',
     roomId,
     battleId: room.battle.battleId,
@@ -1692,9 +1758,10 @@ app.post('/api/party/rooms/:roomId/battle/mistake', (req, res) => {
     events: penaltyRes.events,
     ended: penaltyRes.ended,
     winner: penaltyRes.winner || null,
-    battle: room.battle,
+    battle: structuredClone(room.battle),
     room: serialized,
-  });
+  };
+  broadcastToRoom(room, mistakePayload);
 
   if (penaltyRes.ended) {
     room.battle = null;
@@ -1702,7 +1769,7 @@ app.post('/api/party/rooms/:roomId/battle/mistake', (req, res) => {
     syncPartyRoomToFirestore(room);
   }
 
-  res.json({ ok: true, triggered: true, ended: penaltyRes.ended });
+  res.json({ ok: true, triggered: true, ended: penaltyRes.ended, mistakePayload });
 });
 
 // =========================================================================

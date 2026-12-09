@@ -25,6 +25,7 @@ import {
   fetchAdminStatus,
   fetchAdminSurveys,
   fetchAllEndlessScores,
+  fetchPartyRoomState,
   fetchPartyRooms,
   fetchPresenceSnapshot,
   getAdminCommandActorId,
@@ -691,6 +692,9 @@ let partyRoomsList = [];
 let isPartyActionBusy = false;
 let partyFeedbackTimer = null;
 let partyAnimQueue = Promise.resolve();
+let lastHandledPartyRoundKey = '';
+let lastHandledPartyMistakeKey = '';
+let partyTurnWatchdogTimer = null;
 let disconnectPartySse = null;
 let allEndlessScores = [];
 let unsubscribeEndlessLb = null;
@@ -3757,6 +3761,9 @@ function syncLocalTeamsFromPartyPayload(serverBattle) {
   if (!battleState || !serverBattle) return;
   battleState.playerTeam = (serverBattle.playerTeam || []).map(hydratePartyUnitSvg);
   battleState.enemyTeam = (serverBattle.enemyTeam || []).map(hydratePartyUnitSvg);
+  if (serverBattle.enemyRarity) {
+    battleState.enemyRarity = serverBattle.enemyRarity;
+  }
   if (serverBattle.wave) {
     battleState.wave = Math.max(1, Number(serverBattle.wave) || 1);
   }
@@ -4369,6 +4376,7 @@ async function animatePartyRoundEvents(payload) {
     if (payload.battle?.currentWord && battleState.currentWord?.romaji !== payload.battle.currentWord.romaji) {
       battleState.currentWord = payload.battle.currentWord;
       battleState.typedIndex = 0;
+      Object.assign(battleState, prepareNextTypingWord(battleState));
     }
     battleState.isResolvingTurn = false;
     renderBattleTyping();
@@ -4457,20 +4465,127 @@ function handleTypingChar(rawChar) {
       if (battleState.isParty) {
         battleState.isResolvingTurn = true;
         renderBattleTyping();
-        submitPartyWordComplete(battleState.partyRoomId, {
-          battleId: battleState.battleId,
-          roundIndex: battleState.roundIndex,
+        const pendingSessionId = battleState.sessionId;
+        const pendingBattleId = battleState.battleId;
+        const pendingRoundIndex = battleState.roundIndex;
+        const pendingRoomId = battleState.partyRoomId;
+        if (partyTurnWatchdogTimer) {
+          clearTimeout(partyTurnWatchdogTimer);
+          partyTurnWatchdogTimer = null;
+        }
+        partyTurnWatchdogTimer = setTimeout(() => {
+          partyTurnWatchdogTimer = null;
+          if (
+            !battleState ||
+            !battleState.isParty ||
+            battleState.sessionId !== pendingSessionId ||
+            battleState.roundIndex !== pendingRoundIndex ||
+            !battleState.isResolvingTurn ||
+            battleState.turn === 'finished'
+          ) {
+            return;
+          }
+          fetchPartyRoomState(pendingRoomId)
+            .then((syncRes) => {
+              if (
+                !battleState ||
+                !battleState.isParty ||
+                battleState.sessionId !== pendingSessionId ||
+                battleState.turn === 'finished'
+              ) {
+                return;
+              }
+              if (syncRes.ok && syncRes.data) {
+                if (syncRes.data.room) {
+                  currentPartyRoom = syncRes.data.room;
+                }
+                const latestBattle = syncRes.data.battle;
+                if (latestBattle && latestBattle.battleId === pendingBattleId) {
+                  if (latestBattle.status === 'finished') {
+                    syncLocalTeamsFromPartyPayload(latestBattle);
+                    renderBattleUnits();
+                    openPartyBattleResultModal(latestBattle.winner === 'player');
+                    return;
+                  }
+                  if (latestBattle.status === 'aborted') {
+                    openPartyAbortedResultModal(latestBattle.leftMemberName);
+                    return;
+                  }
+                  if (Number(latestBattle.roundIndex) > pendingRoundIndex) {
+                    syncLocalTeamsFromPartyPayload(latestBattle);
+                    battleState.roundIndex = Number(latestBattle.roundIndex);
+                    battleState.turn = 'player';
+                    if (latestBattle.currentWord) {
+                      battleState.currentWord = latestBattle.currentWord;
+                    }
+                    battleState.typedIndex = 0;
+                    Object.assign(battleState, prepareNextTypingWord(battleState));
+                    battleState.isResolvingTurn = false;
+                    renderBattleTyping();
+                    renderBattleUnits();
+                    return;
+                  }
+                }
+              }
+              if (battleState.roundIndex === pendingRoundIndex && battleState.isResolvingTurn) {
+                battleState.isResolvingTurn = false;
+                renderBattleHudStrip();
+              }
+            })
+            .catch(() => {
+              if (
+                battleState &&
+                battleState.sessionId === pendingSessionId &&
+                battleState.roundIndex === pendingRoundIndex &&
+                battleState.isResolvingTurn
+              ) {
+                battleState.isResolvingTurn = false;
+                renderBattleHudStrip();
+              }
+            });
+        }, 3000);
+
+        submitPartyWordComplete(pendingRoomId, {
+          battleId: pendingBattleId,
+          roundIndex: pendingRoundIndex,
           typingMultiplier: completed.multiplier,
           hadMistake: completed.hadMistake,
         })
           .then((res) => {
-            if (!res.ok && battleState && battleState.isParty && battleState.turn !== 'finished') {
+            if (!battleState || battleState.sessionId !== pendingSessionId || battleState.turn === 'finished') {
+              return;
+            }
+            if (res.ok && res.data?.roundPayload) {
+              handlePartySseEvent(res.data.roundPayload);
+              return;
+            }
+            if (res.ok && res.data?.alreadyResolved && res.data?.battle) {
+              if (res.data.room) currentPartyRoom = res.data.room;
+              const latest = res.data.battle;
+              if (latest.status === 'finished') {
+                syncLocalTeamsFromPartyPayload(latest);
+                renderBattleUnits();
+                openPartyBattleResultModal(latest.winner === 'player');
+              } else if (Number(latest.roundIndex) > pendingRoundIndex) {
+                syncLocalTeamsFromPartyPayload(latest);
+                battleState.roundIndex = Number(latest.roundIndex);
+                battleState.turn = 'player';
+                if (latest.currentWord) battleState.currentWord = latest.currentWord;
+                battleState.typedIndex = 0;
+                Object.assign(battleState, prepareNextTypingWord(battleState));
+                battleState.isResolvingTurn = false;
+                renderBattleTyping();
+                renderBattleUnits();
+              }
+              return;
+            }
+            if (!res.ok && battleState.isParty && battleState.turn !== 'finished') {
               battleState.isResolvingTurn = false;
               renderBattleHudStrip();
             }
           })
           .catch(() => {
-            if (battleState && battleState.isParty && battleState.turn !== 'finished') {
+            if (battleState && battleState.sessionId === pendingSessionId && battleState.isParty && battleState.turn !== 'finished') {
               battleState.isResolvingTurn = false;
               renderBattleHudStrip();
             }
@@ -4528,7 +4643,13 @@ function handleTypingChar(rawChar) {
         submitPartyMistake(battleState.partyRoomId, {
           battleId: battleState.battleId,
           roundIndex: battleState.roundIndex,
-        }).catch(() => {});
+        })
+          .then((res) => {
+            if (res.ok && res.data?.mistakePayload) {
+              handlePartySseEvent(res.data.mistakePayload);
+            }
+          })
+          .catch(() => {});
       }
       return;
     }
@@ -4553,6 +4674,29 @@ function handleTypingChar(rawChar) {
 }
 
 function enterPartyBattleScreen(serverBattle) {
+  if (!serverBattle) return;
+  if (
+    battleState &&
+    battleState.isParty &&
+    battleState.battleId === serverBattle.battleId &&
+    currentScreen === 'battle'
+  ) {
+    if (Number(serverBattle.roundIndex) > Number(battleState.roundIndex)) {
+      syncLocalTeamsFromPartyPayload(serverBattle);
+      battleState.roundIndex = Number(serverBattle.roundIndex);
+      battleState.turn = 'player';
+      if (serverBattle.currentWord) {
+        battleState.currentWord = serverBattle.currentWord;
+      }
+      battleState.typedIndex = 0;
+      Object.assign(battleState, prepareNextTypingWord(battleState));
+      battleState.isResolvingTurn = false;
+      renderBattleTyping();
+      renderBattleUnits();
+    }
+    return;
+  }
+
   isMatchmaking = false;
   resolvePendingMagicianChoice(null);
   clearActiveBattleSnapshot();
@@ -4564,12 +4708,16 @@ function enterPartyBattleScreen(serverBattle) {
   if (matchmakingTextEl) {
     matchmakingTextEl.textContent = '相手を探しています';
   }
+  if (partyTurnWatchdogTimer) {
+    clearTimeout(partyTurnWatchdogTimer);
+    partyTurnWatchdogTimer = null;
+  }
 
   battleSessionCounter += 1;
   const hydrated = hydratePartyBattleState(serverBattle);
   battleState = {
     sessionId: battleSessionCounter,
-    partyRoomId: currentPartyRoom?.roomId || '',
+    partyRoomId: currentPartyRoom?.roomId || serverBattle.roomId || '',
     ...hydrated,
     typedIndex: 0,
     ...createInitialTypingComboState(),
@@ -4578,6 +4726,8 @@ function enterPartyBattleScreen(serverBattle) {
     isParty: true,
   };
   partyAnimQueue = Promise.resolve();
+  lastHandledPartyRoundKey = '';
+  lastHandledPartyMistakeKey = '';
   currentScreen = 'battle';
   applyScreenVisibility();
   battleFxLayer.innerHTML = '';
@@ -4950,22 +5100,46 @@ function handlePartySseEvent(payload) {
         currentPartyRoom = payload.room;
       }
       if (payload.battle) {
-        playOpenSound(profile.volume);
+        const alreadySameBattle =
+          battleState &&
+          battleState.isParty &&
+          battleState.battleId === payload.battle.battleId &&
+          currentScreen === 'battle';
+        if (!alreadySameBattle) {
+          playOpenSound(profile.volume);
+        }
         enterPartyBattleScreen(payload.battle);
       }
       break;
-    case 'party_round_resolved':
+    case 'party_round_resolved': {
       if (payload.room) {
         currentPartyRoom = payload.room;
+      }
+      const roundKey = `${payload.battleId || ''}:${payload.roundIndex ?? ''}:${Boolean(payload.finished)}`;
+      if (lastHandledPartyRoundKey === roundKey) {
+        break;
+      }
+      lastHandledPartyRoundKey = roundKey;
+      if (partyTurnWatchdogTimer) {
+        clearTimeout(partyTurnWatchdogTimer);
+        partyTurnWatchdogTimer = null;
       }
       partyAnimQueue = partyAnimQueue.then(() => animatePartyRoundEvents(payload)).catch(() => {});
       break;
-    case 'party_battle_mistake':
+    }
+    case 'party_battle_mistake': {
       if (payload.room) {
         currentPartyRoom = payload.room;
       }
+      const firstEv = Array.isArray(payload.events) && payload.events[0] ? payload.events[0] : null;
+      const mistakeKey = `${payload.battleId || ''}:${payload.roundIndex ?? ''}:${firstEv?.hp ?? ''}:${Boolean(payload.ended)}`;
+      if (lastHandledPartyMistakeKey === mistakeKey) {
+        break;
+      }
+      lastHandledPartyMistakeKey = mistakeKey;
       partyAnimQueue = partyAnimQueue.then(() => animatePartyMistakeEvent(payload)).catch(() => {});
       break;
+    }
     case 'party_battle_aborted':
       if (payload.room) {
         currentPartyRoom = payload.room;
@@ -5123,11 +5297,20 @@ async function handleStartPartyBattleClick(mode = 'vs') {
   isPartyActionBusy = true;
   if (partyStartVsBtn) partyStartVsBtn.disabled = true;
   if (partyStartEndlessBtn) partyStartEndlessBtn.disabled = true;
+  ensurePartyStreamConnected();
   try {
     const res = await startPartyBattle(currentPartyRoom.roomId, safeMode);
     if (!res.ok || !res.data?.ok) {
       playErrorSound(profile.volume);
       showPartyFeedback(res.data?.error || 'バトルを開始できませんでした。', true);
+      return;
+    }
+    if (res.data.room) {
+      currentPartyRoom = res.data.room;
+    }
+    if (res.data.battle) {
+      playOpenSound(profile.volume);
+      enterPartyBattleScreen(res.data.battle);
     }
   } catch {
     playErrorSound(profile.volume);
@@ -6065,7 +6248,20 @@ battleRetryBtn.addEventListener('click', () => {
 if (battleResultPartyRoomBtn) {
   battleResultPartyRoomBtn.addEventListener('click', () => {
     playClickSound(profile.volume);
+    const activeRoomId = currentPartyRoom?.roomId || '';
     setScreen('party');
+    if (activeRoomId) {
+      fetchPartyRoomState(activeRoomId)
+        .then((res) => {
+          if (res.ok && res.data?.room && currentPartyRoom?.roomId === activeRoomId) {
+            currentPartyRoom = res.data.room;
+            if (currentScreen === 'party') {
+              renderPartyScreen();
+            }
+          }
+        })
+        .catch(() => {});
+    }
   });
 }
 

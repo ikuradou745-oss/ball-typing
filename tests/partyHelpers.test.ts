@@ -526,4 +526,69 @@ test('Party VS never spawns unique or excludeFromVs balls even when members equi
   assert.equal(direct.some((b) => b.rarity === 'unique' || b.id === 'titan_drill_ball'), false);
 });
 
+test('static party battle finish transitions cleanly back to waiting and supports immediate rematch', () => {
+  const leader = buildStaticPartyMemberRecord(
+    {
+      clientId: 'pc_rematch_leader',
+      tabProfileKey: 'pt_rematch_1',
+      visitorId: 'vis_rematch_1',
+      username: 'Leader',
+      equippedBalls: ['one_shot_ball'],
+      ballLevels: { one_shot_ball: 50 },
+    },
+    BALL_CATALOG
+  );
+  let roomDoc = createStaticPartyRoomDoc({
+    roomId: 'room_rematch_1',
+    roomName: 'RematchRoom',
+    leaderMember: leader,
+    serverAuth: 'bt_srv',
+  });
+
+  const vsStart = applyStaticStartBattle(roomDoc, {
+    actorClientId: 'pc_rematch_leader',
+    battleId: 'pb_vs_1',
+    catalog: BALL_CATALOG,
+    mode: 'vs',
+    rng: () => 0,
+  });
+  assert.equal(vsStart.ok, true);
+  roomDoc = vsStart.nextDoc;
+  assert.equal(roomDoc.status, 'in_battle');
+  assert.equal(roomDoc.battle.isEndless, false);
+  assert.equal(roomDoc.battle.isParty, true);
+
+  let finished = false;
+  for (let i = 0; i < 15 && !finished; i += 1) {
+    const wordRes = applyStaticBattleWord(roomDoc, {
+      clientId: 'pc_rematch_leader',
+      battleId: 'pb_vs_1',
+      roundIndex: roomDoc.battle.roundIndex,
+      typingMultiplier: 5,
+      hadMistake: false,
+      rng: () => 0.5,
+    });
+    assert.equal(wordRes.ok, true);
+    roomDoc = wordRes.nextDoc;
+    finished = Boolean(wordRes.finished);
+  }
+  assert.equal(finished, true);
+  assert.equal(roomDoc.status, 'waiting');
+  assert.equal(roomDoc.battle.status, 'finished');
+  assert.equal(roomDoc.lastEvent.type, 'party_round_resolved');
+
+  // Leader can immediately start an Endless rematch in the same room
+  const endlessStart = applyStaticStartBattle(roomDoc, {
+    actorClientId: 'pc_rematch_leader',
+    battleId: 'pb_endless_2',
+    catalog: BALL_CATALOG,
+    mode: 'endless',
+    rng: () => 0,
+  });
+  assert.equal(endlessStart.ok, true);
+  assert.equal(endlessStart.nextDoc.status, 'in_battle');
+  assert.equal(endlessStart.nextDoc.battle.isEndless, true);
+  assert.equal(endlessStart.nextDoc.battle.wave, 1);
+  assert.equal(endlessStart.nextDoc.eventSeq, roomDoc.eventSeq + 1);
+});
 
