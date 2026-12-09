@@ -26,58 +26,151 @@ test('getImplementedEndlessRarities excludes unique and lists implemented non-un
   assert.equal(rarities.includes('unique'), false);
 });
 
-test('getEndlessWaveConfig progresses rarity every 10 waves, caps at max non-unique with +1 enemy/tier at 41+, and scales level +5/wave up to 45', () => {
-  const w1 = getEndlessWaveConfig(1, BALL_CATALOG);
-  assert.deepEqual(w1, { wave: 1, rarity: 'common', enemyCount: 4, enemyLevel: 1 });
-
-  const w2 = getEndlessWaveConfig(2, BALL_CATALOG);
-  assert.deepEqual(w2, { wave: 2, rarity: 'common', enemyCount: 4, enemyLevel: 5 });
-
-  const w10 = getEndlessWaveConfig(10, BALL_CATALOG);
-  assert.deepEqual(w10, { wave: 10, rarity: 'common', enemyCount: 4, enemyLevel: 45 });
-
-  const w11 = getEndlessWaveConfig(11, BALL_CATALOG);
-  assert.deepEqual(w11, { wave: 11, rarity: 'uncommon', enemyCount: 4, enemyLevel: 45 });
-
-  const w21 = getEndlessWaveConfig(21, BALL_CATALOG);
-  assert.deepEqual(w21, { wave: 21, rarity: 'rare', enemyCount: 4, enemyLevel: 45 });
-
-  const w31 = getEndlessWaveConfig(31, BALL_CATALOG);
-  assert.deepEqual(w31, { wave: 31, rarity: 'super_rare', enemyCount: 4, enemyLevel: 45 });
-
-  // Wave 41+ has no legend ball yet, so keeps super_rare and adds +1 enemy per 10-wave tier
-  const w41 = getEndlessWaveConfig(41, BALL_CATALOG);
-  assert.deepEqual(w41, { wave: 41, rarity: 'super_rare', enemyCount: 5, enemyLevel: 45 });
-
-  const w51 = getEndlessWaveConfig(51, BALL_CATALOG);
-  assert.deepEqual(w51, { wave: 51, rarity: 'super_rare', enemyCount: 6, enemyLevel: 45 });
-
-  // Future-proof: if a legend ball exists, 41 uses legend × 4 and 51 uses legend × 5
-  const withLegend = {
-    ...BALL_CATALOG,
-    mock_legend: { id: 'mock_legend', name: '伝説', rarity: 'legend', hp: 30, atk: 3 },
-  };
-  assert.deepEqual(getEndlessWaveConfig(41, withLegend), {
-    wave: 41,
-    rarity: 'legend',
+test('getEndlessWaveConfig follows the adjusted wave tiers (1-39) and scales level +1/wave at 40+ then ball count +1 after Lv50', () => {
+  // 1-3: Lv1 common x4
+  assert.deepEqual(getEndlessWaveConfig(1, BALL_CATALOG), {
+    wave: 1,
+    rarity: 'common',
     enemyCount: 4,
-    enemyLevel: 45,
+    enemyLevel: 1,
+    groups: [{ rarity: 'common', count: 4, level: 1 }],
   });
-  assert.deepEqual(getEndlessWaveConfig(51, withLegend), {
-    wave: 51,
-    rarity: 'legend',
+  assert.deepEqual(getEndlessWaveConfig(3, BALL_CATALOG).enemyLevel, 1);
+
+  // 4-5: Lv10 common x4
+  assert.deepEqual(getEndlessWaveConfig(4, BALL_CATALOG), {
+    wave: 4,
+    rarity: 'common',
+    enemyCount: 4,
+    enemyLevel: 10,
+    groups: [{ rarity: 'common', count: 4, level: 10 }],
+  });
+
+  // 6-9: Lv25 common x4
+  assert.deepEqual(getEndlessWaveConfig(6, BALL_CATALOG), {
+    wave: 6,
+    rarity: 'common',
+    enemyCount: 4,
+    enemyLevel: 25,
+    groups: [{ rarity: 'common', count: 4, level: 25 }],
+  });
+  assert.deepEqual(getEndlessWaveConfig(9, BALL_CATALOG).enemyLevel, 25);
+
+  // 10-14: Lv10 common x2 + uncommon x2
+  assert.deepEqual(getEndlessWaveConfig(10, BALL_CATALOG), {
+    wave: 10,
+    rarity: 'uncommon',
+    enemyCount: 4,
+    enemyLevel: 10,
+    groups: [
+      { rarity: 'common', count: 2, level: 10 },
+      { rarity: 'uncommon', count: 2, level: 10 },
+    ],
+  });
+
+  // 15-19: Lv25 common x2 + uncommon x2
+  assert.deepEqual(getEndlessWaveConfig(15, BALL_CATALOG), {
+    wave: 15,
+    rarity: 'uncommon',
+    enemyCount: 4,
+    enemyLevel: 25,
+    groups: [
+      { rarity: 'common', count: 2, level: 25 },
+      { rarity: 'uncommon', count: 2, level: 25 },
+    ],
+  });
+
+  // 20-24: Lv20 common x8
+  assert.deepEqual(getEndlessWaveConfig(20, BALL_CATALOG), {
+    wave: 20,
+    rarity: 'common',
+    enemyCount: 8,
+    enemyLevel: 20,
+    groups: [{ rarity: 'common', count: 8, level: 20 }],
+  });
+
+  // 25-29: Lv20 rare x8
+  assert.deepEqual(getEndlessWaveConfig(25, BALL_CATALOG), {
+    wave: 25,
+    rarity: 'rare',
+    enemyCount: 8,
+    enemyLevel: 20,
+    groups: [{ rarity: 'rare', count: 8, level: 20 }],
+  });
+
+  // 30-34: Lv10 super_rare x4
+  assert.deepEqual(getEndlessWaveConfig(30, BALL_CATALOG), {
+    wave: 30,
+    rarity: 'super_rare',
+    enemyCount: 4,
+    enemyLevel: 10,
+    groups: [{ rarity: 'super_rare', count: 4, level: 10 }],
+  });
+
+  // 35-39: Lv25 super_rare x4
+  assert.deepEqual(getEndlessWaveConfig(35, BALL_CATALOG), {
+    wave: 35,
+    rarity: 'super_rare',
+    enemyCount: 4,
+    enemyLevel: 25,
+    groups: [{ rarity: 'super_rare', count: 4, level: 25 }],
+  });
+  assert.deepEqual(getEndlessWaveConfig(39, BALL_CATALOG).enemyLevel, 25);
+
+  // 40-64: super_rare x4, level +1 per wave (40 -> Lv26, ..., 64 -> Lv50)
+  assert.deepEqual(getEndlessWaveConfig(40, BALL_CATALOG), {
+    wave: 40,
+    rarity: 'super_rare',
+    enemyCount: 4,
+    enemyLevel: 26,
+    groups: [{ rarity: 'super_rare', count: 4, level: 26 }],
+  });
+  assert.deepEqual(getEndlessWaveConfig(64, BALL_CATALOG), {
+    wave: 64,
+    rarity: 'super_rare',
+    enemyCount: 4,
+    enemyLevel: 50,
+    groups: [{ rarity: 'super_rare', count: 4, level: 50 }],
+  });
+
+  // 65+: stays Lv50 super_rare and adds +1 ball per wave
+  assert.deepEqual(getEndlessWaveConfig(65, BALL_CATALOG), {
+    wave: 65,
+    rarity: 'super_rare',
     enemyCount: 5,
-    enemyLevel: 45,
+    enemyLevel: 50,
+    groups: [{ rarity: 'super_rare', count: 5, level: 50 }],
+  });
+  assert.deepEqual(getEndlessWaveConfig(69, BALL_CATALOG), {
+    wave: 69,
+    rarity: 'super_rare',
+    enemyCount: 9,
+    enemyLevel: 50,
+    groups: [{ rarity: 'super_rare', count: 9, level: 50 }],
   });
 });
 
-test('buildEndlessEnemySpecs applies solo stats and party scaling (HP * x, ATK * (x / 2))', () => {
+test('buildEndlessEnemySpecs builds mixed waves, 8-enemy waves, and applies party scaling (HP * x, ATK * (x / 2))', () => {
   const soloW1 = buildEndlessEnemySpecs(1, BALL_CATALOG, { partySize: 1, rng: () => 0 });
   assert.equal(soloW1.length, 4);
   assert.equal(soloW1[0].id, 'sponge_ball');
   assert.equal(soloW1[0].level, 1);
   assert.equal(soloW1[0].hp, 10);
   assert.equal(soloW1[0].atk, 1);
+
+  // Wave 10: 2 common + 2 uncommon at Lv10
+  const soloW10 = buildEndlessEnemySpecs(10, BALL_CATALOG, { partySize: 1, rng: () => 0 });
+  assert.equal(soloW10.length, 4);
+  assert.equal(soloW10[0].rarity, 'common');
+  assert.equal(soloW10[1].rarity, 'common');
+  assert.equal(soloW10[2].rarity, 'uncommon');
+  assert.equal(soloW10[3].rarity, 'uncommon');
+  assert.ok(soloW10.every((u) => u.level === 10));
+
+  // Wave 20: 8 common Lv20
+  const soloW20 = buildEndlessEnemySpecs(20, BALL_CATALOG, { partySize: 1, rng: () => 0 });
+  assert.equal(soloW20.length, 8);
+  assert.ok(soloW20.every((u) => u.rarity === 'common' && u.level === 20));
 
   // Party of 3: HP * 3, ATK * 1.5
   const party3W1 = buildEndlessEnemySpecs(1, BALL_CATALOG, { partySize: 3, rng: () => 0 });
@@ -87,11 +180,11 @@ test('buildEndlessEnemySpecs applies solo stats and party scaling (HP * x, ATK *
   assert.equal(party3W1[0].atk, 1.5);
   assert.equal(party3W1[0].baseAtk, 1.5);
 
-  // Party of 4 at Wave 41: 5 super_rare Lv.45 enemies, HP * 4, ATK * 2
-  const party4W41 = buildEndlessEnemySpecs(41, BALL_CATALOG, { partySize: 4, rng: () => 0 });
-  assert.equal(party4W41.length, 5);
-  assert.equal(party4W41[0].rarity, 'super_rare');
-  assert.equal(party4W41[0].level, 45);
+  // Party of 4 at Wave 65: 5 super_rare Lv.50 enemies
+  const party4W65 = buildEndlessEnemySpecs(65, BALL_CATALOG, { partySize: 4, rng: () => 0 });
+  assert.equal(party4W65.length, 5);
+  assert.equal(party4W65[0].rarity, 'super_rare');
+  assert.equal(party4W65[0].level, 50);
 });
 
 test('getJstSaturdayWeekKey resets precisely at Saturday 00:00 JST', () => {
@@ -133,14 +226,14 @@ test('rankEndlessLeaderboard ranks real players up to 5th place with ties allowe
   );
 });
 
-test('computeUnclaimedEndlessRewards grants Rank 1-5 rewards accurately (1st: Titan Drill + 200k, 2nd: 200k, 3rd: 100k, 4th: 50k, 5th: 10k)', () => {
+test('computeUnclaimedEndlessRewards grants Rank 1-5 rewards accurately (1st: Titan Drill + 200k, 2nd: 100k, 3rd: 50k, 4th: 25k, 5th: 10k)', () => {
   assert.deepEqual(
     listEndlessRankRewards().map((r) => ({ rank: r.rank, coins: r.coins, ballId: r.ballId })),
     [
       { rank: 1, coins: 200000, ballId: 'titan_drill_ball' },
-      { rank: 2, coins: 200000, ballId: null },
-      { rank: 3, coins: 100000, ballId: null },
-      { rank: 4, coins: 50000, ballId: null },
+      { rank: 2, coins: 100000, ballId: null },
+      { rank: 3, coins: 50000, ballId: null },
+      { rank: 4, coins: 25000, ballId: null },
       { rank: 5, coins: 10000, ballId: null },
     ]
   );
@@ -175,18 +268,18 @@ test('computeUnclaimedEndlessRewards grants Rank 1-5 rewards accurately (1st: Ti
   assert.equal(v2Rewards[0].coins, 200000);
   assert.equal(v2Rewards[0].ballId, ENDLESS_FIRST_PLACE_BALL_ID);
 
-  // 3rd -> 100,000 coins, no ball
+  // 3rd -> 50,000 coins, no ball
   const v3Rewards = computeUnclaimedEndlessRewards(entries, 'v3', [], '2026-04-11');
   assert.equal(v3Rewards.length, 1);
   assert.equal(v3Rewards[0].rank, 3);
-  assert.equal(v3Rewards[0].coins, 100000);
+  assert.equal(v3Rewards[0].coins, 50000);
   assert.equal(v3Rewards[0].ballId, null);
 
-  // 4th -> 50,000 coins, no ball
+  // 4th -> 25,000 coins, no ball
   const v4Rewards = computeUnclaimedEndlessRewards(entries, 'v4', [], '2026-04-11');
   assert.equal(v4Rewards.length, 1);
   assert.equal(v4Rewards[0].rank, 4);
-  assert.equal(v4Rewards[0].coins, 50000);
+  assert.equal(v4Rewards[0].coins, 25000);
   assert.equal(v4Rewards[0].ballId, null);
 
   // 5th -> 10,000 coins, no ball
@@ -200,7 +293,7 @@ test('computeUnclaimedEndlessRewards grants Rank 1-5 rewards accurately (1st: Ti
   const v6Rewards = computeUnclaimedEndlessRewards(entries, 'v6', [], '2026-04-11');
   assert.equal(v6Rewards.length, 0);
 
-  // Explicit 2nd place check (no tie at 1st)
+  // Explicit 2nd place check (no tie at 1st) -> 100,000 coins
   const noTieWeek = [
     { weekId: '2026-04-04', visitorId: 'v1', username: 'A', bestWave: 40, updatedAtMs: 100 },
     { weekId: '2026-04-04', visitorId: 'v2', username: 'B', bestWave: 30, updatedAtMs: 120 },
@@ -208,7 +301,7 @@ test('computeUnclaimedEndlessRewards grants Rank 1-5 rewards accurately (1st: Ti
   const rank2Rewards = computeUnclaimedEndlessRewards(noTieWeek, 'v2', [], '2026-04-11');
   assert.equal(rank2Rewards.length, 1);
   assert.equal(rank2Rewards[0].rank, 2);
-  assert.equal(rank2Rewards[0].coins, 200000);
+  assert.equal(rank2Rewards[0].coins, 100000);
   assert.equal(rank2Rewards[0].ballId, null);
 });
 

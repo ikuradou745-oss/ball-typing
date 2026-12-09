@@ -497,7 +497,7 @@ test('party endless mode scales enemy HP*x / ATK*(x/2), restores allies to full 
   assert.equal(clearRes.nextWave, 2);
   assert.equal(battle.wave, 2);
   assert.equal(battle.playerTeam[0].hp, battle.playerTeam[0].maxHp);
-  assert.equal(battle.enemyTeam[0].level, 5);
+  assert.equal(battle.enemyTeam[0].level, 1);
 });
 
 test('getPartyHighestRarity honors persisted member.highestRarity when ownedBalls is omitted', () => {
