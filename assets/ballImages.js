@@ -400,6 +400,141 @@ function createRivalBallSvg() {
   `.trim();
 }
 
+export const CLONE_BALL_ID_SUFFIX = '__clone';
+
+export function isClonedBallId(ballId) {
+  return typeof ballId === 'string' && ballId.endsWith(CLONE_BALL_ID_SUFFIX);
+}
+
+export function getBaseBallId(ballId) {
+  if (typeof ballId !== 'string') return '';
+  return isClonedBallId(ballId)
+    ? ballId.slice(0, ballId.length - CLONE_BALL_ID_SUFFIX.length)
+    : ballId;
+}
+
+export function toClonedBallId(ballId) {
+  const baseId = getBaseBallId(ballId);
+  return baseId ? `${baseId}${CLONE_BALL_ID_SUFFIX}` : '';
+}
+
+export function resolveBallSpec(ballId, catalog = BALL_CATALOG) {
+  if (typeof ballId !== 'string' || !ballId || !catalog || typeof catalog !== 'object') return null;
+  if (catalog[ballId]) {
+    return {
+      ...catalog[ballId],
+      baseBallId: catalog[ballId].id,
+      isCloned: false,
+    };
+  }
+  if (!isClonedBallId(ballId)) return null;
+  const baseId = getBaseBallId(ballId);
+  const base = catalog[baseId];
+  if (!base) return null;
+  return {
+    ...base,
+    id: ballId,
+    baseBallId: base.id,
+    isCloned: true,
+  };
+}
+
+function createShieldBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <circle cx="32" cy="32" r="27" fill="#3B82F6" stroke="#000000" stroke-width="4" />
+      <path d="M10 38 A24 24 0 0 0 54 38 A26 22 0 0 1 10 38 Z" fill="#1D4ED8" opacity="0.58" />
+      <circle cx="28" cy="25" r="17" fill="#93C5FD" opacity="0.4" />
+      <!-- Knight emblem shield -->
+      <path d="M32 14 L46 20 V33 C46 42.5 39.5 49.5 32 52.5 C24.5 49.5 18 42.5 18 33 V20 Z" fill="#E2E8F0" stroke="#000000" stroke-width="3.2" stroke-linejoin="round" />
+      <path d="M32 17.5 L42.5 22 V32.5 C42.5 39.8 37.8 45.4 32 48 V17.5 Z" fill="#94A3B8" opacity="0.5" />
+      <path d="M32 22 L38.5 25 V33 C38.5 38.2 35.5 42.2 32 44 C28.5 42.2 25.5 38.2 25.5 33 V25 Z" fill="#38BDF8" stroke="#000000" stroke-width="2" stroke-linejoin="round" />
+      <path d="M32 27.5 V38.5 M27.5 32.5 H36.5" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" />
+      <ellipse cx="20" cy="14.5" rx="6.2" ry="2.8" transform="rotate(-24 20 14.5)" fill="#FFFFFF" opacity="0.82" />
+    </svg>
+  `.trim();
+}
+
+function createAxeBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <circle cx="30" cy="34" r="24" fill="#DC2626" stroke="#000000" stroke-width="4" />
+      <path d="M10 40 A21 21 0 0 0 50 40 A23 19 0 0 1 10 40 Z" fill="#7F1D1D" opacity="0.6" />
+      <circle cx="26" cy="27" r="15" fill="#FCA5A5" opacity="0.38" />
+      <!-- Battle axe -->
+      <g transform="rotate(-32 34 30)">
+        <rect x="31.5" y="10" width="5" height="44" rx="2.2" fill="#92400E" stroke="#000000" stroke-width="2.4" />
+        <path d="M34 12 C45 10 53 16 53 25 C53 33 45 38 34 33 Z" fill="#E2E8F0" stroke="#000000" stroke-width="2.8" stroke-linejoin="round" />
+        <path d="M46 14 C50 18 51 28 45 33" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" />
+        <path d="M32 13 C24 12 19 16 19 22 C19 28 24 31 32 29 Z" fill="#CBD5E1" stroke="#000000" stroke-width="2.6" stroke-linejoin="round" />
+        <circle cx="34" cy="23" r="3" fill="#F6C116" stroke="#000000" stroke-width="1.8" />
+      </g>
+      <ellipse cx="19" cy="20" rx="5.5" ry="2.6" transform="rotate(-24 19 20)" fill="#FFFFFF" opacity="0.82" />
+    </svg>
+  `.trim();
+}
+
+function createIronBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <!-- 8 directional iron spikes peeking from rim -->
+      <polygon points="32,1 36,11 28,11" fill="#E2E8F0" stroke="#000000" stroke-width="2.2" stroke-linejoin="round" />
+      <polygon points="32,63 36,53 28,53" fill="#94A3B8" stroke="#000000" stroke-width="2.2" stroke-linejoin="round" />
+      <polygon points="1,32 11,28 11,36" fill="#CBD5E1" stroke="#000000" stroke-width="2.2" stroke-linejoin="round" />
+      <polygon points="63,32 53,28 53,36" fill="#CBD5E1" stroke="#000000" stroke-width="2.2" stroke-linejoin="round" />
+      <polygon points="10,10 19,14 14,19" fill="#E2E8F0" stroke="#000000" stroke-width="2" stroke-linejoin="round" />
+      <polygon points="54,10 50,19 45,14" fill="#CBD5E1" stroke="#000000" stroke-width="2" stroke-linejoin="round" />
+      <polygon points="10,54 14,45 19,50" fill="#94A3B8" stroke="#000000" stroke-width="2" stroke-linejoin="round" />
+      <polygon points="54,54 45,50 50,45" fill="#94A3B8" stroke="#000000" stroke-width="2" stroke-linejoin="round" />
+      <!-- Heavy forged iron sphere -->
+      <circle cx="32" cy="32" r="23" fill="#64748B" stroke="#000000" stroke-width="4" />
+      <path d="M13 38 A20 20 0 0 0 51 38 A22 18 0 0 1 13 38 Z" fill="#1E293B" opacity="0.65" />
+      <circle cx="27" cy="25" r="14" fill="#CBD5E1" opacity="0.48" />
+      <!-- Riveted steel band -->
+      <path d="M10 32 H54" stroke="#334155" stroke-width="4.5" />
+      <circle cx="18" cy="32" r="2.2" fill="#E2E8F0" stroke="#000000" stroke-width="1.2" />
+      <circle cx="32" cy="32" r="3" fill="#F8FAFC" stroke="#000000" stroke-width="1.4" />
+      <circle cx="46" cy="32" r="2.2" fill="#E2E8F0" stroke="#000000" stroke-width="1.2" />
+      <ellipse cx="22" cy="18.5" rx="6" ry="2.8" transform="rotate(-24 22 18.5)" fill="#FFFFFF" opacity="0.88" />
+    </svg>
+  `.trim();
+}
+
+function createYellowLaserBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <circle cx="32" cy="32" r="27" fill="#FACC15" stroke="#000000" stroke-width="4" />
+      <path d="M10 38 A24 24 0 0 0 54 38 A26 22 0 0 1 10 38 Z" fill="#CA8A04" opacity="0.58" />
+      <circle cx="32" cy="32" r="19" fill="#FEF08A" opacity="0.55" />
+      <!-- Thunder laser emitter ring -->
+      <circle cx="32" cy="32" r="13.5" fill="#111827" stroke="#000000" stroke-width="2.5" />
+      <circle cx="32" cy="32" r="9.2" fill="#F59E0B" stroke="#FEF9C3" stroke-width="2" />
+      <!-- Lightning bolt core -->
+      <polygon points="34,24 27,33 32,33 30,40 37,31 32,31" fill="#FFFFFF" stroke="#000000" stroke-width="1.2" stroke-linejoin="round" />
+      <!-- High-voltage beam flares -->
+      <path d="M7 32 L17.5 32 M46.5 32 L59 32" stroke="#FEF9C3" stroke-width="4.4" stroke-linecap="round" />
+      <path d="M47 24 L57 19 M47 40 L57 45" stroke="#FDE047" stroke-width="2.8" stroke-linecap="round" />
+      <ellipse cx="20" cy="15" rx="6.8" ry="3.2" transform="rotate(-25 20 15)" fill="#FFFFFF" opacity="0.88" />
+    </svg>
+  `.trim();
+}
+
+function createFrostBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <circle cx="32" cy="32" r="27" fill="#67E8F9" stroke="#000000" stroke-width="4" />
+      <path d="M10 38 A24 24 0 0 0 54 38 A26 22 0 0 1 10 38 Z" fill="#0891B2" opacity="0.55" />
+      <circle cx="28" cy="25" r="17" fill="#ECFEFF" opacity="0.55" />
+      <!-- Crisp ice crystal snowflake -->
+      <path d="M32 14 V50 M16.4 23 L47.6 41 M47.6 23 L16.4 41" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round" />
+      <path d="M28 18 L32 22 L36 18 M28 46 L32 42 L36 46" fill="none" stroke="#0E7490" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M19 27 L23 26.5 L21 22.5 M45 37 L41 37.5 L43 41.5" fill="none" stroke="#0E7490" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+      <circle cx="32" cy="32" r="5.2" fill="#BAE6FD" stroke="#0E7490" stroke-width="2.2" />
+      <ellipse cx="20.5" cy="15" rx="6.5" ry="3" transform="rotate(-25 20.5 15)" fill="#FFFFFF" opacity="0.9" />
+    </svg>
+  `.trim();
+}
+
 export const BALL_CATALOG = {
   sponge_ball: {
     id: 'sponge_ball',
@@ -610,6 +745,76 @@ export const BALL_CATALOG = {
     abilityTitle: '特殊能力',
     ability: '5回に1度、攻撃時に「炎攻撃（1.5倍＋2T火：毎T1ダメ）」「氷攻撃（3T氷：毎T0.8ダメ＋35%行動不能）」「雷攻撃（1.3倍＋1Tスタン：行動不能）」の順番で自動発動する。',
     svg: createMagicianBallSvg(),
+  },
+  shield_ball: {
+    id: 'shield_ball',
+    name: '盾ボール',
+    rarity: 'super_rare',
+    level: 1,
+    hp: 24,
+    atk: 1.5,
+    attributes: [],
+    piercing: false,
+    isPhysical: true,
+    abilityTitle: '特殊能力',
+    ability: '3ターンに1度、自分に5HPのシールドを貼る。（シールドは永続だがダメージで削れる）',
+    svg: createShieldBallSvg(),
+  },
+  axe_ball: {
+    id: 'axe_ball',
+    name: '斧ボール',
+    rarity: 'super_rare',
+    level: 1,
+    hp: 21,
+    atk: 2.1,
+    attributes: [],
+    piercing: false,
+    isPhysical: true,
+    abilityTitle: '特殊能力',
+    ability: '4ターンに1度、2ターンの間、自分の攻撃力ダメージバフを1.75倍にする。',
+    svg: createAxeBallSvg(),
+  },
+  iron_ball: {
+    id: 'iron_ball',
+    name: '鉄ボール',
+    rarity: 'legend',
+    level: 1,
+    hp: 25,
+    atk: 3,
+    attributes: [],
+    piercing: false,
+    isPhysical: true,
+    abilityTitle: '特殊能力',
+    ability: '3ターンに1度、鉄のスパイクを8方向に出して攻撃させる（スパイク1つの攻撃力は、鉄ボールの攻撃力÷3）。',
+    svg: createIronBallSvg(),
+  },
+  yellow_laser_ball: {
+    id: 'yellow_laser_ball',
+    name: 'イエローレーザーボール',
+    rarity: 'legend',
+    level: 1,
+    hp: 23.5,
+    atk: 2.9,
+    attributes: ['貫通'],
+    piercing: true,
+    isPhysical: false,
+    abilityTitle: '特殊能力（属性：貫通）',
+    ability: '手持ちにレッドレーザーボールがあると攻撃力とHPが1.5倍になる。さらに6ターンに1度、雷レーザーを発射し、敵を1ターンスタンさせる。',
+    svg: createYellowLaserBallSvg(),
+  },
+  frost_ball: {
+    id: 'frost_ball',
+    name: 'フロストボール',
+    rarity: 'legend',
+    level: 1,
+    hp: 26,
+    atk: 2.2,
+    attributes: [],
+    piercing: false,
+    isPhysical: true,
+    abilityTitle: '特殊能力',
+    ability: '敵に攻撃するごとに「寒気」ゲージを0.25上げ（最大1）、1になると敵が2ターン凍って行動不能になる。（凍っている間は寒気はたまらない）',
+    svg: createFrostBallSvg(),
   },
   titan_drill_ball: {
     id: 'titan_drill_ball',

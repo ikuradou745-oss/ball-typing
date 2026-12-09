@@ -22,6 +22,7 @@ import {
   getPartyHighestRarity,
   groupUnitsIntoRows,
   normalizeStaticPartyRoom,
+  sanitizeBallLevels,
   sanitizePartyRoomName,
   simulatePartyCombatRound,
   stripUndefinedDeep,
@@ -75,10 +76,19 @@ test('party highest rarity and enemy count scale across all party members', () =
   assert.ok(TYPING_WORDS.some((w) => w.romaji === battle.currentWord.romaji));
 });
 
-test('buildPartyEnemyTeamBalls falls back safely if requested rarity has no balls', () => {
-  const enemies = buildPartyEnemyTeamBalls(5, 'legend', BALL_CATALOG, () => 0);
-  assert.equal(enemies.length, 5);
-  for (const ball of enemies) {
+test('buildPartyEnemyTeamBalls spawns legend balls when present and falls back safely if requested rarity has no balls', () => {
+  const legendEnemies = buildPartyEnemyTeamBalls(5, 'legend', BALL_CATALOG, () => 0);
+  assert.equal(legendEnemies.length, 5);
+  for (const ball of legendEnemies) {
+    assert.equal(ball.rarity, 'legend');
+  }
+
+  const catalogWithoutLegend = Object.fromEntries(
+    Object.entries(BALL_CATALOG).filter(([, ball]) => ball.rarity !== 'legend')
+  );
+  const fallbackEnemies = buildPartyEnemyTeamBalls(5, 'legend', catalogWithoutLegend, () => 0);
+  assert.equal(fallbackEnemies.length, 5);
+  for (const ball of fallbackEnemies) {
     assert.equal(ball.rarity, 'super_rare');
   }
 });
@@ -500,14 +510,32 @@ test('party endless mode scales enemy HP*x / ATK*(x/2), restores allies to full 
   assert.equal(battle.enemyTeam[0].level, 1);
 });
 
-test('getPartyHighestRarity honors persisted member.highestRarity when ownedBalls is omitted', () => {
+test('getPartyHighestRarity honors persisted member.highestRarity when ownedBalls is omitted, and gates Legend < 6 when ownedBalls is provided', () => {
   const memberFromFirestore = {
     memberId: 'm1',
     username: 'A',
     equippedBalls: ['sponge_ball'],
     highestRarity: 'legend',
   };
-  assert.equal(getPartyHighestRarity([memberFromFirestore], BALL_CATALOG), 'super_rare');
+  assert.equal(getPartyHighestRarity([memberFromFirestore], BALL_CATALOG), 'legend');
+
+  const memberUnderSixLegends = {
+    memberId: 'm2',
+    username: 'B',
+    ownedBalls: ['iron_ball', 'frost_ball'],
+    ballCounts: { iron_ball: 2, frost_ball: 1 },
+    equippedBalls: ['iron_ball'],
+  };
+  assert.equal(getPartyHighestRarity([memberUnderSixLegends], BALL_CATALOG), 'super_rare');
+
+  const memberAtSixLegends = {
+    memberId: 'm3',
+    username: 'C',
+    ownedBalls: ['iron_ball', 'iron_ball__clone'],
+    ballCounts: { iron_ball: 4, iron_ball__clone: 2 },
+    equippedBalls: ['iron_ball__clone'],
+  };
+  assert.equal(getPartyHighestRarity([memberAtSixLegends], BALL_CATALOG), 'legend');
 });
 
 test('Party VS never spawns unique or excludeFromVs balls even when members equip Titan Drill', () => {
@@ -591,4 +619,138 @@ test('static party battle finish transitions cleanly back to waiting and support
   assert.equal(endlessStart.nextDoc.battle.wave, 1);
   assert.equal(endlessStart.nextDoc.eventSeq, roomDoc.eventSeq + 1);
 });
+
+test('party mode supports cloned balls, Red+Yellow synergy, iron spikes, shield, axe, and frost freeze', () => {
+  const battle = createPartyBattleState(
+    {
+      members: [
+        {
+          memberId: 'm1',
+          username: 'A',
+          ownedBalls: ['yellow_laser_ball', 'red_laser_ball__clone', 'shield_ball', 'iron_ball'],
+          ballCounts: { yellow_laser_ball: 1, red_laser_ball__clone: 1, shield_ball: 1, iron_ball: 1 },
+          equippedBalls: ['yellow_laser_ball', 'red_laser_ball__clone', 'shield_ball', 'iron_ball'],
+        },
+      ],
+    },
+    BALL_CATALOG,
+    'pb_new_balls',
+    () => 0
+  );
+
+  // Yellow Laser gets 1.5x HP and ATK when Red Laser (even cloned) is on the team
+  const yellow = battle.playerTeam[0];
+  assert.equal(yellow.yellowSynergyActive, true);
+  assert.equal(yellow.maxHp, 35.25);
+  assert.equal(yellow.atk, 4.35);
+  assert.equal(battle.playerTeam[1].ballId, 'red_laser_ball__clone');
+  assert.equal(battle.playerTeam[1].isCloned, true);
+
+  // Iron Ball fires 8 spikes on turn 3 in party simulation
+  const ironBattle = createPartyBattleState(
+    {
+      members: [
+        {
+          memberId: 'm1',
+          username: 'A',
+          equippedBalls: ['iron_ball', 'frost_ball'],
+        },
+      ],
+    },
+    BALL_CATALOG,
+    'pb_iron_frost',
+    () => 0
+  );
+  ironBattle.enemyTeam[0].maxHp = 300;
+  ironBattle.enemyTeam[0].hp = 300;
+  ironBattle.enemyTeam[0].atk = 0;
+  ironBattle.enemyTeam[1].maxHp = 300;
+  ironBattle.enemyTeam[1].hp = 300;
+  ironBattle.enemyTeam[1].atk = 0;
+
+  let sawSpikes = false;
+  for (let i = 0; i < 3; i++) {
+    const res = simulatePartyCombatRound(ironBattle, {
+      typingMultiplier: 1,
+      hadMistake: false,
+      actorName: 'A',
+      rng: () => 0.99,
+    });
+    if (res.events.some((ev) => ev.type === 'iron_spikes')) {
+      sawSpikes = true;
+    }
+  }
+  assert.equal(sawSpikes, true);
+
+  // Frost Ball builds chill and freezes on 4th hit
+  const frostBattle = createPartyBattleState(
+    {
+      members: [
+        {
+          memberId: 'm1',
+          username: 'A',
+          equippedBalls: ['frost_ball'],
+        },
+      ],
+    },
+    BALL_CATALOG,
+    'pb_frost',
+    () => 0
+  );
+  frostBattle.enemyTeam[0].maxHp = 300;
+  frostBattle.enemyTeam[0].hp = 300;
+  frostBattle.enemyTeam[0].atk = 1;
+
+  for (let i = 0; i < 3; i++) {
+    simulatePartyCombatRound(frostBattle, {
+      typingMultiplier: 1,
+      hadMistake: false,
+      actorName: 'A',
+      rng: () => 0.99,
+    });
+  }
+  assert.equal(frostBattle.enemyTeam[0].chillGauge, 0.75);
+
+  const fourth = simulatePartyCombatRound(frostBattle, {
+    typingMultiplier: 1,
+    hadMistake: false,
+    actorName: 'A',
+    rng: () => 0.99,
+  });
+  assert.equal(
+    fourth.events.some((ev) => ev.type === 'attack_hit' && ev.chillRes?.frozeTriggered === true),
+    true
+  );
+  // Enemy was frozen immediately on its turn in round 4 (skipped turn 1 of 2)
+  assert.equal(
+    fourth.events.some((ev) => ev.type === 'attack_hit' && !ev.isPlayerAttacker),
+    false
+  );
+  assert.equal(frostBattle.enemyTeam[0].frostFreezeTurns, 1);
+
+  // Round 5: enemy skips turn 2 of 2; chill remains 0 while frozen
+  const fifth = simulatePartyCombatRound(frostBattle, {
+    typingMultiplier: 1,
+    hadMistake: false,
+    actorName: 'A',
+    rng: () => 0.99,
+  });
+  assert.equal(
+    fifth.events.some((ev) => ev.type === 'attack_hit' && !ev.isPlayerAttacker),
+    false
+  );
+  assert.equal(frostBattle.enemyTeam[0].frostFreezeTurns, 0);
+  assert.equal(frostBattle.enemyTeam[0].chillGauge, 0);
+
+  // sanitizeBallLevels caps at 40 keys and prioritizes equipped cloned/original IDs
+  const manyLevels = {};
+  for (const id of Object.keys(BALL_CATALOG)) {
+    manyLevels[id] = 3;
+    manyLevels[`${id}__clone`] = 5;
+  }
+  const sanitizedLevels = sanitizeBallLevels(manyLevels, BALL_CATALOG, ['iron_ball__clone']);
+  assert.ok(Object.keys(sanitizedLevels).length <= 40);
+  assert.equal(sanitizedLevels.iron_ball__clone, 5);
+});
+
 

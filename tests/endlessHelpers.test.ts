@@ -22,7 +22,7 @@ import {
 
 test('getImplementedEndlessRarities excludes unique and lists implemented non-unique tiers', () => {
   const rarities = getImplementedEndlessRarities(BALL_CATALOG);
-  assert.deepEqual(rarities, ['common', 'uncommon', 'rare', 'super_rare']);
+  assert.deepEqual(rarities, ['common', 'uncommon', 'rare', 'super_rare', 'legend']);
   assert.equal(rarities.includes('unique'), false);
 });
 

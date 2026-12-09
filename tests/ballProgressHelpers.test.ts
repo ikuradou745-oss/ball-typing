@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BALL_CATALOG, FLOWER_UNIT_SVG, WOOD_WALL_SVG } from '../assets/ballImages.js';
 import {
+  LEGEND_EVERY_MATCH_OWNED_THRESHOLD,
   advancePityOnBattleWin,
   deserializeBattleState,
   getGuaranteedPityRarity,
@@ -342,6 +343,142 @@ test('pickVsEnemyBallForUnit never returns unique or excludeFromVs balls in VS m
     assert.notEqual(picked.id, 'titan_drill_ball');
     assert.equal(picked.rarity, 'super_rare');
   }
-  // Guaranteed pity should also ignore unimplemented/unique tiers
-  assert.equal(getGuaranteedPityRarity(profileWithTitan, BALL_CATALOG), null);
+  // With Legend balls implemented and 6 Super Rare balls + 250 pity wins, Legend pity guarantees Legend!
+  assert.equal(getGuaranteedPityRarity(profileWithTitan, BALL_CATALOG), 'legend');
 });
+
+test('Legend enemies require 6+ owned Legend balls to spawn every match; < 6 uses Super Rare base + chance/pity', () => {
+  const twoLegendProfile = {
+    ownedBalls: ['iron_ball', 'frost_ball', 'magician_ball'],
+    ballCounts: { iron_ball: 1, frost_ball: 1, magician_ball: 6 },
+    pityWins: { rare: 0, super_rare: 0, legend: 12 },
+  };
+  assert.equal(LEGEND_EVERY_MATCH_OWNED_THRESHOLD, 6);
+
+  // Even when fielding a Legend ball, roll 0.5 does NOT spawn Legend when owning < 6 Legends
+  const normalRoll = pickVsEnemyBallForUnit(
+    BALL_CATALOG.iron_ball,
+    twoLegendProfile,
+    BALL_CATALOG,
+    { rng: () => 0.5 }
+  );
+  assert.equal(normalRoll.rarity, 'super_rare');
+
+  // Roll < 0.005 (0.5%) CAN still roll Legend via Super Rare -> Legend upgrade chance
+  const luckyRoll = pickVsEnemyBallForUnit(
+    BALL_CATALOG.iron_ball,
+    twoLegendProfile,
+    BALL_CATALOG,
+    { rng: () => 0.001 }
+  );
+  assert.equal(luckyRoll.rarity, 'legend');
+
+  // Guide and pity stay targeting Legend until 6 Legend balls are owned
+  const guideBeforeSix = getNextBallGuideSummary(
+    twoLegendProfile.ownedBalls,
+    twoLegendProfile.ballCounts,
+    twoLegendProfile.pityWins,
+    BALL_CATALOG
+  );
+  assert.equal(guideBeforeSix.nextRarity, 'legend');
+  assert.equal(guideBeforeSix.legendEveryMatchUnlocked, false);
+  assert.equal(guideBeforeSix.activeChancePercent, 0.5);
+
+  const incrementedPity = advancePityOnBattleWin(
+    twoLegendProfile,
+    [{ rarity: 'super_rare', isWall: false }],
+    BALL_CATALOG
+  );
+  assert.equal(incrementedPity.legend, 13);
+
+  // Owning 6 Legend balls (including cloned Legend variants) unlocks Legend every match
+  const sixLegendProfile = {
+    ownedBalls: ['iron_ball', 'iron_ball__clone'],
+    ballCounts: { iron_ball: 4, iron_ball__clone: 2 },
+    pityWins: { rare: 0, super_rare: 0, legend: 0 },
+  };
+  const everyMatchPick = pickVsEnemyBallForUnit(
+    BALL_CATALOG.iron_ball,
+    sixLegendProfile,
+    BALL_CATALOG,
+    { rng: () => 0.5 }
+  );
+  assert.equal(everyMatchPick.rarity, 'legend');
+
+  const guideAtSix = getNextBallGuideSummary(
+    sixLegendProfile.ownedBalls,
+    sixLegendProfile.ballCounts,
+    sixLegendProfile.pityWins,
+    BALL_CATALOG
+  );
+  assert.equal(guideAtSix.legendEveryMatchUnlocked, true);
+  assert.equal(guideAtSix.nextRarity, null);
+});
+
+test('serializeBattleState and deserializeBattleState preserve cloned ballIds and shield/axe/chill/synergy state', () => {
+  const sampleBattle = {
+    playerTeam: [
+      {
+        uid: 'p_0',
+        ballId: 'shield_ball__clone',
+        isCloned: true,
+        name: '盾ボール',
+        rarity: 'super_rare',
+        level: 3,
+        maxHp: 25,
+        hp: 20,
+        atk: 1.5,
+        shieldHp: 5,
+        dead: false,
+      },
+      {
+        uid: 'p_1',
+        ballId: 'yellow_laser_ball',
+        name: 'イエローレーザーボール',
+        rarity: 'legend',
+        level: 1,
+        maxHp: 35.25,
+        hp: 35.25,
+        atk: 4.35,
+        piercing: true,
+        isPhysical: false,
+        yellowSynergyActive: true,
+        dead: false,
+      },
+    ],
+    enemyTeam: [
+      {
+        uid: 'e_0',
+        ballId: 'axe_ball',
+        name: '斧ボール',
+        rarity: 'super_rare',
+        level: 1,
+        maxHp: 21,
+        hp: 15,
+        atk: 2.1,
+        atkBuffTurns: 2,
+        atkBuffMultiplier: 1.75,
+        chillGauge: 0.75,
+        frostFreezeTurns: 2,
+        dead: false,
+      },
+    ],
+    currentWord: { kana: 'すし', romaji: 'susi' },
+    typedIndex: 1,
+    turn: 'player',
+  };
+
+  const snapshot = serializeBattleState(sampleBattle, 0);
+  assert.ok(snapshot);
+  const restored = deserializeBattleState(snapshot, BALL_CATALOG, WOOD_WALL_SVG, 'sponge_ball');
+  assert.ok(restored);
+  assert.equal(restored.battleState.playerTeam[0].ballId, 'shield_ball__clone');
+  assert.equal(restored.battleState.playerTeam[0].isCloned, true);
+  assert.equal(restored.battleState.playerTeam[0].shieldHp, 5);
+  assert.equal(restored.battleState.playerTeam[1].yellowSynergyActive, true);
+  assert.equal(restored.battleState.enemyTeam[0].atkBuffTurns, 2);
+  assert.equal(restored.battleState.enemyTeam[0].atkBuffMultiplier, 1.75);
+  assert.equal(restored.battleState.enemyTeam[0].chillGauge, 0.75);
+  assert.equal(restored.battleState.enemyTeam[0].frostFreezeTurns, 2);
+});
+

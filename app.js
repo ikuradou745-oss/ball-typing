@@ -1,15 +1,20 @@
 import './lib/consoleGuard.js';
 import {
   BALL_CATALOG,
+  CLONE_BALL_ID_SUFFIX,
   FLOWER_UNIT_SVG,
   RARITY_ORDER,
   RARITY_STYLES,
   SEED_UNIT_SVG,
   SPROUT_UNIT_SVG,
   WOOD_WALL_SVG,
+  getBaseBallId,
   getCatalogBallsByRarity,
   getNextRarity,
   getVsCatalogBallsByRarity,
+  isClonedBallId,
+  resolveBallSpec,
+  toClonedBallId,
 } from './assets/ballImages.js';
 import {
   PRESENCE_HEARTBEAT_INTERVAL_MS,
@@ -79,8 +84,12 @@ import {
   resetTypingComboForNewWave,
 } from './lib/typingComboHelpers.js';
 import {
+  AXE_BUFF_MULTIPLIER,
   MAGICIAN_SPELLS,
+  SHIELD_BALL_GAIN,
   advanceTreeBallGrowth,
+  applyDamageWithShield,
+  applyFrostChillOnHit,
   applyHealToUnit,
   applyOneShotMistake,
   applyOneShotPerfect,
@@ -88,6 +97,7 @@ import {
   clearTreeGrowthOnDefeat,
   computeBandageAllyHeal,
   computeBandageSelfHeal,
+  computeIronSpikeStrikes,
   computeScaledStatsForLevel,
   computeSpearDeathStrike,
   doesFrontAbilitySkipAttack,
@@ -96,12 +106,17 @@ import {
   formatStat,
   getEffectiveUnitAtk,
   getNextMagicianSpell,
+  hasRedLaserSynergyInTeam,
   processStartOfTurnStatuses,
+  resolveAxeBuffOnTurn,
   resolveEnemyTargetRarity,
   resolveParryOnDefender,
+  resolveShieldGainOnTurn,
   roundStat,
+  shouldTriggerIronSpikes,
   shouldTriggerMagicianSpell,
   shouldTriggerTitanEat,
+  shouldTriggerYellowLaserStun,
   tickEatenUnitsInTeam,
 } from './lib/ballCombatHelpers.js';
 import {
@@ -242,7 +257,7 @@ function clampVolume(value) {
 
 function normalizeOwnedBalls(owned) {
   const valid = Array.isArray(owned)
-    ? owned.filter((id) => typeof id === 'string' && Boolean(BALL_CATALOG[id]))
+    ? owned.filter((id) => typeof id === 'string' && Boolean(resolveBallSpec(id, BALL_CATALOG)))
     : [];
   if (!valid.includes(DEFAULT_BALL_ID)) {
     valid.unshift(DEFAULT_BALL_ID);
@@ -320,23 +335,50 @@ function loadProfile() {
     const screenScale = clampScreenScale(parsed.screenScale);
     const boostInventory = normalizeBoostInventory(parsed.boostInventory);
     const activeCoinBoost = normalizeActiveCoinBoost(parsed.activeCoinBoost);
-    const ownedBalls = normalizeOwnedBalls(parsed.ownedBalls);
-    const ballCounts = normalizeBallCounts(parsed.ballCounts, ownedBalls);
-    const equippedBalls = normalizeEquippedBalls(parsed.equippedBalls, ownedBalls, ballCounts);
+    let ownedBalls = normalizeOwnedBalls(parsed.ownedBalls);
+    let ballCounts = normalizeBallCounts(parsed.ballCounts, ownedBalls);
+    let equippedBalls = normalizeEquippedBalls(parsed.equippedBalls, ownedBalls, ballCounts);
     const pityWins = normalizePityWins(parsed.pityWins);
     const coins = typeof parsed.coins === 'number' ? Math.max(0, Math.floor(parsed.coins)) : 0;
     const ballLevels = parsed.ballLevels && typeof parsed.ballLevels === 'object' ? { ...parsed.ballLevels } : {};
+
+    // Migrate legacy clonedBalls map into distinct `${ballId}__clone` IDs so originals & clones stay separate
+    if (parsed.clonedBalls && typeof parsed.clonedBalls === 'object') {
+      for (const id of Object.keys(parsed.clonedBalls)) {
+        if (parsed.clonedBalls[id] !== true || isClonedBallId(id)) continue;
+        if (!resolveBallSpec(id, BALL_CATALOG) || !ownedBalls.includes(id)) continue;
+        const cloneId = toClonedBallId(id);
+        const origCount = ballCounts[id] || 1;
+        if (!ownedBalls.includes(cloneId)) {
+          ownedBalls.push(cloneId);
+        }
+        ballCounts[cloneId] = (ballCounts[cloneId] || 0) + 1;
+        if (origCount > 1) {
+          ballCounts[id] = origCount - 1;
+        } else if (id !== DEFAULT_BALL_ID) {
+          ownedBalls = ownedBalls.filter((entryId) => entryId !== id);
+          delete ballCounts[id];
+          const eqIdx = equippedBalls.indexOf(id);
+          if (eqIdx !== -1) {
+            equippedBalls = [...equippedBalls];
+            equippedBalls[eqIdx] = cloneId;
+          }
+        }
+        if (typeof ballLevels[cloneId] !== 'number' || ballLevels[cloneId] < 1) {
+          ballLevels[cloneId] = Math.max(1, Math.min(50, Math.floor(Number(ballLevels[id]) || 1)));
+        }
+      }
+      ownedBalls = normalizeOwnedBalls(ownedBalls);
+      ballCounts = normalizeBallCounts(ballCounts, ownedBalls);
+      equippedBalls = normalizeEquippedBalls(equippedBalls, ownedBalls, ballCounts);
+    }
+
     ownedBalls.forEach((id) => {
       if (typeof ballLevels[id] !== 'number' || ballLevels[id] < 1) {
         ballLevels[id] = 1;
       }
     });
     const clonedBalls = {};
-    if (parsed.clonedBalls && typeof parsed.clonedBalls === 'object') {
-      ownedBalls.forEach((id) => {
-        if (parsed.clonedBalls[id] === true) clonedBalls[id] = true;
-      });
-    }
     const endlessBestWave =
       typeof parsed.endlessBestWave === 'number'
         ? Math.max(0, Math.floor(parsed.endlessBestWave))
@@ -1137,16 +1179,20 @@ function createBallCardHTML(ball, footerLabel, options = {}) {
     Array.isArray(ball.attributes) && ball.attributes.length > 0
       ? `<span class="ball-tag ball-tag-attr">${ball.attributes[0]}</span>`
       : '';
-  const cloneBadge = options.isCloned
+  const isCloned = Boolean(options.isCloned ?? ball.isCloned ?? isClonedBallId(ball.id));
+  const showOriginalBadge = options.showOriginalBadge !== false;
+  const variantBadge = isCloned
     ? '<span class="ball-tag ball-clone-tag">複製</span>'
-    : '';
+    : showOriginalBadge
+      ? '<span class="ball-tag ball-original-tag">純正</span>'
+      : '';
   return {
     bg: rarityInfo.cardBg,
     html: `
       <span class="ball-card-top">
         <span class="ball-tag">${rarityInfo.label}</span>
         ${attrBadge}
-        ${cloneBadge}
+        ${variantBadge}
         <span class="ball-tag ball-level-tag">Lv.${ball.level}</span>
       </span>
       <span class="ball-sprite-wrap">
@@ -1163,15 +1209,22 @@ function openBallDetailModal(ball) {
   const displayBall = isOwned ? getBallWithCurrentLevel(ball) : ball;
   const rarityInfo = RARITY_STYLES[displayBall.rarity] || RARITY_STYLES.common;
   const isEquipped = profile.equippedBalls.includes(displayBall.id);
-  const isCloned = isOwned && Boolean(profile.clonedBalls?.[displayBall.id]);
+  const isCloned = Boolean(displayBall.isCloned || isClonedBallId(displayBall.id));
 
-  ballDetailName.textContent = displayBall.name;
+  ballDetailName.textContent = isCloned ? `${displayBall.name}（複製）` : displayBall.name;
   ballDetailHero.style.background = rarityInfo.cardBg;
   ballDetailSprite.innerHTML = displayBall.svg;
   ballDetailRarity.textContent = rarityInfo.label;
   ballDetailLevel.textContent = `Lv.${displayBall.level}`;
   if (ballDetailCloneTag) {
-    ballDetailCloneTag.classList.toggle('hidden', !isCloned);
+    ballDetailCloneTag.classList.remove('ball-clone-tag', 'ball-original-tag');
+    if (isOwned || isCloned) {
+      ballDetailCloneTag.textContent = isCloned ? '複製' : '純正';
+      ballDetailCloneTag.classList.add(isCloned ? 'ball-clone-tag' : 'ball-original-tag');
+      ballDetailCloneTag.classList.remove('hidden');
+    } else {
+      ballDetailCloneTag.classList.add('hidden');
+    }
   }
   ballDetailOwnership.textContent = isEquipped ? '装備中' : isOwned ? '所持中' : '未所持';
   if (ballDetailAttribute) {
@@ -1200,7 +1253,7 @@ let activeLevelUpBall = null;
 
 function getBallWithCurrentLevel(ball) {
   if (!ball) return ball;
-  const base = BALL_CATALOG[ball.id] || ball;
+  const base = resolveBallSpec(ball.id, BALL_CATALOG) || ball;
   const currentLv =
     profile && profile.ballLevels ? (profile.ballLevels[base.id] || 1) : (base.level || 1);
   const scaled = computeScaledStatsForLevel(base.hp, base.atk, currentLv);
@@ -1214,23 +1267,25 @@ function getBallWithCurrentLevel(ball) {
 
 function openBallLevelUpModal(ball) {
   playOpenSound(profile.volume);
-  const baseBall = BALL_CATALOG[ball.id] || ball;
+  const baseBall = resolveBallSpec(ball.id, BALL_CATALOG) || ball;
   const leveledBall = getBallWithCurrentLevel(baseBall);
   activeLevelUpBall = baseBall;
   const currentLv = leveledBall.level;
   const isMax = currentLv >= 50;
   const cost = isMax ? 0 : 1000 * currentLv;
-  const isCloned = Boolean(profile.clonedBalls?.[leveledBall.id]);
+  const isCloned = Boolean(leveledBall.isCloned || isClonedBallId(leveledBall.id));
 
   const rarityInfo = RARITY_STYLES[leveledBall.rarity] || RARITY_STYLES.common;
   ballLevelupHero.style.background = rarityInfo.cardBg;
   ballLevelupSprite.innerHTML = leveledBall.svg;
-  ballLevelupName.textContent = `${leveledBall.name} レベルアップ`;
+  ballLevelupName.textContent = `${leveledBall.name}${isCloned ? '（複製）' : ''} レベルアップ`;
   ballLevelupRarity.textContent = rarityInfo.label;
   ballLevelupRarity.style.background = rarityInfo.cardBg;
   ballLevelupLevel.textContent = isMax ? `Lv.${currentLv} (MAX)` : `Lv.${currentLv} → Lv.${currentLv + 1}`;
   if (ballLevelupCloneTag) {
-    ballLevelupCloneTag.classList.toggle('hidden', !isCloned);
+    ballLevelupCloneTag.classList.remove('ball-clone-tag', 'ball-original-tag', 'hidden');
+    ballLevelupCloneTag.textContent = isCloned ? '複製' : '純正';
+    ballLevelupCloneTag.classList.add(isCloned ? 'ball-clone-tag' : 'ball-original-tag');
   }
 
   if (isMax) {
@@ -1479,12 +1534,12 @@ function renderEquipScreen() {
   equippedSlotsGrid.innerHTML = '';
   for (let slotIndex = 0; slotIndex < MAX_EQUIPPED_BALLS; slotIndex++) {
     const ballId = profile.equippedBalls[slotIndex];
-    const rawBall = ballId ? BALL_CATALOG[ballId] : null;
+    const rawBall = ballId ? resolveBallSpec(ballId, BALL_CATALOG) : null;
     const ball = rawBall ? getBallWithCurrentLevel(rawBall) : null;
     if (ball) {
       const slotBtn = document.createElement('button');
       const card = createBallCardHTML(ball, ball.name, {
-        isCloned: Boolean(profile.clonedBalls?.[ball.id]),
+        isCloned: Boolean(ball.isCloned || isClonedBallId(ball.id)),
       });
       slotBtn.type = 'button';
       slotBtn.className = 'ball-card';
@@ -1520,19 +1575,22 @@ function renderEquipScreen() {
   const query = ballSearchQuery.trim().toLowerCase();
   const filteredOwned = profile.ownedBalls
     .filter((ballId) => {
-      const ball = BALL_CATALOG[ballId];
+      const ball = resolveBallSpec(ballId, BALL_CATALOG);
       if (!ball) return false;
       if (!query) return true;
       return ball.name.toLowerCase().includes(query);
     })
     .sort((idA, idB) => {
-      const bA = BALL_CATALOG[idA];
-      const bB = BALL_CATALOG[idB];
+      const bA = resolveBallSpec(idA, BALL_CATALOG);
+      const bB = resolveBallSpec(idB, BALL_CATALOG);
       const slotA = bA?.displaySlotRarity || bA?.rarity || 'common';
       const slotB = bB?.displaySlotRarity || bB?.rarity || 'common';
       const tierA = RARITY_STYLES[slotA]?.tier ?? 0;
       const tierB = RARITY_STYLES[slotB]?.tier ?? 0;
-      return tierA - tierB;
+      if (tierA !== tierB) return tierA - tierB;
+      const baseCmp = (bA?.baseId || idA).localeCompare(bB?.baseId || idB);
+      if (baseCmp !== 0) return baseCmp;
+      return (bA?.isCloned ? 1 : 0) - (bB?.isCloned ? 1 : 0);
     });
 
   ownedBallsGrid.innerHTML = '';
@@ -1543,14 +1601,14 @@ function renderEquipScreen() {
     ownedBallsGrid.appendChild(emptyMsg);
   } else {
     filteredOwned.forEach((ballId) => {
-      const rawBall = BALL_CATALOG[ballId];
+      const rawBall = resolveBallSpec(ballId, BALL_CATALOG);
       if (!rawBall) return;
       const ball = getBallWithCurrentLevel(rawBall);
       const ownedCount = profile.ballCounts[ballId] || 1;
       const isEquipped = profile.equippedBalls.includes(ballId);
       const cardBtn = document.createElement('button');
       const card = createBallCardHTML(ball, `${ball.name} ×${ownedCount}`, {
-        isCloned: Boolean(profile.clonedBalls?.[ballId]),
+        isCloned: Boolean(ball.isCloned || isClonedBallId(ballId)),
       });
       cardBtn.type = 'button';
       cardBtn.className = `ball-card ${isEquipped && !isLevelupMode ? 'ball-card-equipped-highlight' : ''}`;
@@ -1592,7 +1650,7 @@ function battleDelay(baseMs) {
 
 function countOwnedByRarity(rarity) {
   return profile.ownedBalls.reduce((sum, id) => {
-    const ball = BALL_CATALOG[id];
+    const ball = resolveBallSpec(id, BALL_CATALOG);
     if (ball && ball.rarity === rarity) {
       return sum + (profile.ballCounts[id] || 1);
     }
@@ -1615,6 +1673,7 @@ function createUnitInstance(ball, uid) {
   return {
     uid,
     ballId: ball.id,
+    isCloned: Boolean(ball.isCloned || isClonedBallId(ball.id)),
     name: ball.name,
     rarity: ball.rarity,
     level: scaled.level,
@@ -1640,6 +1699,12 @@ function createUnitInstance(ball, uid) {
     parryCounter: 0,
     laserCharged: false,
     isHardened: false,
+    shieldHp: 0,
+    atkBuffTurns: 0,
+    atkBuffMultiplier: 1,
+    chillGauge: 0,
+    frostFreezeTurns: 0,
+    yellowSynergyActive: Boolean(ball.yellowSynergyActive),
     atkDebuffTurns: 0,
     atkMultiplier: 1,
     missDebuffTurns: 0,
@@ -1684,6 +1749,12 @@ function createWoodWallUnit(summonerUnit) {
     parryCounter: 0,
     laserCharged: false,
     isHardened: false,
+    shieldHp: 0,
+    atkBuffTurns: 0,
+    atkBuffMultiplier: 1,
+    chillGauge: 0,
+    frostFreezeTurns: 0,
+    yellowSynergyActive: false,
     atkDebuffTurns: 0,
     atkMultiplier: 1,
     missDebuffTurns: 0,
@@ -1727,6 +1798,12 @@ function createFlowerUnit(summonerUnit) {
     parryCounter: 0,
     laserCharged: false,
     isHardened: false,
+    shieldHp: 0,
+    atkBuffTurns: 0,
+    atkBuffMultiplier: 1,
+    chillGauge: 0,
+    frostFreezeTurns: 0,
+    yellowSynergyActive: false,
     atkDebuffTurns: 0,
     atkMultiplier: 1,
     missDebuffTurns: 0,
@@ -1789,6 +1866,20 @@ function loadActiveBattleSnapshot() {
   }
 }
 
+function applyYellowLaserSynergyToTeam(team) {
+  if (!Array.isArray(team) || !hasRedLaserSynergyInTeam(team)) return;
+  for (const unit of team) {
+    if (!unit || unit.isWall || unit.isFlower) continue;
+    if (getBaseBallId(unit.ballId) === 'yellow_laser_ball' && !unit.yellowSynergyActive) {
+      unit.maxHp = roundStat(unit.maxHp * 1.5);
+      unit.hp = unit.maxHp;
+      unit.baseAtk = roundStat((unit.baseAtk || unit.atk) * 1.5);
+      unit.atk = unit.baseAtk;
+      unit.yellowSynergyActive = true;
+    }
+  }
+}
+
 function initBattleState(mode = 'vs', startWave = 1) {
   battleSessionCounter += 1;
   const isEndless = mode === 'endless';
@@ -1796,15 +1887,16 @@ function initBattleState(mode = 'vs', startWave = 1) {
     ? normalizeEndlessStartWave(startWave, profile.endlessBestWave)
     : 1;
   const initialPlayerRoster = profile.equippedBalls.map((ballId, idx) => {
-    const ball = BALL_CATALOG[ballId] || BALL_CATALOG[DEFAULT_BALL_ID];
+    const ball = resolveBallSpec(ballId, BALL_CATALOG) || BALL_CATALOG[DEFAULT_BALL_ID];
     const level = profile.ballLevels ? (profile.ballLevels[ball.id] || 1) : 1;
     return { uid: `p_${idx}`, ballId: ball.id, level };
   });
 
   const playerTeam = initialPlayerRoster.map((entry) => {
-    const ball = BALL_CATALOG[entry.ballId] || BALL_CATALOG[DEFAULT_BALL_ID];
+    const ball = resolveBallSpec(entry.ballId, BALL_CATALOG) || BALL_CATALOG[DEFAULT_BALL_ID];
     return createUnitInstance(ball, entry.uid);
   });
+  applyYellowLaserSynergyToTeam(playerTeam);
 
   let enemyTeam;
   if (isEndless) {
@@ -1829,6 +1921,7 @@ function initBattleState(mode = 'vs', startWave = 1) {
         enemyTeam[slotIdx] = createUnitInstance({ ...picked, level: matchLevel }, `e_${slotIdx}`);
       }
     }
+    applyYellowLaserSynergyToTeam(enemyTeam);
   }
 
   battleState = {
@@ -1864,7 +1957,11 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
     .filter(Boolean)
     .join(' ');
 
+  const baseId = getBaseBallId(unit.ballId);
   const hpPct = Math.max(0, Math.min(100, (unit.hp / unit.maxHp) * 100));
+  const shieldHpVal = Math.max(0, Number(unit.shieldHp) || 0);
+  const chillVal = Math.max(0, Math.min(1, Number(unit.chillGauge) || 0));
+  const chillPct = Math.round(chillVal * 100);
   const statusTag = unit.dead
     ? unit.isWall
       ? '破壊'
@@ -1880,17 +1977,58 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
     if (unit.piercing) {
       chips.push('<span class="battle-unit-status-chip battle-chip-pierce">貫通</span>');
     }
+    if (shieldHpVal > 0) {
+      chips.push(`<span class="battle-unit-status-chip battle-chip-shield">🛡${formatStat(shieldHpVal)}</span>`);
+    }
+    if ((unit.atkBuffTurns || 0) > 0) {
+      chips.push(`<span class="battle-unit-status-chip battle-chip-atk-buff">攻×${formatStat(unit.atkBuffMultiplier || AXE_BUFF_MULTIPLIER)}(${unit.atkBuffTurns})</span>`);
+    }
     if (unit.laserCharged) {
       chips.push('<span class="battle-unit-status-chip battle-chip-laser">レーザー2.5倍</span>');
     }
-    if (unit.ballId === 'sword_ball') {
+    if (baseId === 'sword_ball') {
       chips.push(
         isParryReady
           ? '<span class="battle-unit-status-chip battle-chip-parry">パリィ待機</span>'
           : `<span class="battle-unit-status-chip battle-chip-parry">パリィ${unit.parryCounter % 4}/4</span>`
       );
     }
-    if (unit.ballId === 'tree_ball') {
+    if (baseId === 'shield_ball') {
+      const sStep = unit.turnCounter % 3;
+      chips.push(
+        sStep === 2
+          ? `<span class="battle-unit-status-chip battle-chip-shield">次 🛡+${SHIELD_BALL_GAIN}!</span>`
+          : `<span class="battle-unit-status-chip battle-chip-shield">盾 ${sStep}/3</span>`
+      );
+    }
+    if (baseId === 'axe_ball') {
+      const aStep = unit.turnCounter % 4;
+      chips.push(
+        aStep === 3
+          ? '<span class="battle-unit-status-chip battle-chip-atk-buff">次 斧バフ!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-atk-buff">斧 ${aStep}/4</span>`
+      );
+    }
+    if (baseId === 'iron_ball') {
+      const iStep = unit.turnCounter % 3;
+      chips.push(
+        iStep === 2
+          ? '<span class="battle-unit-status-chip battle-chip-iron">次 鉄棘8方向!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-iron">鉄棘 ${iStep}/3</span>`
+      );
+    }
+    if (baseId === 'yellow_laser_ball') {
+      if (unit.yellowSynergyActive) {
+        chips.push('<span class="battle-unit-status-chip battle-chip-synergy">赤連携×1.5</span>');
+      }
+      const yStep = unit.turnCounter % 6;
+      chips.push(
+        yStep === 5
+          ? '<span class="battle-unit-status-chip battle-chip-stun">次 雷レーザー!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-stun">雷 ${yStep}/6</span>`
+      );
+    }
+    if (baseId === 'tree_ball') {
       if (unit.growthStage === 'seed') {
         chips.push('<span class="battle-unit-status-chip battle-chip-tree-seed">種</span>');
       } else if (unit.growthStage === 'sprout') {
@@ -1899,7 +2037,7 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
         chips.push('<span class="battle-unit-status-chip battle-chip-tree-bloom">開花済み</span>');
       }
     }
-    if (unit.ballId === 'red_laser_ball') {
+    if (baseId === 'red_laser_ball') {
       const rem = unit.turnCounter % 3;
       if (rem === 2) {
         chips.push('<span class="battle-unit-status-chip battle-chip-red-laser-ready">次ターン発射!</span>');
@@ -1907,10 +2045,10 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
         chips.push(`<span class="battle-unit-status-chip battle-chip-red-laser">充填${rem}/3</span>`);
       }
     }
-    if (unit.ballId === 'one_shot_ball' && (unit.oneShotPerfectCount || 0) > 0) {
+    if (baseId === 'one_shot_ball' && (unit.oneShotPerfectCount || 0) > 0) {
       chips.push('<span class="battle-unit-status-chip battle-chip-oneshot">攻×1.1</span>');
     }
-    if (unit.ballId === 'magician_ball') {
+    if (baseId === 'magician_ball') {
       const charge = unit.attacksMade % 5;
       const nextSpellKey = getNextMagicianSpell(unit);
       const nextSpell = MAGICIAN_SPELLS[nextSpellKey] || MAGICIAN_SPELLS.fire;
@@ -1920,7 +2058,7 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
           : `<span class="battle-unit-status-chip battle-chip-magician">${nextSpell.label} ${charge}/5</span>`
       );
     }
-    if (unit.ballId === 'titan_drill_ball') {
+    if (baseId === 'titan_drill_ball') {
       const eatCharge = (unit.attacksMade || 0) % 5;
       chips.push(
         eatCharge === 4
@@ -1930,6 +2068,12 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
     }
     if (unit.isHardened) {
       chips.push('<span class="battle-unit-status-chip battle-chip-shield">固まる</span>');
+    }
+    if (chillPct > 0) {
+      chips.push(`<span class="battle-unit-status-chip battle-chip-chill">寒気 ${chillPct}%</span>`);
+    }
+    if ((unit.frostFreezeTurns || 0) > 0) {
+      chips.push(`<span class="battle-unit-status-chip battle-chip-ice">凍結(${unit.frostFreezeTurns})</span>`);
     }
     if ((unit.burnTurns || 0) > 0) {
       chips.push(`<span class="battle-unit-status-chip battle-chip-burn">火(${unit.burnTurns})</span>`);
@@ -2025,9 +2169,15 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
       <div class="battle-hp-bar-track" aria-hidden="true">
         <div class="battle-hp-bar-fill ${hpPct <= 35 ? 'battle-hp-bar-fill-low' : ''}" style="width: ${hpPct}%"></div>
       </div>
+      ${
+        chillPct > 0 && !unit.dead
+          ? `<div class="battle-chill-track" aria-hidden="true"><div class="battle-chill-fill" style="width: ${chillPct}%"></div></div>`
+          : ''
+      }
       <span class="battle-stat-lv">Lv.${unit.level}</span>
       <span class="battle-stat-nums">
         <span><span class="stat-heart">♥</span>${formatStat(unit.hp)}</span>
+        ${shieldHpVal > 0 ? `<span class="battle-stat-shield">🛡${formatStat(shieldHpVal)}</span>` : ''}
         <span><span class="stat-sword">⚔</span>${formatStat(effectiveAtk)}</span>
       </span>
     </div>
@@ -2085,7 +2235,7 @@ function renderBattleTerritoryRows(
     container.appendChild(createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker));
     if (
       !unit.dead &&
-      unit.ballId === 'tree_ball' &&
+      getBaseBallId(unit.ballId) === 'tree_ball' &&
       !unit.flowerSpawned &&
       (unit.growthStage === 'seed' || unit.growthStage === 'sprout')
     ) {
@@ -2376,7 +2526,12 @@ function spawnLaserBeamFx(fromUid, toUid, beamVariant = 'blue') {
   muzzle.className = 'battle-laser-muzzle';
   muzzle.style.setProperty('--fx-start-x', `${fromPos.x}px`);
   muzzle.style.setProperty('--fx-start-y', `${fromPos.y}px`);
-  const muzzleOuter = beamVariant === 'red' ? '#EF4444' : '#22D3EE';
+  const muzzleOuter =
+    beamVariant === 'red'
+      ? '#EF4444'
+      : beamVariant === 'yellow' || beamVariant === 'thunder'
+        ? '#FACC15'
+        : '#22D3EE';
   const muzzleInner = beamVariant === 'red' ? '#FEF08A' : '#FFFFFF';
   muzzle.innerHTML = `
     <svg viewBox="0 0 56 56" width="100%" height="100%" aria-hidden="true">
@@ -2401,6 +2556,58 @@ function spawnLaserBeamFx(fromUid, toUid, beamVariant = 'blue') {
     beam.remove();
     muzzle.remove();
   }, ttl);
+}
+
+function spawnIronSpikesFx(attackerUid, targetHits = []) {
+  if (!battleFxLayer || !attackerUid) return;
+  const fromPos = getUnitSpriteCenterInFxLayer(attackerUid);
+  if (!fromPos) return;
+
+  const spikeSvg = `
+    <svg viewBox="0 0 36 18" width="100%" height="100%" aria-hidden="true">
+      <polygon points="2,9 14,3 34,9 14,15" fill="#94A3B8" stroke="#0F172A" stroke-width="2" stroke-linejoin="round" />
+      <polygon points="10,9 17,6 30,9 17,12" fill="#F8FAFC" />
+    </svg>
+  `;
+
+  for (let i = 0; i < 8; i += 1) {
+    const rad = (i * Math.PI) / 4;
+    const deg = i * 45;
+    const dx = Math.round(Math.cos(rad) * 86);
+    const dy = Math.round(Math.sin(rad) * 86);
+    const spike = document.createElement('div');
+    spike.className = 'battle-projectile-targeted battle-iron-spike-fx';
+    spike.style.setProperty('--fx-start-x', `${fromPos.x}px`);
+    spike.style.setProperty('--fx-start-y', `${fromPos.y}px`);
+    spike.style.setProperty('--fx-dx', `${dx}px`);
+    spike.style.setProperty('--fx-dy', `${dy}px`);
+    spike.style.setProperty('--fx-angle', `${deg}deg`);
+    spike.innerHTML = spikeSvg;
+    battleFxLayer.appendChild(spike);
+    setTimeout(() => {
+      spike.remove();
+    }, Math.max(110, Math.round(300 / getBattleSpeed())));
+  }
+
+  for (const hit of targetHits) {
+    const toPos = getUnitSpriteCenterInFxLayer(hit.targetUid);
+    if (!toPos) continue;
+    const dx = toPos.x - fromPos.x;
+    const dy = toPos.y - fromPos.y;
+    const deg = (Math.atan2(dy, dx) * 180) / Math.PI;
+    const spike = document.createElement('div');
+    spike.className = 'battle-projectile-targeted battle-iron-spike-fx';
+    spike.style.setProperty('--fx-start-x', `${fromPos.x}px`);
+    spike.style.setProperty('--fx-start-y', `${fromPos.y}px`);
+    spike.style.setProperty('--fx-dx', `${dx}px`);
+    spike.style.setProperty('--fx-dy', `${dy}px`);
+    spike.style.setProperty('--fx-angle', `${deg}deg`);
+    spike.innerHTML = spikeSvg;
+    battleFxLayer.appendChild(spike);
+    setTimeout(() => {
+      spike.remove();
+    }, Math.max(110, Math.round(290 / getBattleSpeed())));
+  }
 }
 
 function spawnThunderBoltFx(targetUid) {
@@ -2644,6 +2851,33 @@ function spawnUnitFxOverlay(uid, overlayKind, variant = '') {
       </svg>
     `;
     durationMs = 400;
+  } else if (overlayKind === 'shield-up') {
+    overlay.className = 'battle-fx-overlay battle-fx-heal-aura';
+    overlay.innerHTML = `
+      <svg viewBox="0 0 80 80" width="100%" height="100%" aria-hidden="true">
+        <path d="M40 8 L64 18 V40 C64 56 40 70 40 70 C40 70 16 56 16 40 V18 Z" fill="rgba(56, 189, 248, 0.34)" stroke="#0284C7" stroke-width="3.5" />
+        <path d="M40 16 L56 23 V40 C56 51 40 61 40 61" fill="none" stroke="#BAE6FD" stroke-width="2.5" stroke-linecap="round" />
+      </svg>
+    `;
+    durationMs = 440;
+  } else if (overlayKind === 'atk-buff') {
+    overlay.className = 'battle-fx-overlay battle-fx-status-burst';
+    overlay.innerHTML = `
+      <svg viewBox="0 0 80 80" width="100%" height="100%" aria-hidden="true">
+        <circle cx="40" cy="40" r="30" fill="rgba(239, 68, 68, 0.26)" stroke="#F97316" stroke-width="3.5" stroke-dasharray="10 5" />
+        <path d="M40 14 L52 34 H44 V64 H36 V34 H28 Z" fill="#FACC15" stroke="#000000" stroke-width="2.5" stroke-linejoin="round" />
+      </svg>
+    `;
+    durationMs = 420;
+  } else if (overlayKind === 'frost-chill') {
+    overlay.className = 'battle-fx-overlay battle-fx-status-burst';
+    overlay.innerHTML = `
+      <svg viewBox="0 0 80 80" width="100%" height="100%" aria-hidden="true">
+        <path d="M40 12 V68 M16 26 L64 54 M64 26 L16 54" stroke="#38BDF8" stroke-width="3.5" stroke-linecap="round" />
+        <circle cx="40" cy="40" r="10" fill="rgba(224, 242, 254, 0.72)" stroke="#0284C7" stroke-width="2" />
+      </svg>
+    `;
+    durationMs = 380;
   } else {
     return;
   }
@@ -2861,10 +3095,10 @@ function openBattleResultModal(didWin) {
     battleRewardGrid.innerHTML = '';
 
     battleState.enemyTeam.forEach((enemyUnit) => {
-      const ball = BALL_CATALOG[enemyUnit.ballId];
+      const ball = resolveBallSpec(getBaseBallId(enemyUnit.ballId), BALL_CATALOG);
       if (!ball) return;
       const btn = document.createElement('button');
-      const card = createBallCardHTML(ball, ball.name);
+      const card = createBallCardHTML(ball, ball.name, { isCloned: false, showOriginalBadge: true });
       btn.type = 'button';
       btn.className = 'ball-card';
       btn.style.background = card.bg;
@@ -2882,10 +3116,11 @@ function openBattleResultModal(didWin) {
           ...profile.ballCounts,
           [ball.id]: (profile.ballCounts[ball.id] || 0) + 1,
         };
-        if (profile.clonedBalls && profile.clonedBalls[ball.id]) {
-          const nextCloned = { ...profile.clonedBalls };
-          delete nextCloned[ball.id];
-          profile.clonedBalls = nextCloned;
+        if (!profile.ballLevels || typeof profile.ballLevels !== 'object') {
+          profile.ballLevels = {};
+        }
+        if (!profile.ballLevels[ball.id] || profile.ballLevels[ball.id] < 1) {
+          profile.ballLevels[ball.id] = 1;
         }
         saveProfile(profile);
 
@@ -2895,7 +3130,7 @@ function openBattleResultModal(didWin) {
         btn.disabled = false;
         btn.classList.add('battle-reward-card-picked');
 
-        battleRewardClaimedMsg.textContent = `${ball.name} を手に入れた！（所持数: ×${profile.ballCounts[ball.id]}）`;
+        battleRewardClaimedMsg.textContent = `${ball.name}（純正）を手に入れた！（所持数: ×${profile.ballCounts[ball.id]}）`;
         battleRewardClaimedMsg.classList.remove('hidden');
         battleRetryBtn.classList.remove('hidden');
         battleResultEquipBtn.classList.remove('hidden');
@@ -2919,6 +3154,11 @@ function openBattleResultModal(didWin) {
 async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
   if (!unit.dead) return;
   unit.isHardened = false;
+  unit.shieldHp = 0;
+  unit.atkBuffTurns = 0;
+  unit.atkBuffMultiplier = 1;
+  unit.chillGauge = 0;
+  unit.frostFreezeTurns = 0;
   unit.atkDebuffTurns = 0;
   unit.atkMultiplier = 1;
   unit.missDebuffTurns = 0;
@@ -2930,6 +3170,8 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
   unit.eatenDigestDmg = 0;
 
   if (unit.isWall) return;
+
+  const baseId = getBaseBallId(unit.ballId);
 
   // Tree Ball: if defeated before blooming into Flower, any planted seed/sprout vanishes
   const prevGrowthStage = unit.growthStage;
@@ -2944,7 +3186,7 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
   }
 
   // Sponge Ball once-per-battle revive at half max HP
-  if (unit.ballId === 'sponge_ball' && !unit.revived) {
+  if (baseId === 'sponge_ball' && !unit.revived) {
     await battleDelay(260);
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
     unit.revived = true;
@@ -2958,7 +3200,7 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
   }
 
   // Wood Ball on-death summons a front wooden wall with half max HP (front ally ball can still move/attack)
-  if (unit.ballId === 'wood_ball' && !unit.summonedWall) {
+  if (baseId === 'wood_ball' && !unit.summonedWall) {
     unit.summonedWall = true;
     await battleDelay(220);
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
@@ -2972,7 +3214,7 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
   }
 
   // Spear Ball on-death pierce: hits opposing front and 1 behind front for ATK * 1.5
-  if (unit.ballId === 'spear_ball' && !unit.spearTriggered) {
+  if (baseId === 'spear_ball' && !unit.spearTriggered) {
     const strikes = computeSpearDeathStrike(unit, opposingTeam);
     if (strikes.length > 0) {
       await battleDelay(200);
@@ -2982,10 +3224,8 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
       const defeatedTargets = [];
       for (const strike of strikes) {
         const target = strike.target;
-        target.hp = Math.max(0, roundStat(target.hp - strike.damage));
-        if (target.hp <= 0) {
-          target.hp = 0;
-          target.dead = true;
+        const dmgRes = applyDamageWithShield(target, strike.damage);
+        if (dmgRes.died) {
           anyKilled = true;
           defeatedTargets.push(target);
         }
@@ -3017,7 +3257,7 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
   }
 
   // Plastic Ball death explosion (3x ATK damage to opposing front ball; non-physical so cannot be parried)
-  if (unit.ballId === 'plastic_ball' && !unit.exploded) {
+  if (baseId === 'plastic_ball' && !unit.exploded) {
     unit.exploded = true;
     const unitEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${unit.uid}"]`);
     if (unitEl) {
@@ -3037,10 +3277,8 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
         isPhysical: false,
         isPiercing: false,
       });
-      blastTarget.hp = Math.max(0, roundStat(blastTarget.hp - boomDmg));
-      if (blastTarget.hp <= 0) {
-        blastTarget.hp = 0;
-        blastTarget.dead = true;
+      const blastRes = applyDamageWithShield(blastTarget, boomDmg);
+      if (blastRes.died) {
         playKnockoutSound(profile.volume);
       } else {
         playAttackHitSound(profile.volume, true);
@@ -3049,7 +3287,7 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
       showUnitImpactAndPopup(unit.uid, '大爆発!', 'battle-float-boom', true, 'fire');
       showUnitImpactAndPopup(
         blastTarget.uid,
-        `-${formatStat(boomDmg)} (爆発!)`,
+        `-${formatStat(blastRes.totalDamage)} (爆発!)`,
         'battle-float-boom',
         true,
         'fire'
@@ -3069,7 +3307,7 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
 async function runBenchBandageHealing(team, activeFrontUnit, sessionId) {
   if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
   const benchBandages = team.filter(
-    (u) => !u.dead && u.ballId === 'bandage_ball' && (!activeFrontUnit || u.uid !== activeFrontUnit.uid)
+    (u) => !u.dead && getBaseBallId(u.ballId) === 'bandage_ball' && (!activeFrontUnit || u.uid !== activeFrontUnit.uid)
   );
   for (const bandageUnit of benchBandages) {
     bandageUnit.benchTurnCounter += 1;
@@ -3134,8 +3372,13 @@ function promptMagicianSpellChoice(sessionId) {
 async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker, typingMultiplier, sessionId) {
   attacker.isHardened = false;
 
-  // Start-of-turn Burn / Ice / Stun status ticks (Magician Ball)
-  if ((attacker.burnTurns || 0) > 0 || (attacker.iceTurns || 0) > 0 || (attacker.stunTurns || 0) > 0) {
+  // Start-of-turn Burn / Ice / Frost Freeze / Stun status ticks
+  if (
+    (attacker.burnTurns || 0) > 0 ||
+    (attacker.iceTurns || 0) > 0 ||
+    (attacker.frostFreezeTurns || 0) > 0 ||
+    (attacker.stunTurns || 0) > 0
+  ) {
     const statusOutcome = processStartOfTurnStatuses(attacker);
     const statusFxList = getStartOfTurnStatusFxList(statusOutcome);
     if (statusOutcome.burnDamage > 0 || statusOutcome.iceDamage > 0) {
@@ -3197,9 +3440,10 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
   }
 
   attacker.turnCounter += 1;
+  const baseId = getBaseBallId(attacker.ballId);
 
   // Stone Ball: every 3rd turn enters "固まる" state (halves incoming damage, skips attack)
-  if (attacker.ballId === 'stone_ball' && attacker.turnCounter % 3 === 0) {
+  if (baseId === 'stone_ball' && attacker.turnCounter % 3 === 0) {
     attacker.isHardened = true;
     renderBattleUnits();
     playHealSound(profile.volume);
@@ -3209,7 +3453,7 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
   }
 
   // Blue Laser Ball: every 3rd turn charges laser without attacking (next attack deals 2.5x)
-  if (attacker.ballId === 'laser_ball' && attacker.turnCounter % 3 === 0) {
+  if (baseId === 'laser_ball' && attacker.turnCounter % 3 === 0) {
     attacker.laserCharged = true;
     renderBattleUnits();
     playOpenSound(profile.volume);
@@ -3221,7 +3465,7 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
 
   // Red Laser Ball: debuff — can only attack once every 3 turns
   if (
-    attacker.ballId === 'red_laser_ball' &&
+    baseId === 'red_laser_ball' &&
     doesFrontAbilitySkipAttack(attacker.ballId, attacker.turnCounter)
   ) {
     const cycleStep = attacker.turnCounter % 3;
@@ -3239,7 +3483,7 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
   }
 
   // Bandage Ball: every 4th turn heals self by 18% of max HP (max 8, rounded to 0.01) AND still attacks!
-  if (attacker.ballId === 'bandage_ball' && attacker.turnCounter % 4 === 0) {
+  if (baseId === 'bandage_ball' && attacker.turnCounter % 4 === 0) {
     const selfHeal = computeBandageSelfHeal(attacker.maxHp);
     const actualSelfHeal = applyHealToUnit(attacker, selfHeal);
     renderBattleUnits();
@@ -3255,8 +3499,39 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
   }
 
+  // Shield Ball: every 3rd turn grants +5 permanent shield HP
+  if (baseId === 'shield_ball') {
+    const shieldRes = resolveShieldGainOnTurn(attacker);
+    if (shieldRes.gained) {
+      renderBattleUnits();
+      playHealSound(profile.volume);
+      spawnUnitFxOverlay(attacker.uid, 'shield-up');
+      showUnitImpactAndPopup(attacker.uid, `+${formatStat(shieldRes.amount)} シールド!`, 'battle-float-shield', false);
+      await battleDelay(320);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    }
+  }
+
+  // Axe Ball: every 4th turn grants 1.75x damage buff for 2 turns
+  if (baseId === 'axe_ball') {
+    const axeRes = resolveAxeBuffOnTurn(attacker);
+    if (axeRes.applied) {
+      renderBattleUnits();
+      playOpenSound(profile.volume);
+      spawnUnitFxOverlay(attacker.uid, 'atk-buff');
+      showUnitImpactAndPopup(
+        attacker.uid,
+        `攻×${formatStat(axeRes.multiplier)} バフ(${axeRes.turns}T)!`,
+        'battle-float-crit',
+        false
+      );
+      await battleDelay(320);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    }
+  }
+
   // Tree Ball: Turn 1 plants seed -> Turn 2 grows to cotyledon -> Turn 3 blooms into a Flower (HP 10, ATK 1, no ability)
-  if (attacker.ballId === 'tree_ball' && !attacker.flowerSpawned) {
+  if (baseId === 'tree_ball' && !attacker.flowerSpawned) {
     const growth = advanceTreeBallGrowth(attacker);
     if (growth.changed) {
       if (growth.shouldSpawnFlower) {
@@ -3284,6 +3559,46 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
     }
   }
 
+  // Iron Ball: every 3rd turn fires 8 radial spikes (each spike ATK = ATK / 3)
+  if (shouldTriggerIronSpikes(attacker)) {
+    const spikeRes = computeIronSpikeStrikes(
+      attacker,
+      defenderTeam,
+      isPlayerAttacker ? typingMultiplier : 1
+    );
+    if (spikeRes.triggered) {
+      spawnIronSpikesFx(attacker.uid, spikeRes.targetHits);
+      await battleDelay(230);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+
+      const anyDied = spikeRes.targetHits.some((h) => h.died);
+      if (anyDied) {
+        playKnockoutSound(profile.volume);
+      } else {
+        playAttackHitSound(profile.volume, true);
+      }
+      renderBattleUnits();
+      showUnitImpactAndPopup(attacker.uid, '鉄スパイク8方向!', 'battle-float-crit', false);
+      for (const hit of spikeRes.targetHits) {
+        const suffix = hit.wasHalved ? ' (半減)' : '';
+        showUnitImpactAndPopup(
+          hit.targetUid,
+          `-${formatStat(hit.damage)} (鉄棘×${hit.hitCount})${suffix}`,
+          'battle-float-crit',
+          true
+        );
+      }
+      for (const hit of spikeRes.targetHits) {
+        if (hit.died) {
+          if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+          await handleUnitDefeat(hit.target, ownTeam, defenderTeam, sessionId);
+        }
+      }
+      await battleDelay(240);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    }
+  }
+
   const defender = findFrontTarget(defenderTeam);
   if (!defender) return;
 
@@ -3294,6 +3609,10 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
       if (attacker.atkDebuffTurns > 0) {
         attacker.atkDebuffTurns -= 1;
         if (attacker.atkDebuffTurns === 0) attacker.atkMultiplier = 1;
+      }
+      if ((attacker.atkBuffTurns || 0) > 0) {
+        attacker.atkBuffTurns -= 1;
+        if (attacker.atkBuffTurns === 0) attacker.atkBuffMultiplier = 1;
       }
       const attEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${attacker.uid}"]`);
       if (attEl) {
@@ -3338,16 +3657,27 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
     }
   }
 
+  if ((attacker.atkBuffTurns || 0) > 0) {
+    dmg *= Number(attacker.atkBuffMultiplier) || AXE_BUFF_MULTIPLIER;
+    attacker.atkBuffTurns -= 1;
+    if (attacker.atkBuffTurns === 0) {
+      attacker.atkBuffMultiplier = 1;
+    }
+  }
+
   let isLaserShot = false;
-  if (attacker.ballId === 'laser_ball' && attacker.laserCharged) {
+  if (baseId === 'laser_ball' && attacker.laserCharged) {
     attacker.laserCharged = false;
     dmg *= 2.5;
     isLaserShot = true;
   }
-  const isRedLaserShot = attacker.ballId === 'red_laser_ball';
+  const isRedLaserShot = baseId === 'red_laser_ball';
+  const isYellowLaserShot = baseId === 'yellow_laser_ball';
+  const isYellowThunderLaser = shouldTriggerYellowLaserStun(attacker);
+  const isFrostShot = baseId === 'frost_ball';
 
   let isRubberCrit = false;
-  if (attacker.ballId === 'rubber_ball' && attacker.attacksMade % 2 === 0) {
+  if (baseId === 'rubber_ball' && attacker.attacksMade % 2 === 0) {
     dmg *= 1.5;
     isRubberCrit = true;
   }
@@ -3356,8 +3686,8 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
     dmg *= chosenSpell.atkMultiplier;
   }
 
-  const isSuperJump = attacker.ballId === 'super_ball' && attacker.attacksMade % 3 === 0;
-  const isBushAttack = attacker.ballId === 'grass_ball' && attacker.turnCounter % 4 === 0;
+  const isSuperJump = baseId === 'super_ball' && attacker.attacksMade % 3 === 0;
+  const isBushAttack = baseId === 'grass_ball' && attacker.turnCounter % 4 === 0;
 
   let wasHalved = false;
   if (defender.isHardened) {
@@ -3370,6 +3700,9 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
     ballId: attacker.ballId,
     isLaserShot,
     isRedLaserShot,
+    isYellowLaserShot,
+    isYellowThunderLaser,
+    isFrostShot,
     chosenSpell,
     isSuperJump,
     isTitanEat: willTitanEat,
@@ -3397,6 +3730,9 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
 
     if (fxSpec.kind === 'laser_beam') {
       spawnLaserBeamFx(attacker.uid, defender.uid, fxSpec.beamVariant);
+      if (fxSpec.useThunderBolt) {
+        spawnThunderBoltFx(defender.uid);
+      }
     } else if (fxSpec.useThunderBolt) {
       spawnThunderBoltFx(defender.uid);
     } else {
@@ -3416,10 +3752,8 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
 
   if (parryResult.parried) {
     const reflectedDmg = parryResult.reflectedDamage;
-    attacker.hp = Math.max(0, roundStat(attacker.hp - reflectedDmg));
-    if (attacker.hp <= 0) {
-      attacker.hp = 0;
-      attacker.dead = true;
+    const reflectRes = applyDamageWithShield(attacker, reflectedDmg);
+    if (reflectRes.died) {
       playKnockoutSound(profile.volume);
     } else {
       playOpenSound(profile.volume);
@@ -3430,7 +3764,7 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
     showUnitImpactAndPopup(defender.uid, 'パリィ!', 'battle-float-parry', false);
     showUnitImpactAndPopup(
       attacker.uid,
-      `-${formatStat(reflectedDmg)} (パリィ返し!)`,
+      `-${formatStat(reflectRes.totalDamage)} (パリィ返し!)`,
       'battle-float-dmg',
       true,
       'parry'
@@ -3441,22 +3775,9 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
     return;
   }
 
-  defender.hp = Math.max(0, roundStat(defender.hp - dmg));
-  const isStrongHit =
-    (isPlayerAttacker && typingMultiplier > 1) ||
-    isLaserShot ||
-    isRedLaserShot ||
-    Boolean(chosenSpell) ||
-    isRubberCrit ||
-    isSuperJump ||
-    isBushAttack;
-  playAttackHitSound(profile.volume, isStrongHit);
-
-  if (defender.hp <= 0) {
-    defender.hp = 0;
-    defender.dead = true;
-    playKnockoutSound(profile.volume);
-  } else {
+  const hitDmgRes = applyDamageWithShield(defender, dmg);
+  let chillRes = null;
+  if (!hitDmgRes.died) {
     if (isSuperJump) {
       defender.atkDebuffTurns = 2;
       defender.atkMultiplier = 0.75;
@@ -3469,6 +3790,29 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
       if (chosenSpell.iceTurns > 0) defender.iceTurns = chosenSpell.iceTurns;
       if (chosenSpell.stunTurns > 0) defender.stunTurns = chosenSpell.stunTurns;
     }
+    if (isYellowThunderLaser) {
+      defender.stunTurns = Math.max(defender.stunTurns || 0, 1);
+    }
+    if (isFrostShot) {
+      chillRes = applyFrostChillOnHit(defender);
+    }
+  }
+
+  const isStrongHit =
+    (isPlayerAttacker && typingMultiplier > 1) ||
+    isLaserShot ||
+    isRedLaserShot ||
+    isYellowLaserShot ||
+    isYellowThunderLaser ||
+    Boolean(chillRes?.frozeTriggered) ||
+    Boolean(chosenSpell) ||
+    isRubberCrit ||
+    isSuperJump ||
+    isBushAttack;
+  playAttackHitSound(profile.volume, isStrongHit);
+
+  if (defender.dead) {
+    playKnockoutSound(profile.volume);
   }
 
   renderBattleUnits();
@@ -3477,11 +3821,15 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
     if (chosenSpell.id === 'fire') spawnUnitFxOverlay(defender.uid, 'burn-burst');
     else if (chosenSpell.id === 'ice') spawnUnitFxOverlay(defender.uid, 'ice-burst');
     else if (chosenSpell.id === 'thunder') spawnUnitFxOverlay(defender.uid, 'thunder-burst');
+  } else if (isYellowThunderLaser && !defender.dead) {
+    spawnUnitFxOverlay(defender.uid, 'thunder-burst');
   }
 
-  let dmgLabel = `-${formatStat(dmg)}`;
+  let dmgLabel = `-${formatStat(hitDmgRes.totalDamage)}`;
   if (isLaserShot) dmgLabel += ' (レーザー2.5倍!)';
   else if (isRedLaserShot) dmgLabel += ' (赤レーザー!)';
+  else if (isYellowThunderLaser) dmgLabel += ' (雷レーザー!)';
+  else if (isYellowLaserShot) dmgLabel += ' (黄レーザー!)';
   else if (chosenSpell) dmgLabel += ` (${chosenSpell.label}!)`;
   else if (isRubberCrit) dmgLabel += ' (1.5倍!)';
   else if (isPlayerAttacker && typingMultiplier > 1) dmgLabel += ` (×${typingMultiplier.toFixed(1)})`;
@@ -3491,21 +3839,27 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
     ? 'battle-float-laser'
     : isRedLaserShot
       ? 'battle-float-red-laser'
-      : chosenSpell
-        ? chosenSpell.id === 'fire'
-          ? 'battle-float-fire'
-          : chosenSpell.id === 'ice'
-            ? 'battle-float-ice'
-            : 'battle-float-thunder'
-        : isStrongHit
-          ? 'battle-float-crit'
-          : 'battle-float-dmg';
+      : isYellowLaserShot || isYellowThunderLaser
+        ? 'battle-float-thunder'
+        : isFrostShot
+          ? 'battle-float-ice'
+          : chosenSpell
+            ? chosenSpell.id === 'fire'
+              ? 'battle-float-fire'
+              : chosenSpell.id === 'ice'
+                ? 'battle-float-ice'
+                : 'battle-float-thunder'
+            : isStrongHit
+              ? 'battle-float-crit'
+              : 'battle-float-dmg';
 
   showUnitImpactAndPopup(defender.uid, dmgLabel, dmgPopupClass, true, fxSpec.burstVariant);
 
   if (parryResult.bypassedByPierce) {
     spawnUnitFxOverlay(defender.uid, 'parry-pierce');
     showUnitImpactAndPopup(defender.uid, '貫通! パリィ無効', 'battle-float-laser', false);
+  } else if (!defender.dead && isYellowThunderLaser) {
+    showUnitImpactAndPopup(defender.uid, 'スタン (1ターン)!', 'battle-float-thunder', false);
   } else if (!defender.dead && chosenSpell) {
     if (chosenSpell.id === 'fire') {
       showUnitImpactAndPopup(defender.uid, '火状態 (2ターン)!', 'battle-float-fire', false);
@@ -3513,6 +3867,16 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
       showUnitImpactAndPopup(defender.uid, '氷状態 (3ターン)!', 'battle-float-ice', false);
     } else if (chosenSpell.id === 'thunder') {
       showUnitImpactAndPopup(defender.uid, 'スタン (1ターン)!', 'battle-float-thunder', false);
+    }
+  } else if (!defender.dead && isFrostShot && chillRes) {
+    if (chillRes.frozeTriggered) {
+      spawnUnitFxOverlay(defender.uid, 'ice-freeze');
+      showUnitImpactAndPopup(defender.uid, '寒気MAX! 凍結(2T)!', 'battle-float-ice', false);
+    } else if (chillRes.applied) {
+      spawnUnitFxOverlay(defender.uid, 'frost-chill');
+      showUnitImpactAndPopup(defender.uid, `寒気 ${Math.round(chillRes.chillGauge * 100)}%`, 'battle-float-ice', false);
+    } else if (chillRes.blockedByFreeze) {
+      showUnitImpactAndPopup(defender.uid, '凍結中(寒気無効)', 'battle-float-ice', false);
     }
   } else if (!defender.dead && isSuperJump) {
     showUnitImpactAndPopup(defender.uid, '特大ジャンプ! 攻75%', 'battle-float-debuff', false);
@@ -3574,17 +3938,19 @@ async function advanceSoloEndlessWave(sessionId) {
 
   if (Array.isArray(battleState.initialPlayerRoster) && battleState.initialPlayerRoster.length > 0) {
     battleState.playerTeam = battleState.initialPlayerRoster.map((entry, idx) => {
-      const base = BALL_CATALOG[entry.ballId] || BALL_CATALOG[DEFAULT_BALL_ID];
+      const base = resolveBallSpec(entry.ballId, BALL_CATALOG) || BALL_CATALOG[DEFAULT_BALL_ID];
       return createUnitInstance({ ...base, level: entry.level }, entry.uid || `p_${idx}`);
     });
   } else {
     battleState.playerTeam = battleState.playerTeam
       .filter((u) => u && !u.isWall && !u.isFlower)
-      .map((u) => createUnitInstance({ ...BALL_CATALOG[u.ballId], level: u.level }, u.uid));
+      .map((u) => createUnitInstance({ ...(resolveBallSpec(u.ballId, BALL_CATALOG) || BALL_CATALOG[DEFAULT_BALL_ID]), level: u.level }, u.uid));
   }
+  applyYellowLaserSynergyToTeam(battleState.playerTeam);
 
   const waveSpecs = buildEndlessEnemySpecs(nextWave, BALL_CATALOG, { partySize: 1 });
   battleState.enemyTeam = waveSpecs.map((spec, idx) => createUnitInstance(spec, `e_w${nextWave}_${idx}`));
+  applyYellowLaserSynergyToTeam(battleState.enemyTeam);
   battleState.turn = 'player';
   battleState.currentWord = pickNextWord(battleState.currentWord?.romaji || null);
   battleState.typedIndex = 0;
@@ -3727,11 +4093,12 @@ async function resolveOneShotMistakeDefeat(unit, sessionId) {
 
 function hydratePartyUnitSvg(unit) {
   if (!unit) return unit;
+  const resolved = resolveBallSpec(unit.ballId, BALL_CATALOG);
   const svg = unit.isWall
     ? WOOD_WALL_SVG
     : unit.isFlower
       ? FLOWER_UNIT_SVG
-      : BALL_CATALOG[unit.ballId]?.svg || BALL_CATALOG[DEFAULT_BALL_ID].svg;
+      : resolved?.svg || BALL_CATALOG[DEFAULT_BALL_ID].svg;
   return { ...unit, svg };
 }
 
@@ -3823,6 +4190,8 @@ async function animatePartyRoundEvents(payload) {
       const attacker = findPartyLocalUnit(ev.unitUid);
       if (attacker) {
         attacker.hp = ev.hp;
+        attacker.shieldHp = ev.shieldHp ?? attacker.shieldHp ?? 0;
+        attacker.frostFreezeTurns = ev.frostFreezeTurns ?? 0;
         attacker.dead = ev.dead;
         renderBattleUnits();
         if (ev.statusOutcome?.burnDamage > 0 || ev.statusOutcome?.iceDamage > 0) {
@@ -3935,6 +4304,69 @@ async function animatePartyRoundEvents(payload) {
       continue;
     }
 
+    if (ev.type === 'shield_gain') {
+      const unit = findPartyLocalUnit(ev.unitUid);
+      if (unit) {
+        unit.shieldHp = ev.shieldHp;
+        renderBattleUnits();
+        playHealSound(profile.volume);
+        spawnUnitFxOverlay(unit.uid, 'shield-up');
+        showUnitImpactAndPopup(unit.uid, `+${formatStat(ev.amount)} シールド!`, 'battle-float-shield', false);
+        await battleDelay(280);
+      }
+      continue;
+    }
+
+    if (ev.type === 'axe_buff') {
+      const unit = findPartyLocalUnit(ev.unitUid);
+      if (unit) {
+        unit.atkBuffTurns = ev.turns;
+        unit.atkBuffMultiplier = ev.multiplier;
+        renderBattleUnits();
+        playOpenSound(profile.volume);
+        spawnUnitFxOverlay(unit.uid, 'atk-buff');
+        showUnitImpactAndPopup(
+          unit.uid,
+          `攻×${formatStat(ev.multiplier)} バフ(${ev.turns}T)!`,
+          'battle-float-crit',
+          false
+        );
+        await battleDelay(280);
+      }
+      continue;
+    }
+
+    if (ev.type === 'iron_spikes') {
+      spawnIronSpikesFx(ev.attackerUid, ev.targetHits || []);
+      await battleDelay(220);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+      let anyKilled = false;
+      for (const hit of ev.targetHits || []) {
+        const target = findPartyLocalUnit(hit.targetUid);
+        if (target) {
+          target.hp = hit.hp;
+          target.shieldHp = hit.remainingShield ?? 0;
+          target.dead = Boolean(hit.died);
+          if (hit.died) anyKilled = true;
+        }
+      }
+      if (anyKilled) playKnockoutSound(profile.volume);
+      else playAttackHitSound(profile.volume, true);
+      renderBattleUnits();
+      showUnitImpactAndPopup(ev.attackerUid, '鉄スパイク8方向!', 'battle-float-crit', false);
+      for (const hit of ev.targetHits || []) {
+        const suffix = hit.wasHalved ? ' (半減)' : '';
+        showUnitImpactAndPopup(
+          hit.targetUid,
+          `-${formatStat(hit.damage)} (鉄棘×${hit.hitCount})${suffix}`,
+          'battle-float-crit',
+          true
+        );
+      }
+      await battleDelay(240);
+      continue;
+    }
+
     if (ev.type === 'tree_grow') {
       const unit = findPartyLocalUnit(ev.unitUid);
       if (unit) {
@@ -3976,6 +4408,11 @@ async function animatePartyRoundEvents(payload) {
     }
 
     if (ev.type === 'attack_miss') {
+      const attacker = findPartyLocalUnit(ev.attackerUid);
+      if (attacker && (attacker.atkBuffTurns || 0) > 0) {
+        attacker.atkBuffTurns -= 1;
+        if (attacker.atkBuffTurns === 0) attacker.atkBuffMultiplier = 1;
+      }
       const attEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${ev.attackerUid}"]`);
       if (attEl) {
         attEl.classList.add(ev.isPlayerAttacker ? 'battle-unit-lunge-left' : 'battle-unit-lunge-right');
@@ -4027,6 +4464,9 @@ async function animatePartyRoundEvents(payload) {
 
         if (fxSpec.kind === 'laser_beam') {
           spawnLaserBeamFx(ev.attackerUid, ev.defenderUid, fxSpec.beamVariant);
+          if (fxSpec.useThunderBolt) {
+            spawnThunderBoltFx(ev.defenderUid);
+          }
         } else if (fxSpec.useThunderBolt) {
           spawnThunderBoltFx(ev.defenderUid);
         } else {
@@ -4045,7 +4485,12 @@ async function animatePartyRoundEvents(payload) {
       if (ev.type === 'attack_parried') {
         if (attacker) {
           attacker.hp = ev.attackerHp;
+          attacker.shieldHp = ev.attackerShieldHp ?? attacker.shieldHp ?? 0;
           attacker.dead = ev.attackerDead;
+          if ((attacker.atkBuffTurns || 0) > 0) {
+            attacker.atkBuffTurns -= 1;
+            if (attacker.atkBuffTurns === 0) attacker.atkBuffMultiplier = 1;
+          }
         }
         if (defender) {
           defender.parryCounter = 0;
@@ -4066,21 +4511,34 @@ async function animatePartyRoundEvents(payload) {
       } else {
         if (attacker) {
           attacker.attacksMade = (attacker.attacksMade || 0) + 1;
-          if (attacker.ballId === 'laser_ball') attacker.laserCharged = false;
+          if (getBaseBallId(attacker.ballId) === 'laser_ball') attacker.laserCharged = false;
+          if ((attacker.atkBuffTurns || 0) > 0) {
+            attacker.atkBuffTurns -= 1;
+            if (attacker.atkBuffTurns === 0) attacker.atkBuffMultiplier = 1;
+          }
         }
         if (defender) {
           defender.hp = ev.defenderHp;
+          defender.shieldHp = ev.defenderShieldHp ?? 0;
+          defender.chillGauge = ev.defenderChillGauge ?? 0;
+          defender.frostFreezeTurns = ev.defenderFrostFreezeTurns ?? 0;
           defender.dead = ev.defenderDead;
           if (!ev.defenderDead && ev.chosenSpell) {
             if (ev.chosenSpell.burnTurns > 0) defender.burnTurns = ev.chosenSpell.burnTurns;
             if (ev.chosenSpell.iceTurns > 0) defender.iceTurns = ev.chosenSpell.iceTurns;
             if (ev.chosenSpell.stunTurns > 0) defender.stunTurns = ev.chosenSpell.stunTurns;
           }
+          if (!ev.defenderDead && ev.isYellowThunderLaser) {
+            defender.stunTurns = Math.max(defender.stunTurns || 0, 1);
+          }
         }
         const isStrongHit =
           (ev.isPlayerAttacker && (ev.typingMultiplier || 1) > 1) ||
           ev.isLaserShot ||
           ev.isRedLaserShot ||
+          ev.isYellowLaserShot ||
+          ev.isYellowThunderLaser ||
+          Boolean(ev.chillRes?.frozeTriggered) ||
           Boolean(ev.chosenSpell) ||
           ev.isRubberCrit ||
           ev.isSuperJump ||
@@ -4093,11 +4551,15 @@ async function animatePartyRoundEvents(payload) {
           if (ev.chosenSpell.id === 'fire') spawnUnitFxOverlay(ev.defenderUid, 'burn-burst');
           else if (ev.chosenSpell.id === 'ice') spawnUnitFxOverlay(ev.defenderUid, 'ice-burst');
           else if (ev.chosenSpell.id === 'thunder') spawnUnitFxOverlay(ev.defenderUid, 'thunder-burst');
+        } else if (ev.isYellowThunderLaser && !ev.defenderDead) {
+          spawnUnitFxOverlay(ev.defenderUid, 'thunder-burst');
         }
 
         let dmgLabel = `-${formatStat(ev.dmg)}`;
         if (ev.isLaserShot) dmgLabel += ' (レーザー2.5倍!)';
         else if (ev.isRedLaserShot) dmgLabel += ' (赤レーザー!)';
+        else if (ev.isYellowThunderLaser) dmgLabel += ' (雷レーザー!)';
+        else if (ev.isYellowLaserShot) dmgLabel += ' (黄レーザー!)';
         else if (ev.chosenSpell) dmgLabel += ` (${ev.chosenSpell.label}!)`;
         else if (ev.isRubberCrit) dmgLabel += ' (1.5倍!)';
         else if (ev.isPlayerAttacker && (ev.typingMultiplier || 1) > 1) {
@@ -4109,20 +4571,26 @@ async function animatePartyRoundEvents(payload) {
           ? 'battle-float-laser'
           : ev.isRedLaserShot
             ? 'battle-float-red-laser'
-            : ev.chosenSpell
-              ? ev.chosenSpell.id === 'fire'
-                ? 'battle-float-fire'
-                : ev.chosenSpell.id === 'ice'
-                  ? 'battle-float-ice'
-                  : 'battle-float-thunder'
-              : isStrongHit
-                ? 'battle-float-crit'
-                : 'battle-float-dmg';
+            : ev.isYellowLaserShot || ev.isYellowThunderLaser
+              ? 'battle-float-thunder'
+              : ev.isFrostShot
+                ? 'battle-float-ice'
+                : ev.chosenSpell
+                  ? ev.chosenSpell.id === 'fire'
+                    ? 'battle-float-fire'
+                    : ev.chosenSpell.id === 'ice'
+                      ? 'battle-float-ice'
+                      : 'battle-float-thunder'
+                  : isStrongHit
+                    ? 'battle-float-crit'
+                    : 'battle-float-dmg';
 
         showUnitImpactAndPopup(ev.defenderUid, dmgLabel, dmgPopupClass, true, fxSpec.burstVariant || 'normal');
         if (ev.bypassedByPierce) {
           spawnUnitFxOverlay(ev.defenderUid, 'parry-pierce');
           showUnitImpactAndPopup(ev.defenderUid, '貫通! パリィ無効', 'battle-float-laser', false);
+        } else if (!ev.defenderDead && ev.isYellowThunderLaser) {
+          showUnitImpactAndPopup(ev.defenderUid, 'スタン (1ターン)!', 'battle-float-thunder', false);
         } else if (!ev.defenderDead && ev.chosenSpell) {
           if (ev.chosenSpell.id === 'fire') {
             showUnitImpactAndPopup(ev.defenderUid, '火状態 (2ターン)!', 'battle-float-fire', false);
@@ -4130,6 +4598,21 @@ async function animatePartyRoundEvents(payload) {
             showUnitImpactAndPopup(ev.defenderUid, '氷状態 (3ターン)!', 'battle-float-ice', false);
           } else if (ev.chosenSpell.id === 'thunder') {
             showUnitImpactAndPopup(ev.defenderUid, 'スタン (1ターン)!', 'battle-float-thunder', false);
+          }
+        } else if (!ev.defenderDead && ev.isFrostShot && ev.chillRes) {
+          if (ev.chillRes.frozeTriggered) {
+            spawnUnitFxOverlay(ev.defenderUid, 'ice-freeze');
+            showUnitImpactAndPopup(ev.defenderUid, '寒気MAX! 凍結(2T)!', 'battle-float-ice', false);
+          } else if (ev.chillRes.applied) {
+            spawnUnitFxOverlay(ev.defenderUid, 'frost-chill');
+            showUnitImpactAndPopup(
+              ev.defenderUid,
+              `寒気 ${Math.round(ev.chillRes.chillGauge * 100)}%`,
+              'battle-float-ice',
+              false
+            );
+          } else if (ev.chillRes.blockedByFreeze) {
+            showUnitImpactAndPopup(ev.defenderUid, '凍結中(寒気無効)', 'battle-float-ice', false);
           }
         }
       }
@@ -4195,6 +4678,7 @@ async function animatePartyRoundEvents(payload) {
         const target = findPartyLocalUnit(s.targetUid);
         if (target) {
           target.hp = s.targetHp;
+          target.shieldHp = s.remainingShield ?? 0;
           target.dead = s.targetDead;
           if (s.targetDead) anyKilled = true;
         }
@@ -4223,6 +4707,7 @@ async function animatePartyRoundEvents(payload) {
       const target = findPartyLocalUnit(ev.targetUid);
       if (target) {
         target.hp = ev.targetHp;
+        target.shieldHp = ev.remainingShield ?? 0;
         target.dead = ev.targetDead;
       }
       if (ev.targetDead) playKnockoutSound(profile.volume);
@@ -4292,6 +4777,7 @@ async function animatePartyRoundEvents(payload) {
       const unit = findPartyLocalUnit(ev.unitUid);
       if (unit) {
         unit.hp = ev.hp;
+        unit.shieldHp = ev.remainingShield ?? unit.shieldHp ?? 0;
         unit.dead = ev.dead;
         unit.eatenTurns = ev.remainingTurns || 0;
         if (ev.dead || ev.released) {
@@ -4639,7 +5125,7 @@ function handleTypingChar(rawChar) {
 
     if (battleState.isParty) {
       const frontPlayer = findFrontAttacker(battleState.playerTeam);
-      if (frontPlayer && frontPlayer.ballId === 'one_shot_ball') {
+      if (frontPlayer && getBaseBallId(frontPlayer.ballId) === 'one_shot_ball') {
         submitPartyMistake(battleState.partyRoomId, {
           battleId: battleState.battleId,
           roundIndex: battleState.roundIndex,
@@ -4989,7 +5475,10 @@ function renderPartyRoomView() {
     const sub = document.createElement('div');
     sub.className = 'party-member-sub';
     const ballNames = (member.equippedBalls || [])
-      .map((id) => BALL_CATALOG[id]?.name || id)
+      .map((id) => {
+        const b = resolveBallSpec(id, BALL_CATALOG);
+        return b ? (b.isCloned ? `${b.name}(複製)` : b.name) : id;
+      })
       .join('・');
     const mRarityStyle = RARITY_STYLES[member.highestRarity] || RARITY_STYLES.common;
     sub.textContent = `装備(${(member.equippedBalls || []).length}体): ${ballNames} / 最高: ${mRarityStyle.label}`;
@@ -5501,7 +5990,6 @@ function claimEndlessGiftReward(reward) {
 
   let nextOwned = profile.ownedBalls;
   let nextCounts = profile.ballCounts;
-  let nextCloned = profile.clonedBalls || {};
   let nextLevels = profile.ballLevels || {};
 
   if (ballId) {
@@ -5512,8 +6000,6 @@ function claimEndlessGiftReward(reward) {
       ...profile.ballCounts,
       [ballId]: (profile.ballCounts[ballId] || 0) + 1,
     };
-    nextCloned = { ...(profile.clonedBalls || {}) };
-    delete nextCloned[ballId];
     nextLevels = { ...(profile.ballLevels || {}) };
     if (!nextLevels[ballId] || nextLevels[ballId] < 1) {
       nextLevels[ballId] = 1;
@@ -5526,7 +6012,6 @@ function claimEndlessGiftReward(reward) {
     ownedBalls: nextOwned,
     ballCounts: nextCounts,
     ballLevels: nextLevels,
-    clonedBalls: nextCloned,
     claimedEndlessWeeks: [...claimedSet, reward.weekId],
   };
   saveProfile(profile);
@@ -6449,13 +6934,18 @@ function renderNextBallGuideModal() {
     BALL_CATALOG
   );
 
+  const isLegendGating =
+    summary.highestOwnedRarity === 'legend' && !summary.legendEveryMatchUnlocked;
+
   // Target banner
   nextBallTargetBanner.innerHTML = '';
   const titleEl = document.createElement('h3');
   titleEl.className = 'next-ball-target-title';
-  titleEl.textContent = summary.nextLabel
-    ? `次の目標レアリティ：${summary.nextLabel}`
-    : '最高レアリティ到達';
+  titleEl.textContent = isLegendGating
+    ? `レジェンド毎試合出現まで（現在 ${summary.legendOwnedCount}/${summary.legendEveryMatchThreshold}個）`
+    : summary.nextLabel
+      ? `次の目標レアリティ：${summary.nextLabel}`
+      : '最高レアリティ到達';
   nextBallTargetBanner.appendChild(titleEl);
 
   if (summary.nextRarity && RARITY_STYLES[summary.nextRarity]) {
@@ -6479,8 +6969,8 @@ function renderNextBallGuideModal() {
   probSub.className = 'next-ball-big-sub';
 
   if (!summary.nextRarity) {
-    probVal.textContent = '最大';
-    probSub.textContent = '全レアリティに到達しています';
+    probVal.textContent = '毎試合';
+    probSub.textContent = `レジェンド ${summary.legendOwnedCount}個所持：毎試合出現します！`;
   } else if (!summary.isRarityImplemented) {
     probVal.classList.add('next-ball-big-value-compact');
     probVal.textContent = `${summary.baseChancePercent}%`;
@@ -6507,7 +6997,13 @@ function renderNextBallGuideModal() {
   const winsSub = document.createElement('p');
   winsSub.className = 'next-ball-big-sub';
 
-  if (summary.requiredWins === null) {
+  if (!summary.nextRarity) {
+    winsVal.classList.add('next-ball-big-value-compact');
+    winsVal.textContent = '解放済み';
+    winsSub.textContent = 'レジェンド6個以上を達成済みです';
+    nextBallWinsCard.appendChild(winsVal);
+    nextBallWinsCard.appendChild(winsSub);
+  } else if (summary.requiredWins === null) {
     winsVal.classList.add('next-ball-big-value-compact');
     winsVal.textContent = 'レアから表示';
     winsSub.textContent = 'アンコモンは確率のみで出現します（レアは10勝〜）';
@@ -6544,7 +7040,7 @@ function renderNextBallGuideModal() {
   }
 
   nextBallRuleNote.textContent =
-    '同じレアリティのボールを6個以上持っていると、「低確率で出現」または「規定の勝利数（レアは10勝、以降は5倍ずつ増加）で確定出現」のどちらかで次のレアリティが出現します。';
+    '同じレアリティのボールを6個以上持っていると、「低確率で出現」または「規定の勝利数（レアは10勝、以降は5倍ずつ増加）で確定出現」で次のレアリティが出現します。レジェンドは6個以上所持で毎試合出現します（6個未満では確率0.5%または250勝で確定）。';
 }
 
 function openNextBallGuideModal() {
@@ -6863,19 +7359,22 @@ function showAdminTitleBanner(titleText, durationSec, issuerName = '') {
 
 function grantBallToLocalPlayer(ballId, ballName, issuerName = '') {
   if (!isAdminAuthenticated) return;
-  const ballSpec = BALL_CATALOG[ballId];
+  const ballSpec = resolveBallSpec(getBaseBallId(ballId), BALL_CATALOG);
   if (!ballSpec) return;
-  if (!profile.ownedBalls.includes(ballId)) {
-    profile.ownedBalls = [...profile.ownedBalls, ballId];
+  const cloneId = toClonedBallId(ballSpec.id);
+  if (!profile.ownedBalls.includes(cloneId)) {
+    profile.ownedBalls = [...profile.ownedBalls, cloneId];
   }
   profile.ballCounts = {
     ...profile.ballCounts,
-    [ballId]: (profile.ballCounts[ballId] || 0) + 1,
+    [cloneId]: (profile.ballCounts[cloneId] || 0) + 1,
   };
-  profile.clonedBalls = {
-    ...(profile.clonedBalls || {}),
-    [ballId]: true,
-  };
+  if (!profile.ballLevels || typeof profile.ballLevels !== 'object') {
+    profile.ballLevels = {};
+  }
+  if (!profile.ballLevels[cloneId] || profile.ballLevels[cloneId] < 1) {
+    profile.ballLevels[cloneId] = 1;
+  }
   saveProfile(profile);
   if (currentScreen === 'equip') {
     renderEquipScreen();
@@ -6887,8 +7386,8 @@ function grantBallToLocalPlayer(ballId, ballName, issuerName = '') {
   const label = ballName || ballSpec.name;
   showAdminGrantToast(
     issuerName
-      ? `管理者（${issuerName}）のコマンドで「${label}」を獲得しました！`
-      : `「${label}」を獲得しました！`
+      ? `管理者（${issuerName}）のコマンドで「${label}（複製）」を獲得しました！`
+      : `「${label}（複製）」を獲得しました！`
   );
 }
 

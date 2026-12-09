@@ -152,5 +152,60 @@ test('getBurstColorSpec resolves elemental and fallback burst styles', () => {
   assert.equal(getBurstColorSpec('laser').outerFill, '#22D3EE');
   assert.equal(getBurstColorSpec('red-laser').outerFill, '#EF4444');
   assert.equal(getBurstColorSpec('titan-eat').outerFill, '#EF4444');
+  assert.equal(getBurstColorSpec('yellow-laser').outerFill, '#FACC15');
   assert.equal(getBurstColorSpec('unknown').outerFill, '#FACC15');
 });
+
+test('battleFxHelpers handles yellow_laser_ball, iron_ball, shield_ball, axe_ball, and frost freeze', () => {
+  const statuses = getPersistentStatusClasses({
+    dead: false,
+    ballId: 'axe_ball__clone',
+    shieldHp: 5,
+    atkBuffTurns: 2,
+    frostFreezeTurns: 2,
+  });
+  assert.equal(statuses.hasShield, true);
+  assert.equal(statuses.hasAtkBuff, true);
+  assert.equal(statuses.hasFrostFreeze, true);
+  assert.ok(statuses.classes.includes('battle-unit-shielded'));
+  assert.ok(statuses.classes.includes('battle-unit-atk-buffed'));
+  assert.ok(statuses.classes.includes('battle-unit-frozen'));
+
+  const yellowNormal = getAttackFxSpec({
+    ballId: 'yellow_laser_ball',
+    isYellowLaserShot: true,
+    isYellowThunderShot: false,
+  });
+  assert.equal(yellowNormal.kind, 'laser_beam');
+  assert.equal(yellowNormal.beamVariant, 'yellow');
+  assert.equal(yellowNormal.burstVariant, 'yellow-laser');
+
+  const yellowThunder = getAttackFxSpec({
+    ballId: 'yellow_laser_ball',
+    isYellowLaserShot: true,
+    isYellowThunderLaser: true,
+  });
+  assert.equal(yellowThunder.kind, 'laser_beam');
+  assert.equal(yellowThunder.beamVariant, 'thunder');
+  assert.equal(yellowThunder.useThunderBolt, true);
+  assert.equal(yellowThunder.burstVariant, 'thunder');
+
+  const frostShot = getAttackFxSpec({
+    ballId: 'frost_ball',
+    isFrostShot: true,
+  });
+  assert.equal(frostShot.kind, 'projectile');
+  assert.equal(frostShot.projectileVariant, 'ice');
+  assert.equal(frostShot.burstVariant, 'ice');
+
+  const frostFx = getStartOfTurnStatusFxList({
+    burnDamage: 0,
+    iceDamage: 0,
+    incapacitated: true,
+    stunned: false,
+    frostFrozen: true,
+  });
+  assert.equal(frostFx.length, 1);
+  assert.equal(frostFx[0].kind, 'ice_freeze');
+});
+

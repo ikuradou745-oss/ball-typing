@@ -1313,7 +1313,7 @@ app.post('/api/party/rooms', async (req, res) => {
   const roomId = `room_${crypto.randomBytes(6).toString('hex')}`;
   const roomName = sanitizePartyRoomName(body.roomName, username);
 
-  const ballLevels = sanitizeBallLevels(body.ballLevels, BALL_CATALOG);
+  const ballLevels = sanitizeBallLevels(body.ballLevels, BALL_CATALOG, equippedBalls);
   const leaderMember = {
     memberId: clientId,
     tabProfileKey,
@@ -1414,7 +1414,7 @@ app.post('/api/party/rooms/:roomId/join', async (req, res) => {
     isAdminVerified,
     pixels: sanitizeAvatarPixels(body.pixels),
     equippedBalls,
-    ballLevels: sanitizeBallLevels(body.ballLevels, BALL_CATALOG),
+    ballLevels: sanitizeBallLevels(body.ballLevels, BALL_CATALOG, equippedBalls),
     highestRarity,
     joinedAtMs: Date.now(),
   });
@@ -1470,7 +1470,7 @@ app.post('/api/party/rooms/:roomId/sync-profile', async (req, res) => {
   const px = sanitizeAvatarPixels(body.pixels);
   if (px) member.pixels = px;
   member.equippedBalls = sanitizeEquippedBalls(body.equippedBalls, BALL_CATALOG);
-  member.ballLevels = sanitizeBallLevels(body.ballLevels, BALL_CATALOG);
+  member.ballLevels = sanitizeBallLevels(body.ballLevels, BALL_CATALOG, member.equippedBalls);
   member.highestRarity = resolveMemberHighestRarity(
     {
       ownedBalls: body.ownedBalls,

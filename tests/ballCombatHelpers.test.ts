@@ -1,12 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applyDamageWithShield,
+  applyFrostChillOnHit,
   applySwallowToUnit,
+  computeIronSpikeStrikes,
   computeScaledStatsForLevel,
   findFrontAttacker,
   findFrontTarget,
   getEffectiveUnitAtk,
+  hasRedLaserSynergyInTeam,
+  processStartOfTurnStatuses,
+  resolveAxeBuffOnTurn,
+  resolveShieldGainOnTurn,
+  shouldTriggerIronSpikes,
   shouldTriggerTitanEat,
+  shouldTriggerYellowLaserStun,
   tickEatenUnitsInTeam,
 } from '../lib/ballCombatHelpers.js';
 
@@ -97,3 +106,147 @@ test('Titan Drill swallow triggers every 5th attack, halves eaten ATK, deals dig
   assert.equal(getEffectiveUnitAtk(frontEnemy), 2);
   assert.equal(findFrontTarget(enemyTeam)?.uid, 'e1');
 });
+
+test('shield_ball gains +5 permanent shield every 3 turns and absorbs damage before HP', () => {
+  const unit = {
+    uid: 's1',
+    ballId: 'shield_ball__clone',
+    hp: 24,
+    maxHp: 24,
+    shieldHp: 0,
+    turnCounter: 0,
+    dead: false,
+  };
+
+  unit.turnCounter = 1;
+  assert.equal(resolveShieldGainOnTurn(unit).gained, false);
+  unit.turnCounter = 3;
+  const gain1 = resolveShieldGainOnTurn(unit);
+  assert.equal(gain1.gained, true);
+  assert.equal(gain1.amount, 5);
+  assert.equal(unit.shieldHp, 5);
+
+  unit.turnCounter = 6;
+  const gain2 = resolveShieldGainOnTurn(unit);
+  assert.equal(gain2.gained, true);
+  assert.equal(unit.shieldHp, 10);
+
+  // Damage 7 consumes 7 shield, leaving 3 shield and full 24 HP
+  const hit1 = applyDamageWithShield(unit, 7);
+  assert.equal(hit1.shieldAbsorbed, 7);
+  assert.equal(hit1.hpDamage, 0);
+  assert.equal(unit.shieldHp, 3);
+  assert.equal(unit.hp, 24);
+
+  // Damage 8 consumes remaining 3 shield and deals 5 HP damage
+  const hit2 = applyDamageWithShield(unit, 8);
+  assert.equal(hit2.shieldAbsorbed, 3);
+  assert.equal(hit2.hpDamage, 5);
+  assert.equal(unit.shieldHp, 0);
+  assert.equal(unit.hp, 19);
+});
+
+test('axe_ball grants x1.75 ATK buff for 2 turns every 4 turns and updates getEffectiveUnitAtk', () => {
+  const axe = {
+    uid: 'a1',
+    ballId: 'axe_ball',
+    atk: 2.1,
+    turnCounter: 0,
+    atkBuffTurns: 0,
+    atkBuffMultiplier: 1,
+    dead: false,
+  };
+
+  axe.turnCounter = 3;
+  assert.equal(resolveAxeBuffOnTurn(axe).applied, false);
+
+  axe.turnCounter = 4;
+  const buff = resolveAxeBuffOnTurn(axe);
+  assert.equal(buff.applied, true);
+  assert.equal(buff.turns, 2);
+  assert.equal(buff.multiplier, 1.75);
+  assert.equal(axe.atkBuffTurns, 2);
+  assert.equal(getEffectiveUnitAtk(axe), 3.68);
+
+  // Start-of-turn statuses do not consume atkBuffTurns (buff is consumed per attack)
+  processStartOfTurnStatuses(axe);
+  assert.equal(axe.atkBuffTurns, 2);
+  assert.equal(getEffectiveUnitAtk(axe), 3.68);
+});
+
+test('iron_ball fires 8 spikes every 3 turns dealing ATK/3 round-robin', () => {
+  const iron = {
+    uid: 'i1',
+    ballId: 'iron_ball',
+    atk: 3,
+    turnCounter: 2,
+    dead: false,
+  };
+  assert.equal(shouldTriggerIronSpikes(iron), false);
+  iron.turnCounter = 3;
+  assert.equal(shouldTriggerIronSpikes(iron), true);
+
+  const enemies = [
+    { uid: 'e1', dead: false, hp: 20 },
+    { uid: 'e2', dead: true, hp: 0 },
+    { uid: 'e3', dead: false, hp: 20 },
+  ];
+  const spikeRes = computeIronSpikeStrikes(iron, enemies, 1);
+  assert.equal(spikeRes.triggered, true);
+  assert.equal(spikeRes.strikes.length, 8);
+  assert.equal(spikeRes.strikes[0].target.uid, 'e1');
+  assert.equal(spikeRes.strikes[1].target.uid, 'e3');
+  assert.equal(spikeRes.strikes[2].target.uid, 'e1');
+  assert.equal(spikeRes.strikes[0].damage, 1);
+});
+
+test('yellow_laser_ball checks red_laser_ball synergy (including clone) and stuns every 6 turns', () => {
+  assert.equal(hasRedLaserSynergyInTeam([{ ballId: 'sponge_ball' }]), false);
+  assert.equal(hasRedLaserSynergyInTeam([{ ballId: 'red_laser_ball' }]), true);
+  assert.equal(hasRedLaserSynergyInTeam([{ ballId: 'red_laser_ball__clone' }]), true);
+
+  const yellow = { ballId: 'yellow_laser_ball', turnCounter: 5, dead: false };
+  assert.equal(shouldTriggerYellowLaserStun(yellow), false);
+  yellow.turnCounter = 6;
+  assert.equal(shouldTriggerYellowLaserStun(yellow), true);
+});
+
+test('frost_ball adds +0.25 chill per hit, freezes for 2 turns at 1, and blocks chill while frozen', () => {
+  const target = { uid: 'e1', chillGauge: 0, frostFreezeTurns: 0, dead: false };
+
+  for (let i = 1; i <= 3; i++) {
+    const res = applyFrostChillOnHit(target);
+    assert.equal(res.applied, true);
+    assert.equal(res.frozeTriggered, false);
+    assert.equal(target.chillGauge, i * 0.25);
+  }
+
+  // 4th hit reaches 1 -> triggers 2-turn freeze and resets gauge to 0
+  const hit4 = applyFrostChillOnHit(target);
+  assert.equal(hit4.frozeTriggered, true);
+  assert.equal(hit4.freezeTurns, 2);
+  assert.equal(target.chillGauge, 0);
+  assert.equal(target.frostFreezeTurns, 2);
+
+  // While frozen, chill gauge does NOT build up
+  const whileFrozen = applyFrostChillOnHit(target);
+  assert.equal(whileFrozen.blockedByFreeze, true);
+  assert.equal(target.chillGauge, 0);
+
+  // Start of turn consumes 2 turns of frost freeze
+  const turn1 = processStartOfTurnStatuses(target);
+  assert.equal(turn1.frostFrozen, true);
+  assert.equal(turn1.incapacitated, true);
+  assert.equal(target.frostFreezeTurns, 1);
+
+  const turn2 = processStartOfTurnStatuses(target);
+  assert.equal(turn2.frostFrozen, true);
+  assert.equal(turn2.incapacitated, true);
+  assert.equal(target.frostFreezeTurns, 0);
+
+  // Once thawed, chill gauge can build up again
+  const afterThaw = applyFrostChillOnHit(target);
+  assert.equal(afterThaw.applied, true);
+  assert.equal(target.chillGauge, 0.25);
+});
+

@@ -916,6 +916,34 @@ body {
     0 0 40px rgba(249, 115, 22, 0.8);
 }
 
+.battle-laser-beam-yellow {
+  height: 24px;
+  margin-top: -12px;
+  background: linear-gradient(90deg, rgba(234, 179, 8, 0.98), rgba(250, 204, 21, 0.98), rgba(254, 249, 195, 0.95));
+  border: 2.5px solid #422006;
+  box-shadow:
+    0 0 20px rgba(250, 204, 21, 0.98),
+    0 0 38px rgba(245, 158, 11, 0.8);
+}
+
+.battle-laser-beam-thunder {
+  height: 28px;
+  margin-top: -14px;
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.98), rgba(253, 224, 71, 0.98), rgba(255, 255, 255, 0.98));
+  border: 2.5px solid #000000;
+  box-shadow:
+    0 0 24px rgba(250, 204, 21, 1),
+    0 0 44px rgba(253, 224, 71, 0.9);
+}
+
+.battle-iron-spike-fx {
+  width: 34px;
+  height: 16px;
+  margin-left: -17px;
+  margin-top: -8px;
+  filter: drop-shadow(0 0 4px rgba(15, 23, 42, 0.7));
+}
+
 @keyframes fx-laser-fire {
   0% {
     transform: rotate(var(--fx-angle, 0deg)) scaleX(0.55) scaleY(0.65);
@@ -1250,6 +1278,14 @@ body {
 
 .battle-unit-stunned .battle-unit-sprite-wrap {
   animation: fx-stun-wobble calc(520ms / var(--battle-speed, 1)) ease-in-out infinite;
+}
+
+.battle-unit-shielded .battle-unit-sprite-wrap {
+  filter: drop-shadow(0 0 8px rgba(14, 165, 233, 0.85));
+}
+
+.battle-unit-atk-buffed .battle-unit-sprite-wrap {
+  filter: drop-shadow(0 0 9px rgba(249, 115, 22, 0.95));
 }
 
 @keyframes fx-blue-laser-pulse {
@@ -1686,6 +1722,26 @@ body {
   color: #713f12;
 }
 
+.battle-chip-atk-buff {
+  background-color: #fed7aa;
+  color: #9a3412;
+}
+
+.battle-chip-iron {
+  background-color: #cbd5e1;
+  color: #1e293b;
+}
+
+.battle-chip-synergy {
+  background-color: #fef08a;
+  color: #991b1b;
+}
+
+.battle-chip-chill {
+  background-color: #e0f2fe;
+  color: #0369a1;
+}
+
 .battle-unit-hit:not(.battle-unit-eaten-docked) {
   animation: battle-hit-shake calc(240ms / var(--battle-speed, 1)) ease-in-out;
 }
@@ -1790,6 +1846,10 @@ body {
 
 .battle-impact-burst-red-laser {
   filter: drop-shadow(0 0 14px rgba(239, 68, 68, 0.98));
+}
+
+.battle-impact-burst-yellow-laser {
+  filter: drop-shadow(0 0 14px rgba(250, 204, 21, 0.98));
 }
 
 .battle-impact-burst-parry {
@@ -1979,6 +2039,21 @@ body {
   background-color: #ef4444;
 }
 
+.battle-chill-track {
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  border: 1px solid #0284c7;
+  border-radius: 3px;
+  background-color: #e0f2fe;
+}
+
+.battle-chill-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #38bdf8, #0284c7);
+  transition: width calc(180ms / var(--battle-speed, 1)) ease;
+}
+
 .battle-stat-lv {
   font-family: var(--font-mono);
   font-size: 9px;
@@ -1998,6 +2073,10 @@ body {
   line-height: 1.25;
   color: #0f172a;
   white-space: nowrap;
+}
+
+.battle-stat-shield {
+  color: #0284c7;
 }
 
 .stat-heart {
@@ -5888,9 +5967,15 @@ body {
   }
 }
 
-/* Cloned Ball Mark (複製) */
+/* Cloned / Original Ball Marks (複製 / 純正) */
 .ball-clone-tag {
   background-color: #ef4444;
+  color: #ffffff;
+  border-color: #000000;
+}
+
+.ball-original-tag {
+  background-color: #0ea5e9;
   color: #ffffff;
   border-color: #000000;
 }

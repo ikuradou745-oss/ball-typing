@@ -2,13 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BALL_CATALOG,
+  CLONE_BALL_ID_SUFFIX,
   FLOWER_UNIT_SVG,
   RARITY_ORDER,
   RARITY_STYLES,
   SEED_UNIT_SVG,
   SPROUT_UNIT_SVG,
   WOOD_WALL_SVG,
+  getBaseBallId,
   getCatalogBallsByRarity,
+  isClonedBallId,
+  resolveBallSpec,
+  toClonedBallId,
 } from '../assets/ballImages.js';
 import {
   MAGICIAN_SPELLS,
@@ -263,7 +268,13 @@ test('super_rare rarity follows rare in yellow-green and registers red_laser_bal
   assert.equal(magician.atk, 1.9);
 
   const superRares = getCatalogBallsByRarity('super_rare').map((b) => b.id).sort();
-  assert.deepEqual(superRares, ['magician_ball', 'one_shot_ball', 'red_laser_ball']);
+  assert.deepEqual(superRares, [
+    'axe_ball',
+    'magician_ball',
+    'one_shot_ball',
+    'red_laser_ball',
+    'shield_ball',
+  ]);
 
   // Rare -> Super Rare upgrade probability is 1.25% when owning 6+ rare balls
   assert.equal(getRarityUpgradeChance('rare'), 0.0125);
@@ -428,6 +439,80 @@ test('titan_drill_ball has unique rarity, Legend display slot, HP 45, ATK 4.2, a
   assert.ok(RARITY_STYLES.unique.cardBg.includes('linear-gradient'));
   assert.ok(titan.svg.includes('<svg'));
 });
+
+test('shield_ball and axe_ball are registered as super_rare with exact stats', () => {
+  const shield = BALL_CATALOG.shield_ball;
+  assert.ok(shield);
+  assert.equal(shield.name, '盾ボール');
+  assert.equal(shield.rarity, 'super_rare');
+  assert.equal(shield.hp, 24);
+  assert.equal(shield.atk, 1.5);
+  assert.ok(shield.svg.includes('<svg'));
+
+  const axe = BALL_CATALOG.axe_ball;
+  assert.ok(axe);
+  assert.equal(axe.name, '斧ボール');
+  assert.equal(axe.rarity, 'super_rare');
+  assert.equal(axe.hp, 21);
+  assert.equal(axe.atk, 2.1);
+  assert.ok(axe.svg.includes('<svg'));
+});
+
+test('legend rarity registers iron_ball, yellow_laser_ball, and frost_ball with exact stats', () => {
+  const iron = BALL_CATALOG.iron_ball;
+  assert.ok(iron);
+  assert.equal(iron.name, '鉄ボール');
+  assert.equal(iron.rarity, 'legend');
+  assert.equal(iron.hp, 25);
+  assert.equal(iron.atk, 3);
+  assert.ok(iron.svg.includes('<svg'));
+
+  const yellowLaser = BALL_CATALOG.yellow_laser_ball;
+  assert.ok(yellowLaser);
+  assert.equal(yellowLaser.name, 'イエローレーザーボール');
+  assert.equal(yellowLaser.rarity, 'legend');
+  assert.equal(yellowLaser.hp, 23.5);
+  assert.equal(yellowLaser.atk, 2.9);
+  assert.deepEqual(yellowLaser.attributes, ['貫通']);
+  assert.equal(yellowLaser.piercing, true);
+  assert.equal(yellowLaser.isPhysical, false);
+  assert.ok(yellowLaser.svg.includes('<svg'));
+
+  const frost = BALL_CATALOG.frost_ball;
+  assert.ok(frost);
+  assert.equal(frost.name, 'フロストボール');
+  assert.equal(frost.rarity, 'legend');
+  assert.equal(frost.hp, 26);
+  assert.equal(frost.atk, 2.2);
+  assert.ok(frost.svg.includes('<svg'));
+
+  const legends = getCatalogBallsByRarity('legend').map((b) => b.id).sort();
+  assert.deepEqual(legends, ['frost_ball', 'iron_ball', 'yellow_laser_ball']);
+});
+
+test('clone variant helpers separate cloned balls from original catalog entries', () => {
+  assert.equal(CLONE_BALL_ID_SUFFIX, '__clone');
+  assert.equal(isClonedBallId('sponge_ball'), false);
+  assert.equal(isClonedBallId('sponge_ball__clone'), true);
+  assert.equal(toClonedBallId('sponge_ball'), 'sponge_ball__clone');
+  assert.equal(toClonedBallId('sponge_ball__clone'), 'sponge_ball__clone');
+  assert.equal(getBaseBallId('sponge_ball__clone'), 'sponge_ball');
+  assert.equal(getBaseBallId('sponge_ball'), 'sponge_ball');
+
+  const clonedSpec = resolveBallSpec('iron_ball__clone', BALL_CATALOG);
+  assert.ok(clonedSpec);
+  assert.equal(clonedSpec.id, 'iron_ball__clone');
+  assert.equal(clonedSpec.baseBallId, 'iron_ball');
+  assert.equal(clonedSpec.isCloned, true);
+  assert.equal(clonedSpec.name, BALL_CATALOG.iron_ball.name);
+  assert.equal(clonedSpec.rarity, 'legend');
+
+  const origSpec = resolveBallSpec('iron_ball', BALL_CATALOG);
+  assert.equal(origSpec.id, 'iron_ball');
+  assert.equal(origSpec.isCloned, false);
+  assert.equal(resolveBallSpec('unknown_ball__clone', BALL_CATALOG), null);
+});
+
 
 
 
