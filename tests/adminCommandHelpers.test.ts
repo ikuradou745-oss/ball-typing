@@ -11,6 +11,7 @@ import {
   inspectAdminScriptState,
   normalizeAdminCommandDoc,
   parseAdminCommandScript,
+  parseBanTimeToken,
   parseCommandSelector,
   resolveBallByQuery,
   resolveSelectorTargets,
@@ -64,7 +65,7 @@ test('parseCommandSelector handles @m, @a, @y[name=...], and rejects invalid sel
     playerName: 'プレイヤー 2',
     raw: '@y[name="プレイヤー 2"]',
   });
-  assert.equal(parseCommandSelector('@y').ok, false);
+  assert.equal(parseCommandSelector('@y').ok, true);
   assert.equal(parseCommandSelector('@y[name=]').ok, false);
   assert.equal(parseCommandSelector('@x').ok, false);
 });
@@ -276,27 +277,16 @@ test('buildAdminCommandDoc, normalizeAdminCommandDoc, and shouldProcessAdminComm
       nowMs: now,
       bootNowMs: now,
       executedIds: new Set(),
-      isAdminRecipient: true,
     }),
     false
   );
+  // Targeted player processes command even if not admin authenticated
   assert.equal(
     shouldProcessAdminCommand(giveDoc, {
       selfVisitorId: 'player_b',
       nowMs: now,
       bootNowMs: now,
       executedIds: new Set(),
-      isAdminRecipient: false,
-    }),
-    false
-  );
-  assert.equal(
-    shouldProcessAdminCommand(giveDoc, {
-      selfVisitorId: 'player_b',
-      nowMs: now,
-      bootNowMs: now,
-      executedIds: new Set(),
-      isAdminRecipient: true,
     }),
     true
   );
@@ -344,4 +334,151 @@ test('parseAdminCommandScript parses /link command with content, size, visibilit
   assert.equal(linkDoc.linkVisible, true);
   assert.equal(linkDoc.durationSec, 10000);
 });
+
+test('parseBanTimeToken parses 1 (1m), 0.5 (30s), 100 (100m), 1D (1 day), and remove', () => {
+  assert.deepEqual(parseBanTimeToken('1'), { ok: true, isRemove: false, seconds: 60, text: '1' });
+  assert.deepEqual(parseBanTimeToken('0.5'), { ok: true, isRemove: false, seconds: 30, text: '0.5' });
+  assert.deepEqual(parseBanTimeToken('100'), { ok: true, isRemove: false, seconds: 6000, text: '100' });
+  assert.deepEqual(parseBanTimeToken('1D'), { ok: true, isRemove: false, seconds: 86400, text: '1D' });
+  assert.deepEqual(parseBanTimeToken('1d'), { ok: true, isRemove: false, seconds: 86400, text: '1d' });
+  assert.deepEqual(parseBanTimeToken('remove'), { ok: true, isRemove: true, seconds: 0, text: 'remove' });
+  assert.deepEqual(parseBanTimeToken('REMOVE'), { ok: true, isRemove: true, seconds: 0, text: 'remove' });
+  assert.equal(parseBanTimeToken('').ok, false);
+  assert.equal(parseBanTimeToken('abc').ok, false);
+});
+
+test('parseAdminCommandScript parses /remove command for cloned balls', () => {
+  const parsed = parseAdminCommandScript(
+    [
+      '/start true',
+      '/remove @m スポンジボール',
+      '/remove @a マジシャンボール',
+      '/remove @y[name=ユーザーB] 盾ボール',
+    ].join('\n'),
+    BALL_CATALOG
+  );
+
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.commands.length, 3);
+  assert.equal(parsed.commands[0].type, 'remove');
+  assert.equal(parsed.commands[0].selector.selectorType, 'self');
+  assert.equal(parsed.commands[0].ballId, 'sponge_ball');
+
+  assert.equal(parsed.commands[1].type, 'remove');
+  assert.equal(parsed.commands[1].selector.selectorType, 'all');
+  assert.equal(parsed.commands[1].ballId, 'magician_ball');
+
+  assert.equal(parsed.commands[2].type, 'remove');
+  assert.equal(parsed.commands[2].selector.selectorType, 'player');
+  assert.equal(parsed.commands[2].selector.playerName, 'ユーザーB');
+  assert.equal(parsed.commands[2].ballId, 'shield_ball');
+});
+
+test('parseAdminCommandScript enforces operator permission for /givecoin and /ban and unlocks via /tag add ope', () => {
+  // Non-operator running /givecoin or /ban fails
+  const blocked = parseAdminCommandScript(
+    [
+      '/start true',
+      '/givecoin @m 1000',
+    ].join('\n'),
+    BALL_CATALOG,
+    { isOperator: false }
+  );
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.error, /オペレーター権限が必要です/);
+
+  // Unlocked via /tag add ope in script
+  const unlocked = parseAdminCommandScript(
+    [
+      '/start true',
+      '/tag add ope',
+      '/givecoin @m 5000',
+      '/givecoin @a 10000',
+      '/ban @y[name=ユーザーB] 1',
+      '/ban @y 0.5',
+      '/ban @m 100',
+      '/ban @a 1D',
+      '/ban @y[name=ユーザーB] remove',
+    ].join('\n'),
+    BALL_CATALOG
+  );
+  assert.equal(unlocked.ok, true);
+  assert.equal(unlocked.isOperator, true);
+  assert.equal(unlocked.commands.length, 8); // 1 tag + 2 givecoin + 5 ban
+
+  assert.equal(unlocked.commands[1].type, 'givecoin');
+  assert.equal(unlocked.commands[1].coinAmount, 5000);
+
+  assert.equal(unlocked.commands[2].type, 'givecoin');
+  assert.equal(unlocked.commands[2].coinAmount, 10000);
+
+  assert.equal(unlocked.commands[3].type, 'ban');
+  assert.equal(unlocked.commands[3].isRemove, false);
+  assert.equal(unlocked.commands[3].banDurationSec, 60);
+
+  assert.equal(unlocked.commands[4].type, 'ban');
+  assert.equal(unlocked.commands[4].banDurationSec, 30);
+
+  assert.equal(unlocked.commands[5].type, 'ban');
+  assert.equal(unlocked.commands[5].banDurationSec, 6000);
+
+  assert.equal(unlocked.commands[6].type, 'ban');
+  assert.equal(unlocked.commands[6].banDurationSec, 86400);
+
+  assert.equal(unlocked.commands[7].type, 'ban');
+  assert.equal(unlocked.commands[7].isRemove, true);
+});
+
+test('buildAdminCommandDoc and normalizeAdminCommandDoc support remove, givecoin, and ban', () => {
+  const removeDoc = buildAdminCommandDoc({
+    commandId: 'cmd_remove_1',
+    type: 'remove',
+    selectorType: 'all',
+    targetVisitorId: '*',
+    targetName: '全員',
+    ballId: 'sponge_ball',
+    ballName: 'スポンジボール',
+    issuerVisitorId: 'admin_1',
+    issuerName: '管理者',
+    serverAuth: 'srv',
+    adminChannel: 'ch',
+  });
+  assert.equal(removeDoc.type, 'remove');
+  assert.equal(removeDoc.ballId, 'sponge_ball');
+
+  const coinDoc = buildAdminCommandDoc({
+    commandId: 'cmd_coin_1',
+    type: 'givecoin',
+    selectorType: 'player',
+    targetVisitorId: 'user_b',
+    targetName: 'ユーザーB',
+    titleText: '5000',
+    durationSec: 5000,
+    issuerVisitorId: 'admin_1',
+    issuerName: '管理者',
+    serverAuth: 'srv',
+    adminChannel: 'ch',
+  });
+  assert.equal(coinDoc.type, 'givecoin');
+  assert.equal(coinDoc.durationSec, 5000);
+  assert.equal(coinDoc.titleText, '5000');
+
+  const banDoc = buildAdminCommandDoc({
+    commandId: 'cmd_ban_1',
+    type: 'ban',
+    selectorType: 'self',
+    targetVisitorId: 'admin_1',
+    targetName: '管理者',
+    titleText: '1D',
+    durationSec: 86400,
+    issuerVisitorId: 'admin_1',
+    issuerName: '管理者',
+    serverAuth: 'srv',
+    adminChannel: 'ch',
+  });
+  assert.equal(banDoc.type, 'ban');
+  assert.equal(banDoc.durationSec, 86400);
+  assert.equal(banDoc.titleText, '1D');
+});
+
 

@@ -360,7 +360,7 @@
         "type": {
           "type": "string",
           "description": "Executable command type.",
-          "enum": ["giveball", "title"]
+          "enum": ["giveball", "title", "remove", "givecoin", "ban"]
         },
         "selectorType": {
           "type": "string",

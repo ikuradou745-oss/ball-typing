@@ -1688,7 +1688,9 @@
               <ul class="admin-cmd-manual-list">
                 <li><code>@m</code> … 自分自身</li>
                 <li><code>@a</code> … 全員（オンライン中の全員）</li>
-                <li><code>@y[name=プレイヤー名]</code> … 指定した名前のプレイヤー（例：<code>@y[name=たろう]</code>）</li>
+                <li><code>@y</code> … 全員（または指定対象）</li>
+                <li><code>@y[name=プレイヤー名]</code> または <code>@y[プレイヤー名]</code> … 指定した名前のプレイヤー（例：<code>@y[name=たろう]</code>）</li>
+                <li>プレイヤー名直接指定（例：<code>たろう</code>）</li>
               </ul>
             </div>
 
@@ -1697,13 +1699,50 @@
               <ul class="admin-cmd-manual-list">
                 <li>
                   <code>/giveball &lt;セレクター&gt; &lt;ボール名&gt;</code><br />
-                  指定した対象にボールを1個付与します。（<code>@m</code>・<code>@y[name=...]</code>・<code>@a</code> 対応）<br />
+                  指定した対象にボール（複製）を1個付与します。（<code>@m</code>・<code>@y[name=...]</code>・<code>@a</code>・<code>@y</code> 対応）<br />
                   例：<code>/giveball @m マジシャンボール</code>
+                </li>
+                <li>
+                  <code>/remove &lt;セレクター&gt; &lt;ボール名&gt;</code><br />
+                  指定した対象から<strong>複製ボールを削除</strong>します。（純正ボールは削除されません）<br />
+                  例：<code>/remove @m スポンジボール</code>、<code>/remove @y[name=たろう] マジシャンボール</code>
                 </li>
                 <li>
                   <code>/title &lt;セレクター&gt; &lt;内容&gt; [表示時間]</code><br />
                   指定した対象の画面に文字メッセージを大きく表示します。時間未指定は<strong>5秒間</strong>、最後に半角スペースと数字を入れると<strong>1〜15秒</strong>で指定できます。（空白を含む文章は <code>"..."</code> で囲むと安全です）<br />
                   例：<code>/title @a イベント開始！ 8</code>
+                </li>
+                <li>
+                  <code>/link &lt;コンテンツ&gt; &lt;サイズ&gt; &lt;true/false&gt; [表示秒数]</code><br />
+                  管理者リンクを表示します。（サイズ：<code>max</code> / <code>large</code> / <code>medium</code>）<br />
+                  例：<code>/link Youtube max true 10000</code>
+                </li>
+              </ul>
+            </div>
+
+            <!-- Operator Mode Secret Guide (Revealed only when Operator tag is active) -->
+            <div id="admin-cmd-operator-guide" class="guide-card guide-card-operator hidden">
+              <h4 class="guide-card-title">★ オペレーターコマンド（権限有効中）</h4>
+              <ul class="admin-cmd-manual-list">
+                <li>
+                  <code>/givecoin &lt;セレクター&gt; &lt;もらうコイン&gt;</code><br />
+                  指定した対象にコインを付与します。<br />
+                  例：<code>/givecoin @m 5000</code>、<code>/givecoin @a 10000</code>、<code>/givecoin @y[name=たろう] 2500</code>
+                </li>
+                <li>
+                  <code>/ban &lt;セレクター&gt; &lt;時間&gt;</code><br />
+                  指定した対象を一時BAN（アクセス制限）します。<br />
+                  時間の指定方法：<br />
+                  ・<code>1</code> … 1分間<br />
+                  ・<code>0.5</code> … 30秒間<br />
+                  ・<code>100</code> … 100分間<br />
+                  ・<code>1D</code> … 1日間（24時間）<br />
+                  例：<code>/ban @y[name=たろう] 1</code>、<code>/ban @a 0.5</code>、<code>/ban @m 100</code>
+                </li>
+                <li>
+                  <code>/ban &lt;セレクター&gt; remove</code><br />
+                  指定した対象のBAN（アクセス制限）を解除します。<br />
+                  例：<code>/ban @y[name=たろう] remove</code>、<code>/ban @m remove</code>
                 </li>
               </ul>
             </div>
@@ -1713,6 +1752,30 @@
               <div id="admin-cmd-ball-list" class="admin-cmd-ball-list"></div>
             </div>
           </section>
+        </div>
+      </div>
+    </div>
+
+    <!-- Full-Screen Player Ban Restriction Modal -->
+    <div
+      id="player-ban-modal"
+      class="modal-backdrop modal-backdrop-ban hidden"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="player-ban-title"
+    >
+      <div class="arcade-card ban-dialog">
+        <div class="modal-header ban-header">
+          <h2 id="player-ban-title" class="modal-title arcade-outline-red">⛔ アクセス制限中（BAN）</h2>
+        </div>
+        <div class="ban-body">
+          <p id="player-ban-issuer" class="ban-issuer-text">管理者によりアクセスが一時的に制限されています。</p>
+          <div class="ban-timer-box">
+            <span id="player-ban-timer" class="ban-timer-text">残り時間: 計算中...</span>
+          </div>
+          <p class="ban-notice-text">
+            制限時間が経過するか、管理者により <code>/ban remove</code> が実行されると自動的に解除されます。
+          </p>
         </div>
       </div>
     </div>

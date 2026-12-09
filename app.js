@@ -7282,19 +7282,165 @@ function setAdminCmdFeedback(message, isError = false) {
   adminCmdFeedback.classList.remove('hidden');
 }
 
+const OPERATOR_SESSION_KEY = 'ball_typing_ope_mode_v1';
+let isOperatorMode = false;
+try {
+  isOperatorMode = sessionStorage.getItem(OPERATOR_SESSION_KEY) === 'true';
+} catch {}
+
+const PLAYER_BAN_STORAGE_KEY = 'ball_typing_player_ban_until_ms';
+const PLAYER_BAN_ISSUER_KEY = 'ball_typing_player_ban_issuer';
+let playerBanCountdownInterval = null;
+
+function getPlayerBanRemainingMs() {
+  try {
+    const raw = localStorage.getItem(PLAYER_BAN_STORAGE_KEY);
+    if (!raw) return 0;
+    const untilMs = Number(raw) || 0;
+    const diff = untilMs - Date.now();
+    return diff > 0 ? diff : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function formatBanRemainingTime(ms) {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const days = Math.floor(totalSec / 86400);
+  const hours = Math.floor((totalSec % 86400) / 3600);
+  const minutes = Math.floor((totalSec % 3600) / 60);
+  const seconds = totalSec % 60;
+
+  if (days > 0) {
+    return `${days}日 ${hours}時間 ${minutes}分`;
+  }
+  if (hours > 0) {
+    return `${hours}時間 ${minutes}分 ${seconds}秒`;
+  }
+  return `${String(minutes).padStart(2, '0')}分 ${String(seconds).padStart(2, '0')}秒`;
+}
+
+function showPlayerBanOverlay(untilMs, issuerName = '') {
+  const modal = document.getElementById('player-ban-modal');
+  const timerEl = document.getElementById('player-ban-timer');
+  const issuerEl = document.getElementById('player-ban-issuer');
+  if (!modal) return;
+
+  const resolvedIssuer = issuerName || localStorage.getItem(PLAYER_BAN_ISSUER_KEY) || '管理者';
+  if (issuerEl) {
+    issuerEl.textContent = `管理者「${resolvedIssuer}」によりアクセスが一時的に制限されています。`;
+  }
+
+  modal.classList.remove('hidden');
+
+  if (playerBanCountdownInterval) {
+    clearInterval(playerBanCountdownInterval);
+    playerBanCountdownInterval = null;
+  }
+
+  const updateTimer = () => {
+    const diff = untilMs - Date.now();
+    if (diff <= 0) {
+      clearPlayerBan();
+      return;
+    }
+    if (timerEl) {
+      timerEl.textContent = `残り時間: ${formatBanRemainingTime(diff)}`;
+    }
+  };
+
+  updateTimer();
+  playerBanCountdownInterval = setInterval(updateTimer, 1000);
+}
+
+function hidePlayerBanOverlay() {
+  const modal = document.getElementById('player-ban-modal');
+  if (modal) {
+    modal.classList.add('hidden');
+  }
+  if (playerBanCountdownInterval) {
+    clearInterval(playerBanCountdownInterval);
+    playerBanCountdownInterval = null;
+  }
+}
+
+function applyPlayerBan(durationSec, issuerName = '') {
+  const sec = Math.max(0, Math.round(Number(durationSec) || 0));
+  if (sec <= 0) return;
+  const untilMs = Date.now() + sec * 1000;
+  try {
+    localStorage.setItem(PLAYER_BAN_STORAGE_KEY, String(untilMs));
+    localStorage.setItem(PLAYER_BAN_ISSUER_KEY, String(issuerName || '管理者'));
+  } catch {}
+
+  if (currentPartyRoom) {
+    leaveCurrentPartyRoomIfJoined();
+  }
+  if (currentScreen === 'battle') {
+    setScreen('home');
+  }
+
+  showPlayerBanOverlay(untilMs, issuerName);
+}
+
+function clearPlayerBan(issuerName = '') {
+  try {
+    localStorage.removeItem(PLAYER_BAN_STORAGE_KEY);
+    localStorage.removeItem(PLAYER_BAN_ISSUER_KEY);
+  } catch {}
+
+  hidePlayerBanOverlay();
+  showAdminGrantToast(
+    issuerName
+      ? `管理者（${issuerName}）によりBANが解除されました。`
+      : 'BANが解除されました。'
+  );
+}
+
+function checkInitialPlayerBan() {
+  const remainingMs = getPlayerBanRemainingMs();
+  if (remainingMs > 0) {
+    const untilMs = Date.now() + remainingMs;
+    const issuer = localStorage.getItem(PLAYER_BAN_ISSUER_KEY) || '管理者';
+    showPlayerBanOverlay(untilMs, issuer);
+  } else {
+    try {
+      localStorage.removeItem(PLAYER_BAN_STORAGE_KEY);
+      localStorage.removeItem(PLAYER_BAN_ISSUER_KEY);
+    } catch {}
+  }
+}
+
 function updateAdminCmdScriptStatus() {
   if (!adminCmdScriptInput || !adminCmdExecBtn || !adminCmdModeStatus) return;
   const state = inspectAdminScriptState(adminCmdScriptInput.value);
-  adminCmdExecBtn.classList.toggle('hidden', !state.isExecuteVisible);
-  adminCmdModeStatus.classList.toggle('admin-cmd-status-active', state.isExecuteVisible);
-  adminCmdModeStatus.classList.toggle('admin-cmd-status-stopped', !state.isExecuteVisible);
+  if (state.hasOperatorTag) {
+    isOperatorMode = true;
+    try {
+      sessionStorage.setItem(OPERATOR_SESSION_KEY, 'true');
+    } catch {}
+  }
 
-  if (state.isExecuteVisible) {
+  adminCmdExecBtn.classList.toggle('hidden', !state.isExecuteVisible);
+  adminCmdModeStatus.classList.toggle('admin-cmd-status-active', state.isExecuteVisible && !isOperatorMode);
+  adminCmdModeStatus.classList.toggle('admin-cmd-status-operator', isOperatorMode);
+  adminCmdModeStatus.classList.toggle('admin-cmd-status-stopped', !state.isExecuteVisible && !isOperatorMode);
+
+  if (isOperatorMode) {
+    adminCmdModeStatus.textContent = state.isExecuteVisible
+      ? '★ オペレーター権限 有効（実行可能）'
+      : '★ オペレーター権限 有効（/start true が必要）';
+  } else if (state.isExecuteVisible) {
     adminCmdModeStatus.textContent = 'コマンド有効（実行可能）';
   } else if (state.latestStartState === 'false') {
     adminCmdModeStatus.textContent = 'コマンド停止中（/start false）';
   } else {
     adminCmdModeStatus.textContent = 'コマンド停止中（/start true が必要）';
+  }
+
+  const opeGuide = document.getElementById('admin-cmd-operator-guide');
+  if (opeGuide) {
+    opeGuide.classList.toggle('hidden', !isOperatorMode);
   }
 }
 
@@ -7358,7 +7504,6 @@ function showAdminTitleBanner(titleText, durationSec, issuerName = '') {
 }
 
 function grantBallToLocalPlayer(ballId, ballName, issuerName = '') {
-  if (!isAdminAuthenticated) return;
   const ballSpec = resolveBallSpec(getBaseBallId(ballId), BALL_CATALOG);
   if (!ballSpec) return;
   const cloneId = toClonedBallId(ballSpec.id);
@@ -7388,6 +7533,67 @@ function grantBallToLocalPlayer(ballId, ballName, issuerName = '') {
     issuerName
       ? `管理者（${issuerName}）のコマンドで「${label}（複製）」を獲得しました！`
       : `「${label}（複製）」を獲得しました！`
+  );
+}
+
+function removeClonedBallFromLocalPlayer(ballId, ballName, issuerName = '') {
+  const ballSpec = resolveBallSpec(getBaseBallId(ballId), BALL_CATALOG);
+  if (!ballSpec) return;
+  const cloneId = toClonedBallId(ballSpec.id);
+  let changed = false;
+
+  if (profile.ownedBalls && profile.ownedBalls.includes(cloneId)) {
+    profile.ownedBalls = profile.ownedBalls.filter((id) => id !== cloneId);
+    changed = true;
+  }
+  if (profile.equippedBalls && profile.equippedBalls.includes(cloneId)) {
+    profile.equippedBalls = profile.equippedBalls.filter((id) => id !== cloneId);
+    if (profile.equippedBalls.length === 0) {
+      const fallbackId = profile.ownedBalls[0] || 'sponge_ball';
+      profile.equippedBalls = [fallbackId];
+    }
+    changed = true;
+  }
+  if (profile.ballCounts && profile.ballCounts[cloneId] !== undefined) {
+    delete profile.ballCounts[cloneId];
+    changed = true;
+  }
+  if (profile.ballLevels && profile.ballLevels[cloneId] !== undefined) {
+    delete profile.ballLevels[cloneId];
+    changed = true;
+  }
+
+  if (changed) {
+    saveProfile(profile);
+    if (currentScreen === 'equip') {
+      renderEquipScreen();
+    }
+    if (currentPartyRoom) {
+      syncCurrentPartyMemberProfile();
+    }
+    const label = ballName || ballSpec.name;
+    showAdminGrantToast(
+      issuerName
+        ? `管理者（${issuerName}）のコマンドで「${label}（複製）」が削除されました。`
+        : `「${label}（複製）」が削除されました。`
+    );
+  }
+}
+
+function grantCoinsToLocalPlayer(amount, issuerName = '') {
+  const coinsToAdd = Math.max(0, Math.floor(Number(amount) || 0));
+  if (coinsToAdd <= 0) return;
+  profile.coins = Math.max(0, (Number(profile.coins) || 0) + coinsToAdd);
+  saveProfile(profile);
+  renderHud();
+  if (currentScreen === 'shop') {
+    renderShopScreen();
+  }
+  playSaveSound(profile.volume);
+  showAdminGrantToast(
+    issuerName
+      ? `管理者（${issuerName}）から ${coinsToAdd.toLocaleString()} コインが付与されました！`
+      : `${coinsToAdd.toLocaleString()} コインが付与されました！`
   );
 }
 
@@ -7475,7 +7681,6 @@ function executeIncomingAdminCommand(cmd) {
       nowMs: getSyncedNowMs(),
       bootNowMs: adminCommandBootNowMs,
       executedIds: executedAdminCommandIds,
-      isAdminRecipient: isAdminAuthenticated,
     })
   ) {
     return;
@@ -7483,6 +7688,16 @@ function executeIncomingAdminCommand(cmd) {
   markAdminCommandExecuted(cmd.commandId);
   if (cmd.type === 'giveball') {
     grantBallToLocalPlayer(cmd.ballId, cmd.ballName, cmd.issuerName);
+  } else if (cmd.type === 'remove') {
+    removeClonedBallFromLocalPlayer(cmd.ballId, cmd.ballName, cmd.issuerName);
+  } else if (cmd.type === 'givecoin') {
+    grantCoinsToLocalPlayer(cmd.durationSec || Number(cmd.titleText), cmd.issuerName);
+  } else if (cmd.type === 'ban') {
+    if (cmd.titleText === 'remove' || cmd.durationSec === 0) {
+      clearPlayerBan(cmd.issuerName);
+    } else {
+      applyPlayerBan(cmd.durationSec, cmd.issuerName);
+    }
   } else if (cmd.type === 'title') {
     showAdminTitleBanner(cmd.titleText, cmd.durationSec, cmd.issuerName);
   } else if (cmd.type === 'link') {
@@ -7522,7 +7737,9 @@ async function handleAdminCommandExecute() {
     return;
   }
 
-  const parsed = parseAdminCommandScript(adminCmdScriptInput.value, BALL_CATALOG);
+  const parsed = parseAdminCommandScript(adminCmdScriptInput.value, BALL_CATALOG, {
+    isOperator: isOperatorMode,
+  });
   if (!parsed.ok) {
     playErrorSound(profile.volume);
     setAdminCmdFeedback(parsed.error, true);
@@ -7548,8 +7765,27 @@ async function handleAdminCommandExecute() {
     const selfVisitorId = getSelfVisitorId();
     const initialActorId = getAdminCommandActorId() || selfVisitorId;
     const preparedItems = [];
+    let hadOperatorTag = false;
 
     for (const cmd of parsed.commands) {
+      if (cmd.type === 'tag_ope') {
+        hadOperatorTag = true;
+        if (cmd.action === 'add') {
+          isOperatorMode = true;
+          try {
+            sessionStorage.setItem(OPERATOR_SESSION_KEY, 'true');
+          } catch {}
+          updateAdminCmdScriptStatus();
+        } else if (cmd.action === 'remove') {
+          isOperatorMode = false;
+          try {
+            sessionStorage.removeItem(OPERATOR_SESSION_KEY);
+          } catch {}
+          updateAdminCmdScriptStatus();
+        }
+        continue;
+      }
+
       if (cmd.type === 'link') {
         const commandId = generateClientAdminCommandId();
         const docDraft = buildAdminCommandDoc({
@@ -7631,6 +7867,16 @@ async function handleAdminCommandExecute() {
       const d = item.docDraft;
       if (d.type === 'giveball') {
         grantBallToLocalPlayer(d.ballId, d.ballName, d.issuerName);
+      } else if (d.type === 'remove') {
+        removeClonedBallFromLocalPlayer(d.ballId, d.ballName, d.issuerName);
+      } else if (d.type === 'givecoin') {
+        grantCoinsToLocalPlayer(d.durationSec || Number(d.titleText), d.issuerName);
+      } else if (d.type === 'ban') {
+        if (d.titleText === 'remove' || d.durationSec === 0) {
+          clearPlayerBan(d.issuerName);
+        } else {
+          applyPlayerBan(d.durationSec, d.issuerName);
+        }
       } else if (d.type === 'title') {
         showAdminTitleBanner(d.titleText, d.durationSec, d.issuerName);
       } else if (d.type === 'link') {
@@ -7639,7 +7885,16 @@ async function handleAdminCommandExecute() {
     }
 
     playSaveSound(profile.volume);
-    setAdminCmdFeedback(`${preparedItems.length}件のコマンドを実行しました。`, false);
+    if (preparedItems.length > 0) {
+      setAdminCmdFeedback(`${preparedItems.length}件のコマンドを実行しました。`, false);
+    } else if (hadOperatorTag) {
+      setAdminCmdFeedback(
+        isOperatorMode
+          ? 'オペレーター権限が付与されました（オペレーターコマンドが利用可能です）。'
+          : 'オペレーター権限を解除しました。',
+        false
+      );
+    }
   } catch (err) {
     playErrorSound(profile.volume);
     setAdminCmdFeedback(
@@ -8307,6 +8562,7 @@ window.addEventListener('resize', () => {
 });
 
 // Initialize
+checkInitialPlayerBan();
 buildEditorDOM();
 applyScreenScale(profile.screenScale);
 renderHud();

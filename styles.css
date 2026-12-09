@@ -6571,4 +6571,107 @@ body {
   color: #ffffff;
 }
 
+/* Operator Guide Card & Operator Status Tag */
+.guide-card-operator {
+  border: 3px solid #7c3aed !important;
+  background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%) !important;
+  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.15);
+}
+
+.guide-card-operator .guide-card-title {
+  color: #6d28d9 !important;
+}
+
+.admin-cmd-status-operator {
+  border-color: #6d28d9 !important;
+  background-color: #7c3aed !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 10px rgba(124, 58, 237, 0.5);
+}
+
+/* Full-Screen Player Ban Restriction Modal */
+.modal-backdrop-ban {
+  z-index: 9999 !important;
+  background-color: rgba(15, 23, 42, 0.96) !important;
+  backdrop-filter: blur(8px);
+  cursor: not-allowed;
+}
+
+.ban-dialog {
+  max-width: 480px;
+  width: 90vw;
+  border: 4px solid #dc2626 !important;
+  background-color: #ffffff !important;
+  box-shadow: 0 12px 0 #991b1b, 0 20px 40px rgba(0, 0, 0, 0.6) !important;
+  text-align: center;
+  animation: adminTitleBannerIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ban-header {
+  border-bottom: 3px solid #fee2e2;
+  padding-bottom: 12px;
+}
+
+.arcade-outline-red {
+  color: #dc2626;
+  text-shadow:
+    -2px -2px 0 #000,
+    2px -2px 0 #000,
+    -2px 2px 0 #000,
+    2px 2px 0 #000,
+    0 3px 0 #7f1d1d;
+}
+
+.ban-body {
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: center;
+}
+
+.ban-issuer-text {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: #475569;
+}
+
+.ban-timer-box {
+  width: 100%;
+  padding: 14px 20px;
+  border: 3px solid #000000;
+  border-radius: 14px;
+  background-color: #fef2f2;
+  box-shadow: 0 4px 0 #000000;
+}
+
+.ban-timer-text {
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-weight: 900;
+  color: #b91c1c;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.5px;
+}
+
+.ban-notice-text {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+.ban-notice-text code {
+  padding: 2px 6px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  background-color: #f1f5f9;
+  font-family: var(--font-mono);
+  font-weight: 800;
+  color: #0f172a;
+}
+
+
 
