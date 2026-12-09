@@ -28,9 +28,10 @@
     <script type="module" src="./lib/consoleGuard.js"></script>
   </head>
   <body>
-    <div class="app-shell">
-      <!-- Top HUD Bar: Back Button (Equip screen) + Unified Profile & Settings Button (Top-Right) -->
-      <header class="top-hud">
+    <div id="screen-scale-viewport" class="screen-scale-viewport">
+      <div id="app-shell" class="app-shell">
+        <!-- Top HUD Bar: Back Button (Equip screen) + Unified Profile & Settings Button (Top-Right) -->
+        <header class="top-hud">
         <div id="home-top-left-actions" class="hud-left-actions">
           <button
             id="open-enemy-guide-btn"
@@ -146,6 +147,12 @@
         </div>
       </header>
 
+      <div id="rename-prompt-bar" class="rename-prompt-bar hidden">
+        <button id="rename-prompt-btn" type="button" class="arcade-btn-sm rename-prompt-btn">
+          ！名前を変えてください！
+        </button>
+      </div>
+
       <!-- Center Home Menu Stage -->
       <main id="home-screen" class="home-stage">
         <div class="title-wrap">
@@ -156,7 +163,7 @@
           <button id="open-play-btn" type="button" class="arcade-btn menu-btn menu-btn-play">
             プレイ
           </button>
-          <button type="button" class="arcade-btn menu-btn menu-btn-shop" data-menu-btn>
+          <button id="open-shop-btn" type="button" class="arcade-btn menu-btn menu-btn-shop" data-menu-btn>
             <span class="arcade-outline-white">ショップ</span>
           </button>
           <button id="open-equip-btn" type="button" class="arcade-btn menu-btn menu-btn-equip">
@@ -422,10 +429,69 @@
         </div>
       </main>
 
+      <!-- Shop Screen -->
+      <main id="shop-screen" class="shop-stage hidden" aria-label="ショップ画面">
+        <div class="arcade-card shop-board">
+          <div class="shop-header">
+            <h1 class="shop-title arcade-outline-white">ショップ</h1>
+          </div>
+
+          <div class="shop-tab-bar" role="tablist" aria-label="ショップカテゴリー">
+            <button
+              id="shop-tab-boost"
+              type="button"
+              role="tab"
+              aria-selected="true"
+              class="arcade-btn-sm shop-tab-btn shop-tab-btn-active"
+            >
+              ブースト
+            </button>
+            <button
+              id="shop-tab-ball"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              class="arcade-btn-sm shop-tab-btn"
+            >
+              ボール
+            </button>
+            <button
+              id="shop-tab-item"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              class="arcade-btn-sm shop-tab-btn"
+            >
+              アイテム
+            </button>
+          </div>
+
+          <p id="shop-status-msg" class="equip-feedback hidden" role="status" aria-live="polite"></p>
+
+          <section id="shop-panel-boost" role="tabpanel" aria-label="ブーストショップ" class="shop-panel">
+            <div id="shop-boost-grid" class="shop-items-grid"></div>
+          </section>
+
+          <section id="shop-panel-ball" role="tabpanel" aria-label="ボールショップ" class="shop-panel hidden">
+            <div class="shop-coming-soon">
+              <p class="shop-coming-soon-title">ボールショップは準備中です</p>
+              <p class="shop-coming-soon-desc">まだ利用できません。今後のアップデートをお楽しみに！</p>
+            </div>
+          </section>
+
+          <section id="shop-panel-item" role="tabpanel" aria-label="アイテムショップ" class="shop-panel hidden">
+            <div class="shop-coming-soon">
+              <p class="shop-coming-soon-title">アイテムショップは準備中です</p>
+              <p class="shop-coming-soon-desc">現在は「ブースト」タブからコインブーストを購入できます。</p>
+            </div>
+          </section>
+        </div>
+      </main>
+
       <!-- Equip Screen Stage -->
       <main id="equip-screen" class="equip-stage hidden" aria-label="装備画面">
         <div class="arcade-card equip-board">
-          <!-- Mode Toggle: 「装備モード」 vs 「説明モード」 -->
+          <!-- Mode Toggle: 「装備モード」 vs 「説明モード」 vs 「レベルアップ」 vs 「アイテム/ブースト」 -->
           <div class="equip-mode-bar" role="tablist" aria-label="装備画面モード切り替え">
             <button
               id="equip-mode-equip-btn"
@@ -454,10 +520,21 @@
             >
               レベルアップ
             </button>
+            <button
+              id="equip-mode-items-btn"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              class="arcade-btn-sm equip-mode-btn"
+            >
+              アイテム/ブースト
+            </button>
           </div>
 
+          <p id="equip-status-msg" class="equip-feedback hidden" role="status" aria-live="polite"></p>
+
           <!-- Upper Section: Equipped Balls (Min 1 / Max 4) -->
-          <section class="equip-section-top" aria-labelledby="equipped-section-title">
+          <section id="equip-section-top" class="equip-section-top" aria-labelledby="equipped-section-title">
             <div class="equip-section-header">
               <div class="equip-title-group">
                 <h2 id="equipped-section-title" class="equip-section-title">
@@ -467,12 +544,11 @@
               </div>
               <span id="equip-top-hint" class="equip-hint-text">タップして外す</span>
             </div>
-            <p id="equip-status-msg" class="equip-feedback hidden" role="status" aria-live="polite"></p>
             <div id="equipped-slots-grid" class="equipped-slots-row"></div>
           </section>
 
           <!-- Lower Section: Owned Balls -->
-          <section class="equip-section-bottom" aria-labelledby="owned-section-title">
+          <section id="equip-section-bottom" class="equip-section-bottom" aria-labelledby="owned-section-title">
             <div class="equip-section-header">
               <div class="equip-title-group">
                 <h2 id="owned-section-title" class="equip-section-title">持っているボール</h2>
@@ -492,6 +568,18 @@
             </div>
 
             <div id="owned-balls-grid" class="owned-balls-row"></div>
+          </section>
+
+          <!-- Items & Boosts Section -->
+          <section id="equip-items-panel" class="equip-items-panel hidden" aria-label="アイテム・ブースト一覧">
+            <div id="equip-active-boost-banner" class="equip-active-boost-banner hidden"></div>
+            <div class="equip-section-header">
+              <div class="equip-title-group">
+                <h2 class="equip-section-title">ブースト・アイテム</h2>
+              </div>
+              <span class="equip-hint-text">試合中のみ効果時間が進みます</span>
+            </div>
+            <div id="equip-boost-grid" class="equip-boost-grid"></div>
           </section>
         </div>
       </main>
@@ -589,7 +677,62 @@
             <div class="battle-road-dashes"></div>
           </div>
         </div>
+
+        <!-- On-screen QWERTY Button Keyboard (when enabled in Settings) -->
+        <div
+          id="battle-button-keyboard"
+          class="battle-button-keyboard hidden"
+          role="group"
+          aria-label="ボタンキーボード"
+        >
+          <div class="kb-row">
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="q">Q</button>
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="w">W</button>
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="e">E</button>
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="r">R</button>
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="t">T</button>
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="y">Y</button>
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="u">U</button>
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="i">I</button>
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="o">O</button>
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="p">P</button>
+          </div>
+          <div class="kb-row kb-row-mid">
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="a">A</button>
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="s">S</button>
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="d">D</button>
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="f">F</button>
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="g">G</button>
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="h">H</button>
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="j">J</button>
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="k">K</button>
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="l">L</button>
+            <button type="button" class="arcade-btn-sm kb-key kb-key-symbol" data-kb-key="-">-</button>
+          </div>
+          <div class="kb-row kb-row-bot">
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="z">Z</button>
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="x">X</button>
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="c">C</button>
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="v">V</button>
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="b">B</button>
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="n">N</button>
+            <button type="button" class="arcade-btn-sm kb-key" data-kb-key="m">M</button>
+          </div>
+        </div>
       </main>
+
+      <!-- Bottom-right Active Coin Boost Timer -->
+      <div id="boost-timer-widget" class="boost-timer-widget hidden" role="status" aria-live="polite">
+        <div class="boost-timer-top">
+          <span id="boost-timer-mult" class="boost-timer-mult">×1.5</span>
+          <span id="boost-timer-name" class="boost-timer-name">ミニコインブースト</span>
+        </div>
+        <div class="boost-timer-bottom">
+          <span id="boost-timer-clock" class="boost-timer-clock">10:00</span>
+          <span id="boost-timer-state" class="boost-timer-state">待機中</span>
+        </div>
+      </div>
+      </div>
     </div>
 
     <!-- Matchmaking Fade Overlay -->
@@ -713,6 +856,50 @@
                 <span>0</span>
                 <span>50</span>
                 <span>100</span>
+              </div>
+            </div>
+
+            <div class="panel-box setting-toggle-box">
+              <div class="setting-row-between">
+                <div class="setting-info-col">
+                  <span class="volume-label">ボタンキーボード</span>
+                  <span class="setting-sub-desc">ONにするとバトル画面の下部にキーボードが表示され、スマホやタブレットでも入力できます</span>
+                </div>
+                <button
+                  id="button-keyboard-toggle"
+                  type="button"
+                  role="switch"
+                  aria-checked="false"
+                  class="arcade-btn-sm setting-switch-btn"
+                >
+                  OFF
+                </button>
+              </div>
+            </div>
+
+            <div class="panel-box volume-box">
+              <div class="volume-header">
+                <div class="volume-title-wrap">
+                  <label for="screen-scale-slider" class="volume-label">画面の大きさ</label>
+                </div>
+                <span id="screen-scale-badge" class="volume-badge">100%</span>
+              </div>
+
+              <input
+                id="screen-scale-slider"
+                type="range"
+                min="30"
+                max="100"
+                step="1"
+                value="100"
+                aria-label="画面の大きさ（30%から100%）"
+                class="volume-slider"
+              />
+
+              <div class="volume-ticks">
+                <span>30%</span>
+                <span>65%</span>
+                <span>100%</span>
               </div>
             </div>
           </div>

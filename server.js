@@ -3,20 +3,10 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { initializeApp } from 'firebase/app';
 import {
-  collection,
-  doc,
-  getDocs,
-  getFirestore,
-  initializeFirestore,
-  query,
+  createFirestoreRestClient,
   serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-  writeBatch,
-} from 'firebase/firestore';
+} from './lib/firestoreRestClient.js';
 import {
   SURVEY_DAILY_LIMIT,
   SURVEY_NAME_MAX,
@@ -86,20 +76,12 @@ function initFirestoreClient() {
     const cfgPath = path.join(__dirname, 'firebase-applet-config.json');
     if (!fs.existsSync(cfgPath)) return null;
     const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-    const fbApp = initializeApp(cfg, 'server-sync');
-    try {
-      return cfg.firestoreDatabaseId
-        ? initializeFirestore(
-            fbApp,
-            { experimentalAutoDetectLongPolling: true },
-            cfg.firestoreDatabaseId
-          )
-        : initializeFirestore(fbApp, { experimentalAutoDetectLongPolling: true });
-    } catch {
-      return cfg.firestoreDatabaseId
-        ? getFirestore(fbApp, cfg.firestoreDatabaseId)
-        : getFirestore(fbApp);
-    }
+    if (!cfg || !cfg.projectId) return null;
+    return createFirestoreRestClient({
+      projectId: cfg.projectId,
+      databaseId: cfg.firestoreDatabaseId || '(default)',
+      apiKey: cfg.apiKey || '',
+    });
   } catch (err) {
     console.error('Failed to initialize server Firestore client:', err);
     return null;
@@ -294,20 +276,16 @@ async function loadAdminsMap(forceRefresh = false) {
   }
 
   try {
-    const q = query(
-      collection(firestoreDb, 'admins'),
-      where('serverAuth', '==', FIRESTORE_SERVER_AUTH)
-    );
-    const snap = await getDocs(q);
+    const docs = await firestoreDb.queryEq('admins', 'serverAuth', FIRESTORE_SERVER_AUTH);
     const map = {};
-    snap.forEach((docSnap) => {
-      const data = docSnap.data() || {};
+    for (const docSnap of docs) {
+      const data = docSnap.data || {};
       map[docSnap.id] = {
         verified: Boolean(data.verified),
         username: typeof data.username === 'string' ? data.username : 'プレイヤー',
         existsInFirestore: true,
       };
-    });
+    }
     // Merge locally verified entries not yet visible in Firestore (e.g., transient write failure)
     for (const [vid, localEntry] of Object.entries(localAdmins)) {
       if (!map[vid] && localEntry && localEntry.verified === true) {
@@ -345,14 +323,10 @@ async function loadQuotasMap(forceRefresh = false) {
     return {};
   }
   try {
-    const q = query(
-      collection(firestoreDb, 'surveyQuotas'),
-      where('serverAuth', '==', FIRESTORE_SERVER_AUTH)
-    );
-    const snap = await getDocs(q);
+    const docs = await firestoreDb.queryEq('surveyQuotas', 'serverAuth', FIRESTORE_SERVER_AUTH);
     const map = {};
-    snap.forEach((docSnap) => {
-      const data = docSnap.data() || {};
+    for (const docSnap of docs) {
+      const data = docSnap.data || {};
       map[docSnap.id] = {
         year: Number(data.year),
         month: Number(data.month),
@@ -360,7 +334,7 @@ async function loadQuotasMap(forceRefresh = false) {
         count: Number(data.count) || 0,
         existsInFirestore: true,
       };
-    });
+    }
     quotasCache = { fetchedAt: now, map };
     return map;
   } catch (err) {
@@ -381,19 +355,15 @@ async function loadPresenceMap(forceRefresh = false) {
   }
 
   try {
-    const q = query(
-      collection(firestoreDb, 'presence'),
-      where('presenceScope', '==', PRESENCE_SCOPE)
-    );
-    const snap = await getDocs(q);
+    const docs = await firestoreDb.queryEq('presence', 'presenceScope', PRESENCE_SCOPE);
     const map = {};
-    snap.forEach((docSnap) => {
-      const normalized = normalizePresenceDoc(docSnap.id, docSnap.data());
+    for (const docSnap of docs) {
+      const normalized = normalizePresenceDoc(docSnap.id, docSnap.data);
       map[docSnap.id] = {
         ...normalized,
         existsInFirestore: true,
       };
-    });
+    }
     presenceCache = { fetchedAt: now, map };
     writeJsonAtomic(PRESENCE_FILE, map);
     return map;
@@ -466,7 +436,7 @@ app.get('/api/admin/status', async (req, res) => {
     const adminVid = adminMatch.payload.vid;
     if (firestoreDb && adminVid && !admins[adminVid]?.existsInFirestore) {
       try {
-        await setDoc(doc(firestoreDb, 'admins', adminVid), {
+        await firestoreDb.setDoc('admins', adminVid, {
           visitorId: adminVid,
           username: admins[adminVid]?.username || 'プレイヤー',
           verified: true,
@@ -528,15 +498,14 @@ app.post('/api/admin/verify-code', async (req, res) => {
   let persistedInFirestore = Boolean(existingAdmins[visitorId]?.existsInFirestore);
   if (firestoreDb) {
     try {
-      const adminRef = doc(firestoreDb, 'admins', visitorId);
       if (existingAdmins[visitorId]?.existsInFirestore) {
-        await updateDoc(adminRef, {
+        await firestoreDb.updateDoc('admins', visitorId, {
           username,
           verified: true,
           updatedAt: serverTimestamp(),
         });
       } else {
-        await setDoc(adminRef, {
+        await firestoreDb.setDoc('admins', visitorId, {
           visitorId,
           username,
           verified: true,
@@ -609,7 +578,7 @@ app.post('/api/admin/logout', async (req, res) => {
     }
     if (firestoreDb && existingAdmins[vid]?.existsInFirestore) {
       try {
-        await updateDoc(doc(firestoreDb, 'admins', vid), {
+        await firestoreDb.updateDoc('admins', vid, {
           verified: false,
           updatedAt: serverTimestamp(),
         });
@@ -692,11 +661,9 @@ app.post('/api/surveys', async (req, res) => {
 
   if (firestoreDb) {
     try {
-      const batch = writeBatch(firestoreDb);
-      const quotaRef = doc(firestoreDb, 'surveyQuotas', visitorId);
-      const surveyRef = doc(firestoreDb, 'surveys', surveyId);
+      const batch = firestoreDb.writeBatch();
 
-      batch.set(quotaRef, {
+      batch.set('surveyQuotas', visitorId, {
         visitorId,
         year: jst.year,
         month: jst.month,
@@ -707,7 +674,7 @@ app.post('/api/surveys', async (req, res) => {
         updatedAt: serverTimestamp(),
       });
 
-      batch.set(surveyRef, {
+      batch.set('surveys', surveyId, {
         visitorId,
         authorName: parsed.authorName,
         content: parsed.content,
@@ -765,15 +732,8 @@ app.get('/api/surveys', async (req, res) => {
 
   if (firestoreDb) {
     try {
-      const q = query(
-        collection(firestoreDb, 'surveys'),
-        where('adminChannel', '==', FIRESTORE_ADMIN_CHANNEL)
-      );
-      const snap = await getDocs(q);
-      const items = [];
-      snap.forEach((docSnap) => {
-        items.push(normalizeSurveyDoc(docSnap.id, docSnap.data()));
-      });
+      const docs = await firestoreDb.queryEq('surveys', 'adminChannel', FIRESTORE_ADMIN_CHANNEL);
+      const items = docs.map((docSnap) => normalizeSurveyDoc(docSnap.id, docSnap.data));
       res.json({ ok: true, items: sortSurveysDesc(items) });
       return;
     } catch (err) {
@@ -823,18 +783,16 @@ app.post('/api/presence/heartbeat', async (req, res) => {
 
   if (firestoreDb) {
     try {
-      const batch = writeBatch(firestoreDb);
-      const gateRef = doc(firestoreDb, 'presenceGates', presenceDocId);
-      const presenceRef = doc(firestoreDb, 'presence', presenceDocId);
+      const batch = firestoreDb.writeBatch();
 
-      batch.set(gateRef, {
+      batch.set('presenceGates', presenceDocId, {
         visitorId: presenceDocId,
         serverAuth: FIRESTORE_SERVER_AUTH,
         updatedAt: serverTimestamp(),
       });
 
       if (!existingDoc || !existingDoc.existsInFirestore) {
-        batch.set(presenceRef, {
+        batch.set('presence', presenceDocId, {
           visitorId: presenceDocId,
           username,
           isAdminVerified,
@@ -845,7 +803,7 @@ app.post('/api/presence/heartbeat', async (req, res) => {
           lastSeenAt: serverTimestamp(),
         });
       } else if (existingDoc.dayKey !== dayKey) {
-        batch.update(presenceRef, {
+        batch.update('presence', presenceDocId, {
           username,
           isAdminVerified,
           dayKey,
@@ -854,7 +812,7 @@ app.post('/api/presence/heartbeat', async (req, res) => {
           lastSeenAt: serverTimestamp(),
         });
       } else {
-        batch.update(presenceRef, {
+        batch.update('presence', presenceDocId, {
           username,
           isAdminVerified,
           isOnline: true,
@@ -941,13 +899,13 @@ app.post('/api/presence/leave', async (req, res) => {
 
   if (firestoreDb && existingDoc?.existsInFirestore) {
     try {
-      const batch = writeBatch(firestoreDb);
-      batch.set(doc(firestoreDb, 'presenceGates', presenceDocId), {
+      const batch = firestoreDb.writeBatch();
+      batch.set('presenceGates', presenceDocId, {
         visitorId: presenceDocId,
         serverAuth: FIRESTORE_SERVER_AUTH,
         updatedAt: serverTimestamp(),
       });
-      batch.update(doc(firestoreDb, 'presence', presenceDocId), {
+      batch.update('presence', presenceDocId, {
         isOnline: false,
         lastSeenAt: serverTimestamp(),
       });
@@ -1077,7 +1035,6 @@ function broadcastPartyLobby() {
 async function syncPartyRoomToFirestore(room, { isClosed = false } = {}) {
   if (!firestoreDb || !room) return;
   try {
-    const roomRef = doc(firestoreDb, 'partyRooms', room.roomId);
     const bannedIds = Array.from(new Set([...room.bannedTabKeys, ...room.bannedVisitorIds])).slice(
       0,
       PARTY_BANNED_LIMIT
@@ -1121,12 +1078,12 @@ async function syncPartyRoomToFirestore(room, { isClosed = false } = {}) {
     };
     if (!room.syncedToFirestore) {
       room.syncedToFirestore = true;
-      await setDoc(roomRef, {
+      await firestoreDb.setDoc('partyRooms', room.roomId, {
         ...basePayload,
         createdAt: serverTimestamp(),
       });
     } else {
-      await updateDoc(roomRef, {
+      await firestoreDb.updateDoc('partyRooms', room.roomId, {
         roomName: basePayload.roomName,
         leaderId: basePayload.leaderId,
         leaderName: basePayload.leaderName,
@@ -1755,14 +1712,10 @@ async function loadEndlessScoresMap() {
   const localMap = readJsonObject(ENDLESS_SCORES_FILE);
   if (!firestoreDb) return localMap;
   try {
-    const q = query(
-      collection(firestoreDb, 'endlessScores'),
-      where('boardScope', '==', ENDLESS_BOARD_SCOPE)
-    );
-    const snap = await getDocs(q);
+    const docs = await firestoreDb.queryEq('endlessScores', 'boardScope', ENDLESS_BOARD_SCOPE);
     const merged = { ...localMap };
-    snap.forEach((docSnap) => {
-      const normalized = normalizeEndlessScoreDoc(docSnap.id, docSnap.data());
+    for (const docSnap of docs) {
+      const normalized = normalizeEndlessScoreDoc(docSnap.id, docSnap.data);
       if (normalized.weekId && normalized.visitorId) {
         const key = `${normalized.weekId}_${normalized.visitorId}`;
         const prev = merged[key];
@@ -1770,7 +1723,7 @@ async function loadEndlessScoresMap() {
           merged[key] = { ...normalized, existsInFirestore: true };
         }
       }
-    });
+    }
     return merged;
   } catch (err) {
     console.warn('Firestore endless scores read fallback to local cache:', err?.message || err);
@@ -1822,7 +1775,7 @@ app.post('/api/endless/score', async (req, res) => {
       const existingFs = existingMap[scoreId];
       const existingBest = Math.max(0, Number(existingFs?.bestWave) || 0);
       if (!existingFs || !existingFs.existsInFirestore) {
-        await setDoc(doc(firestoreDb, 'endlessScores', scoreId), {
+        await firestoreDb.setDoc('endlessScores', scoreId, {
           weekId,
           visitorId,
           username,
@@ -1833,7 +1786,7 @@ app.post('/api/endless/score', async (req, res) => {
         });
         firestoreSynced = true;
       } else if (bestWave > existingBest) {
-        await updateDoc(doc(firestoreDb, 'endlessScores', scoreId), {
+        await firestoreDb.updateDoc('endlessScores', scoreId, {
           username,
           bestWave,
           updatedAt: serverTimestamp(),

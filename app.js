@@ -136,6 +136,19 @@ import {
   normalizeEndlessStartWave,
   rankEndlessLeaderboard,
 } from './lib/endlessHelpers.js';
+import {
+  DEFAULT_SCREEN_SCALE,
+  SHOP_BOOST_ITEMS,
+  SHOP_BOOST_LIST,
+  activateBoostItem,
+  applyCoinBoostMultiplier,
+  clampScreenScale,
+  formatBoostRemainingTime,
+  normalizeActiveCoinBoost,
+  normalizeBoostInventory,
+  purchaseShopBoost,
+  tickActiveCoinBoost,
+} from './lib/shopBoostHelpers.js';
 
 const GRID_SIZE = 16;
 const TOTAL_PIXELS = GRID_SIZE * GRID_SIZE;
@@ -274,6 +287,10 @@ function loadProfile() {
         username: DEFAULT_USERNAME,
         pixels: createDefaultPixels(),
         volume: DEFAULT_VOLUME,
+        buttonKeyboard: false,
+        screenScale: DEFAULT_SCREEN_SCALE,
+        boostInventory: normalizeBoostInventory({}),
+        activeCoinBoost: null,
         ownedBalls: [DEFAULT_BALL_ID],
         ballCounts: { [DEFAULT_BALL_ID]: 1 },
         equippedBalls: [DEFAULT_BALL_ID],
@@ -298,6 +315,10 @@ function loadProfile() {
         : createDefaultPixels();
     const volume =
       typeof parsed.volume === 'number' ? clampVolume(parsed.volume) : DEFAULT_VOLUME;
+    const buttonKeyboard = Boolean(parsed.buttonKeyboard);
+    const screenScale = clampScreenScale(parsed.screenScale);
+    const boostInventory = normalizeBoostInventory(parsed.boostInventory);
+    const activeCoinBoost = normalizeActiveCoinBoost(parsed.activeCoinBoost);
     const ownedBalls = normalizeOwnedBalls(parsed.ownedBalls);
     const ballCounts = normalizeBallCounts(parsed.ballCounts, ownedBalls);
     const equippedBalls = normalizeEquippedBalls(parsed.equippedBalls, ownedBalls, ballCounts);
@@ -332,6 +353,10 @@ function loadProfile() {
       username,
       pixels,
       volume,
+      buttonKeyboard,
+      screenScale,
+      boostInventory,
+      activeCoinBoost,
       ownedBalls,
       ballCounts,
       equippedBalls,
@@ -347,6 +372,10 @@ function loadProfile() {
       username: DEFAULT_USERNAME,
       pixels: createDefaultPixels(),
       volume: DEFAULT_VOLUME,
+      buttonKeyboard: false,
+      screenScale: DEFAULT_SCREEN_SCALE,
+      boostInventory: normalizeBoostInventory({}),
+      activeCoinBoost: null,
       ownedBalls: [DEFAULT_BALL_ID],
       ballCounts: { [DEFAULT_BALL_ID]: 1 },
       equippedBalls: [DEFAULT_BALL_ID],
@@ -639,7 +668,11 @@ let typingErrorTimer = null;
 let equipMode = 'equip';
 let ballSearchQuery = '';
 let equipFeedbackTimer = null;
+let shopTab = 'boost';
+let shopFeedbackTimer = null;
 let draftVolume = profile.volume;
+let draftButtonKeyboard = Boolean(profile.buttonKeyboard);
+let draftScreenScale = clampScreenScale(profile.screenScale);
 let draftUsername = profile.username;
 let draftPixels = [...profile.pixels];
 let history = [];
@@ -663,10 +696,16 @@ let allEndlessScores = [];
 let unsubscribeEndlessLb = null;
 let unclaimedGiftRewards = [];
 let giftFeedbackTimer = null;
+let lastBoostTickAt = Date.now();
+let lastBoostSaveAt = 0;
 
 // DOM Elements
+const screenScaleViewport = document.getElementById('screen-scale-viewport');
+const appShellEl = document.getElementById('app-shell');
 const topHudEl = document.querySelector('.top-hud');
 const homeTopLeftActions = document.getElementById('home-top-left-actions');
+const renamePromptBar = document.getElementById('rename-prompt-bar');
+const renamePromptBtn = document.getElementById('rename-prompt-btn');
 const openEnemyGuideBtn = document.getElementById('open-enemy-guide-btn');
 const openAdminCrownBtn = document.getElementById('open-admin-crown-btn');
 const openPresenceBtn = document.getElementById('open-presence-btn');
@@ -675,10 +714,12 @@ const homeScreenEl = document.getElementById('home-screen');
 const modeScreenEl = document.getElementById('mode-screen');
 const endlessScreenEl = document.getElementById('endless-screen');
 const partyScreenEl = document.getElementById('party-screen');
+const shopScreenEl = document.getElementById('shop-screen');
 const equipScreenEl = document.getElementById('equip-screen');
 const battleScreenEl = document.getElementById('battle-screen');
 const equipBackBtn = document.getElementById('equip-back-btn');
 const openPlayBtn = document.getElementById('open-play-btn');
+const openShopBtn = document.getElementById('open-shop-btn');
 const openEquipBtn = document.getElementById('open-equip-btn');
 const modeVsBtn = document.getElementById('mode-vs-btn');
 const modeEndlessBtn = document.getElementById('mode-endless-btn');
@@ -725,6 +766,23 @@ const mobileTypingInput = document.getElementById('mobile-typing-input');
 const battleFxLayer = document.getElementById('battle-fx-layer');
 const enemyTerritoryEl = document.getElementById('enemy-territory');
 const playerTerritoryEl = document.getElementById('player-territory');
+const battleButtonKeyboard = document.getElementById('battle-button-keyboard');
+const kbKeyButtons = Array.from(document.querySelectorAll('[data-kb-key]'));
+
+const boostTimerWidget = document.getElementById('boost-timer-widget');
+const boostTimerMult = document.getElementById('boost-timer-mult');
+const boostTimerName = document.getElementById('boost-timer-name');
+const boostTimerClock = document.getElementById('boost-timer-clock');
+const boostTimerState = document.getElementById('boost-timer-state');
+
+const shopTabBoostBtn = document.getElementById('shop-tab-boost');
+const shopTabBallBtn = document.getElementById('shop-tab-ball');
+const shopTabItemBtn = document.getElementById('shop-tab-item');
+const shopPanelBoost = document.getElementById('shop-panel-boost');
+const shopPanelBall = document.getElementById('shop-panel-ball');
+const shopPanelItem = document.getElementById('shop-panel-item');
+const shopBoostGrid = document.getElementById('shop-boost-grid');
+const shopStatusMsg = document.getElementById('shop-status-msg');
 
 const battleResultModal = document.getElementById('battle-result-modal');
 const battleResultHeader = document.getElementById('battle-result-header');
@@ -741,6 +799,12 @@ const battleResultHomeBtn = document.getElementById('battle-result-home-btn');
 const equipModeEquipBtn = document.getElementById('equip-mode-equip-btn');
 const equipModeInfoBtn = document.getElementById('equip-mode-info-btn');
 const equipModeLevelupBtn = document.getElementById('equip-mode-levelup-btn');
+const equipModeItemsBtn = document.getElementById('equip-mode-items-btn');
+const equipSectionTop = document.getElementById('equip-section-top');
+const equipSectionBottom = document.getElementById('equip-section-bottom');
+const equipItemsPanel = document.getElementById('equip-items-panel');
+const equipActiveBoostBanner = document.getElementById('equip-active-boost-banner');
+const equipBoostGrid = document.getElementById('equip-boost-grid');
 const equipTopHint = document.getElementById('equip-top-hint');
 const equipBottomHint = document.getElementById('equip-bottom-hint');
 const equipStatusMsg = document.getElementById('equip-status-msg');
@@ -812,6 +876,9 @@ const panelProfile = document.getElementById('panel-profile');
 const volumeIconWrap = document.getElementById('volume-icon-wrap');
 const volumeBadge = document.getElementById('volume-badge');
 const volumeSlider = document.getElementById('volume-slider');
+const buttonKeyboardToggle = document.getElementById('button-keyboard-toggle');
+const screenScaleSlider = document.getElementById('screen-scale-slider');
+const screenScaleBadge = document.getElementById('screen-scale-badge');
 
 const previewAvatarCanvas = document.getElementById('preview-avatar-canvas');
 const previewUsernameEl = document.getElementById('preview-username');
@@ -913,6 +980,63 @@ let pendingMagicianResolver = null;
 const pixelCells = [];
 const swatchButtons = [];
 
+function applyScreenScale(scalePercent) {
+  const clamped = clampScreenScale(scalePercent);
+  const ratio = clamped / 100;
+  if (screenScaleViewport) {
+    screenScaleViewport.classList.toggle('is-screen-scaled', clamped < 100);
+    screenScaleViewport.style.setProperty('--screen-scale', String(ratio));
+  }
+  if (currentScreen === 'battle' && battleState) {
+    positionEatenUnitsAtEaterMouth();
+  }
+}
+
+function isMatchBoostRunning() {
+  return (
+    currentScreen === 'battle' &&
+    !isMatchmaking &&
+    Boolean(battleState) &&
+    battleState.turn !== 'finished' &&
+    battleResultModal.classList.contains('hidden') &&
+    battleResumeModal.classList.contains('hidden') &&
+    document.visibilityState !== 'hidden'
+  );
+}
+
+function renderBoostTimerWidget() {
+  if (!boostTimerWidget) return;
+  const active = normalizeActiveCoinBoost(profile.activeCoinBoost);
+  if (!active) {
+    boostTimerWidget.classList.add('hidden');
+    boostTimerWidget.classList.remove('is-running');
+    return;
+  }
+  const running = isMatchBoostRunning();
+  boostTimerWidget.classList.remove('hidden');
+  boostTimerWidget.classList.toggle('is-running', running);
+  if (boostTimerMult) boostTimerMult.textContent = `×${active.multiplier}`;
+  if (boostTimerName) boostTimerName.textContent = active.name;
+  if (boostTimerClock) boostTimerClock.textContent = formatBoostRemainingTime(active.remainingMs);
+  if (boostTimerState) boostTimerState.textContent = running ? '試合中' : '待機中';
+}
+
+function renderBattleKeyboardVisibility() {
+  const showKeyboard = Boolean(profile.buttonKeyboard) && currentScreen === 'battle';
+  if (battleButtonKeyboard) {
+    battleButtonKeyboard.classList.toggle('hidden', !showKeyboard);
+  }
+  if (appShellEl) {
+    appShellEl.classList.toggle('has-button-keyboard-battle', showKeyboard);
+  }
+}
+
+function updateRenamePromptVisibility() {
+  if (!renamePromptBar) return;
+  const shouldShow = profile.username === DEFAULT_USERNAME && currentScreen !== 'battle';
+  renamePromptBar.classList.toggle('hidden', !shouldShow);
+}
+
 function renderHud() {
   hudUsernameEl.textContent = profile.username;
   hudVerifiedBadge.classList.toggle('hidden', !isAdminAuthenticated);
@@ -927,6 +1051,8 @@ function renderHud() {
   }
   renderAvatarCanvas(hudAvatarCanvas, profile.pixels);
   hudAvatarCanvas.setAttribute('aria-label', `${profile.username}のアイコン`);
+  updateRenamePromptVisibility();
+  renderBoostTimerWidget();
 }
 
 function showEquipFeedback(message) {
@@ -1137,17 +1263,195 @@ function computeBattleWinCoins(enemyTeam) {
   }, 0);
 }
 
+function showShopFeedback(message) {
+  if (!shopStatusMsg) return;
+  if (!message) {
+    shopStatusMsg.textContent = '';
+    shopStatusMsg.classList.add('hidden');
+    return;
+  }
+  shopStatusMsg.textContent = message;
+  shopStatusMsg.classList.remove('hidden');
+  if (shopFeedbackTimer) clearTimeout(shopFeedbackTimer);
+  shopFeedbackTimer = setTimeout(() => {
+    if (shopStatusMsg) shopStatusMsg.classList.add('hidden');
+  }, 2600);
+}
+
+function renderShopScreen() {
+  if (!shopScreenEl) return;
+  const isBoost = shopTab === 'boost';
+  const isBall = shopTab === 'ball';
+  const isItem = shopTab === 'item';
+
+  if (shopTabBoostBtn) {
+    shopTabBoostBtn.setAttribute('aria-selected', String(isBoost));
+    shopTabBoostBtn.classList.toggle('shop-tab-btn-active', isBoost);
+  }
+  if (shopTabBallBtn) {
+    shopTabBallBtn.setAttribute('aria-selected', String(isBall));
+    shopTabBallBtn.classList.toggle('shop-tab-btn-active', isBall);
+  }
+  if (shopTabItemBtn) {
+    shopTabItemBtn.setAttribute('aria-selected', String(isItem));
+    shopTabItemBtn.classList.toggle('shop-tab-btn-active', isItem);
+  }
+
+  if (shopPanelBoost) shopPanelBoost.classList.toggle('hidden', !isBoost);
+  if (shopPanelBall) shopPanelBall.classList.toggle('hidden', !isBall);
+  if (shopPanelItem) shopPanelItem.classList.toggle('hidden', !isItem);
+
+  if (shopBoostGrid) {
+    const inventory = normalizeBoostInventory(profile.boostInventory);
+    shopBoostGrid.innerHTML = '';
+    SHOP_BOOST_LIST.forEach((item) => {
+      const card = document.createElement('div');
+      card.className = `shop-item-card ${item.id === 'normal_coin_boost' ? 'shop-item-card-normal' : ''}`.trim();
+      const ownedCount = inventory[item.id] || 0;
+
+      card.innerHTML = `
+        <div class="shop-item-head">
+          <div class="shop-item-title-group">
+            <span class="shop-item-icon" aria-hidden="true">🪙</span>
+            <div>
+              <h2 class="shop-item-name">${item.name}</h2>
+              <div class="shop-item-badges">
+                <span class="shop-item-badge">${item.durationLabel}</span>
+                <span class="shop-item-badge shop-item-badge-mult">コイン${item.multiplierLabel}</span>
+              </div>
+            </div>
+          </div>
+          <span class="shop-item-owned">所持: ${ownedCount}個</span>
+        </div>
+        <p class="shop-item-desc">${item.description}</p>
+        <div class="shop-item-footer">
+          <span class="shop-item-price">${item.price.toLocaleString()} 🪙</span>
+          <button type="button" class="arcade-btn-sm btn-green shop-buy-btn">購入する</button>
+        </div>
+      `;
+
+      const buyBtn = card.querySelector('.shop-buy-btn');
+      buyBtn.addEventListener('click', () => {
+        const result = purchaseShopBoost(profile, item.id);
+        if (!result.ok) {
+          playErrorSound(profile.volume);
+          triggerShake(card);
+          showShopFeedback(result.message);
+          return;
+        }
+        profile = {
+          ...profile,
+          coins: result.coins,
+          boostInventory: result.boostInventory,
+        };
+        saveProfile(profile);
+        renderHud();
+        renderShopScreen();
+        playSaveSound(profile.volume);
+        showShopFeedback(`「${item.name}」を購入しました！（装備 → アイテム/ブースト で使えます）`);
+      });
+
+      shopBoostGrid.appendChild(card);
+    });
+  }
+}
+
+function renderEquipItemsPanel() {
+  if (!equipItemsPanel || !equipBoostGrid) return;
+  const active = normalizeActiveCoinBoost(profile.activeCoinBoost);
+  if (equipActiveBoostBanner) {
+    if (active) {
+      equipActiveBoostBanner.classList.remove('hidden');
+      equipActiveBoostBanner.innerHTML = `
+        <span>🔥 発動中: <strong>${active.name}</strong>（コイン ×${active.multiplier}）</span>
+        <span>残り時間: <strong>${formatBoostRemainingTime(active.remainingMs)}</strong>（試合時のみ経過）</span>
+      `;
+    } else {
+      equipActiveBoostBanner.classList.add('hidden');
+      equipActiveBoostBanner.innerHTML = '';
+    }
+  }
+
+  const inventory = normalizeBoostInventory(profile.boostInventory);
+  equipBoostGrid.innerHTML = '';
+  SHOP_BOOST_LIST.forEach((item) => {
+    const ownedCount = inventory[item.id] || 0;
+    const card = document.createElement('div');
+    card.className = `shop-item-card ${item.id === 'normal_coin_boost' ? 'shop-item-card-normal' : ''}`.trim();
+    card.innerHTML = `
+      <div class="shop-item-head">
+        <div class="shop-item-title-group">
+          <span class="shop-item-icon" aria-hidden="true">🪙</span>
+          <div>
+            <h3 class="shop-item-name">${item.name}</h3>
+            <div class="shop-item-badges">
+              <span class="shop-item-badge">${item.durationLabel}</span>
+              <span class="shop-item-badge shop-item-badge-mult">コイン${item.multiplierLabel}</span>
+            </div>
+          </div>
+        </div>
+        <span class="shop-item-owned">所持: ${ownedCount}個</span>
+      </div>
+      <p class="shop-item-desc">${item.description}</p>
+      <div class="shop-item-footer">
+        <span class="shop-item-owned">ショップ価格: ${item.price.toLocaleString()} 🪙</span>
+        <button type="button" class="arcade-btn-sm btn-gold shop-buy-btn"${ownedCount <= 0 ? ' disabled' : ''}>使う</button>
+      </div>
+    `;
+    const useBtn = card.querySelector('.shop-buy-btn');
+    useBtn.addEventListener('click', () => {
+      const res = activateBoostItem(profile, item.id);
+      if (!res.ok) {
+        playErrorSound(profile.volume);
+        triggerShake(card);
+        showEquipFeedback(res.message);
+        return;
+      }
+      profile = {
+        ...profile,
+        boostInventory: res.boostInventory,
+        activeCoinBoost: res.activeCoinBoost,
+      };
+      saveProfile(profile);
+      playOpenSound(profile.volume);
+      renderHud();
+      renderEquipItemsPanel();
+      showEquipFeedback(
+        res.extended
+          ? `「${item.name}」の効果時間を延長しました！（残り ${formatBoostRemainingTime(res.activeCoinBoost.remainingMs)}）`
+          : `「${item.name}」を発動しました！試合中にコインが${item.multiplierLabel}になります`
+      );
+    });
+    equipBoostGrid.appendChild(card);
+  });
+}
+
 function renderEquipScreen() {
+  const isEquipMode = equipMode === 'equip';
   const isInfoMode = equipMode === 'info';
   const isLevelupMode = equipMode === 'levelup';
+  const isItemsMode = equipMode === 'items';
 
-  equipModeEquipBtn.setAttribute('aria-selected', String(!isInfoMode && !isLevelupMode));
+  equipModeEquipBtn.setAttribute('aria-selected', String(isEquipMode));
   equipModeInfoBtn.setAttribute('aria-selected', String(isInfoMode));
   equipModeLevelupBtn.setAttribute('aria-selected', String(isLevelupMode));
+  if (equipModeItemsBtn) {
+    equipModeItemsBtn.setAttribute('aria-selected', String(isItemsMode));
+    equipModeItemsBtn.classList.toggle('equip-mode-btn-active-items', isItemsMode);
+  }
 
-  equipModeEquipBtn.classList.toggle('equip-mode-btn-active-equip', !isInfoMode && !isLevelupMode);
+  equipModeEquipBtn.classList.toggle('equip-mode-btn-active-equip', isEquipMode);
   equipModeInfoBtn.classList.toggle('equip-mode-btn-active-info', isInfoMode);
   equipModeLevelupBtn.classList.toggle('equip-mode-btn-active-levelup', isLevelupMode);
+
+  if (equipSectionTop) equipSectionTop.classList.toggle('hidden', isItemsMode);
+  if (equipSectionBottom) equipSectionBottom.classList.toggle('hidden', isItemsMode);
+  if (equipItemsPanel) equipItemsPanel.classList.toggle('hidden', !isItemsMode);
+
+  if (isItemsMode) {
+    renderEquipItemsPanel();
+    return;
+  }
 
   if (isLevelupMode) {
     equipTopHint.textContent = 'タップしてレベルアップ';
@@ -1980,9 +2284,11 @@ function getUnitSpriteCenterInFxLayer(uid) {
   const layerRect = battleFxLayer.getBoundingClientRect();
   const targetRect = target.getBoundingClientRect();
   if (layerRect.width <= 0 || targetRect.width <= 0) return null;
+  const scaleX = battleFxLayer.offsetWidth > 0 ? layerRect.width / battleFxLayer.offsetWidth : 1;
+  const scaleY = battleFxLayer.offsetHeight > 0 ? layerRect.height / battleFxLayer.offsetHeight : 1;
   return {
-    x: targetRect.left - layerRect.left + targetRect.width / 2,
-    y: targetRect.top - layerRect.top + targetRect.height / 2,
+    x: (targetRect.left - layerRect.left + targetRect.width / 2) / scaleX,
+    y: (targetRect.top - layerRect.top + targetRect.height / 2) / scaleY,
   };
 }
 
@@ -2419,6 +2725,7 @@ function openPartyBattleResultModal(didWin) {
   battleResultTitle.textContent = isEndless ? 'エンドレス終了' : didWin ? '勝利！' : '敗北...';
 
   let earnedCoins = 0;
+  let boostMultiplierUsed = 1;
   if (isEndless) {
     recordAndSubmitEndlessWave(achievedWave);
     playKnockoutSound(profile.volume);
@@ -2430,19 +2737,24 @@ function openPartyBattleResultModal(didWin) {
       }),
     };
     if (battleState.enemyTeam) {
-      earnedCoins = computeBattleWinCoins(battleState.enemyTeam);
+      const baseCoins = computeBattleWinCoins(battleState.enemyTeam);
+      const boosted = applyCoinBoostMultiplier(baseCoins, profile.activeCoinBoost);
+      earnedCoins = boosted.totalCoins;
+      boostMultiplierUsed = boosted.multiplier;
       profile.coins = (profile.coins || 0) + earnedCoins;
     }
     saveProfile(profile);
     renderHud();
     playVictoryFanfare(profile.volume);
   } else {
+    saveProfile(profile);
+    renderBoostTimerWidget();
     playKnockoutSound(profile.volume);
   }
 
   battleResultSummary.textContent = isEndless
     ? `到達Wave: Wave ${achievedWave} / 自己ベスト: Wave ${profile.endlessBestWave || achievedWave} / 入力単語数: ${battleState.wordsCompleted}語`
-    : `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${(battleState.maxMultiplierReached || 1).toFixed(1)}${didWin ? `（パーティー戦）${earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙` : ''}` : ''}`;
+    : `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${(battleState.maxMultiplierReached || 1).toFixed(1)}${didWin ? `（パーティー戦）${earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙${boostMultiplierUsed > 1 ? ` (×${boostMultiplierUsed})` : ''}` : ''}` : ''}`;
 
   battleRewardSection.classList.add('hidden');
   battleRewardGrid.innerHTML = '';
@@ -2455,6 +2767,7 @@ function openPartyBattleResultModal(didWin) {
   }
   battleResultHomeBtn.classList.remove('hidden');
   battleResultModal.classList.remove('hidden');
+  renderBoostTimerWidget();
 }
 
 function openPartyAbortedResultModal(leftMemberName) {
@@ -2463,6 +2776,8 @@ function openPartyAbortedResultModal(leftMemberName) {
   battleState.isResolvingTurn = true;
   clearActiveBattleSnapshot();
   renderBattleHudStrip();
+  saveProfile(profile);
+  renderBoostTimerWidget();
 
   playKnockoutSound(profile.volume);
   battleResultHeader.classList.remove('battle-result-header-win');
@@ -2503,8 +2818,10 @@ function openBattleResultModal(didWin) {
   battleResultTitle.textContent = isEndless ? 'エンドレス終了' : didWin ? '勝利！' : '敗北...';
 
   let earnedCoins = 0;
+  let boostMultiplierUsed = 1;
   if (isEndless) {
     recordAndSubmitEndlessWave(achievedWave);
+    saveProfile(profile);
     playKnockoutSound(profile.volume);
   } else if (didWin) {
     profile = {
@@ -2512,19 +2829,24 @@ function openBattleResultModal(didWin) {
       pityWins: advancePityOnBattleWin(profile, battleState.enemyTeam, BALL_CATALOG),
     };
     if (battleState.enemyTeam) {
-      earnedCoins = computeBattleWinCoins(battleState.enemyTeam);
+      const baseCoins = computeBattleWinCoins(battleState.enemyTeam);
+      const boosted = applyCoinBoostMultiplier(baseCoins, profile.activeCoinBoost);
+      earnedCoins = boosted.totalCoins;
+      boostMultiplierUsed = boosted.multiplier;
       profile.coins = (profile.coins || 0) + earnedCoins;
     }
     saveProfile(profile);
     renderHud();
     playVictoryFanfare(profile.volume);
   } else {
+    saveProfile(profile);
     playKnockoutSound(profile.volume);
   }
 
   battleResultSummary.textContent = isEndless
     ? `到達Wave: Wave ${achievedWave} / 自己ベスト: Wave ${profile.endlessBestWave || achievedWave} / 入力単語数: ${battleState.wordsCompleted}語`
-    : `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${battleState.maxMultiplierReached.toFixed(1)}${didWin && earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙` : ''}`;
+    : `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${battleState.maxMultiplierReached.toFixed(1)}${didWin && earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙${boostMultiplierUsed > 1 ? ` (×${boostMultiplierUsed})` : ''}` : ''}`;
+  renderBoostTimerWidget();
 
   if (!isEndless && didWin) {
     battleRewardSection.classList.remove('hidden');
@@ -4262,9 +4584,13 @@ function enterPartyBattleScreen(serverBattle) {
   renderBattleSpeed();
   renderBattleTyping();
   renderBattleUnits();
-  setTimeout(() => {
-    mobileTypingInput.focus();
-  }, 40);
+  renderBattleKeyboardVisibility();
+  renderBoostTimerWidget();
+  if (!profile.buttonKeyboard) {
+    setTimeout(() => {
+      mobileTypingInput.focus();
+    }, 40);
+  }
 }
 
 let pendingBattleMode = 'vs';
@@ -4303,6 +4629,7 @@ function startVsMatchmaking(mode = 'vs', startWave = 1) {
       setTimeout(() => {
         matchmakingOverlay.classList.add('hidden');
         isMatchmaking = false;
+        renderBoostTimerWidget();
       }, 240);
     }, 500);
   }, 220);
@@ -4313,6 +4640,7 @@ function applyScreenVisibility() {
   const isMode = currentScreen === 'mode';
   const isEndless = currentScreen === 'endless';
   const isParty = currentScreen === 'party';
+  const isShop = currentScreen === 'shop';
   const isEquip = currentScreen === 'equip';
   const isBattle = currentScreen === 'battle';
 
@@ -4322,9 +4650,13 @@ function applyScreenVisibility() {
   modeScreenEl.classList.toggle('hidden', !isMode);
   if (endlessScreenEl) endlessScreenEl.classList.toggle('hidden', !isEndless);
   if (partyScreenEl) partyScreenEl.classList.toggle('hidden', !isParty);
+  if (shopScreenEl) shopScreenEl.classList.toggle('hidden', !isShop);
   equipScreenEl.classList.toggle('hidden', !isEquip);
   battleScreenEl.classList.toggle('hidden', !isBattle);
   equipBackBtn.classList.toggle('hidden', isHome || isBattle);
+  updateRenamePromptVisibility();
+  renderBattleKeyboardVisibility();
+  renderBoostTimerWidget();
 }
 
 function resumeSavedBattle(restored) {
@@ -4346,9 +4678,11 @@ function resumeSavedBattle(restored) {
   renderBattleTyping();
   renderBattleUnits();
   saveActiveBattleSnapshot();
-  setTimeout(() => {
-    mobileTypingInput.focus();
-  }, 40);
+  if (!profile.buttonKeyboard) {
+    setTimeout(() => {
+      mobileTypingInput.focus();
+    }, 40);
+  }
 }
 
 function getCurrentPartyProfilePayload() {
@@ -5086,6 +5420,7 @@ function closeGiftModal() {
 
 function setScreen(screen) {
   currentScreen = screen;
+  const isShop = currentScreen === 'shop';
   const isEquip = currentScreen === 'equip';
   const isEndless = currentScreen === 'endless';
   const isParty = currentScreen === 'party';
@@ -5108,6 +5443,7 @@ function setScreen(screen) {
     if (battleScreenEl) {
       battleScreenEl.classList.remove('battle-screen-stacked', 'battle-screen-stacked-dense');
     }
+    saveProfile(profile);
   }
 
   applyScreenVisibility();
@@ -5123,6 +5459,12 @@ function setScreen(screen) {
     showPartyFeedback('');
     renderPartyScreen();
     refreshPartyRoomsFromServer();
+  }
+
+  if (isShop) {
+    shopTab = 'boost';
+    if (shopStatusMsg) shopStatusMsg.classList.add('hidden');
+    renderShopScreen();
   }
 
   if (isEquip) {
@@ -5141,7 +5483,14 @@ function setScreen(screen) {
     renderBattleSpeed();
     renderBattleTyping();
     renderBattleUnits();
+    renderBattleKeyboardVisibility();
+    renderBoostTimerWidget();
     saveActiveBattleSnapshot();
+    if (!profile.buttonKeyboard) {
+      setTimeout(() => {
+        mobileTypingInput.focus();
+      }, 40);
+    }
   }
 }
 
@@ -5154,6 +5503,20 @@ function renderVolumeUI() {
   } else {
     volumeIconWrap.innerHTML =
       '<svg viewBox="0 0 24 24" class="volume-icon-on" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+  }
+}
+
+function renderSettingsControlsUI() {
+  if (buttonKeyboardToggle) {
+    buttonKeyboardToggle.setAttribute('aria-checked', String(draftButtonKeyboard));
+    buttonKeyboardToggle.textContent = draftButtonKeyboard ? 'ON' : 'OFF';
+    buttonKeyboardToggle.classList.toggle('setting-switch-btn-on', draftButtonKeyboard);
+  }
+  if (screenScaleBadge) {
+    screenScaleBadge.textContent = `${draftScreenScale}%`;
+  }
+  if (screenScaleSlider) {
+    screenScaleSlider.value = String(draftScreenScale);
   }
 }
 
@@ -5316,10 +5679,12 @@ function buildEditorDOM() {
   });
 }
 
-function openSettingsModal() {
+function openSettingsModal(initialTab = 'settings') {
   playOpenSound(profile.volume);
-  activeTab = 'settings';
+  activeTab = initialTab === 'profile' ? 'profile' : 'settings';
   draftVolume = profile.volume;
+  draftButtonKeyboard = Boolean(profile.buttonKeyboard);
+  draftScreenScale = clampScreenScale(profile.screenScale);
   draftUsername = profile.username;
   draftPixels = [...profile.pixels];
   history = [];
@@ -5330,17 +5695,25 @@ function openSettingsModal() {
   usernameInput.value = draftUsername;
   renderTabs();
   renderVolumeUI();
+  renderSettingsControlsUI();
   renderUsernameValidation();
   renderPixelGrid();
   renderToolsAndColors();
 
   settingsModal.classList.remove('hidden');
+  if (activeTab === 'profile' && usernameInput) {
+    setTimeout(() => {
+      usernameInput.focus();
+      usernameInput.select();
+    }, 30);
+  }
 }
 
 function closeSettingsModal() {
   playClickSound(profile.volume);
   isDrawing = false;
   strokeSnapshot = null;
+  applyScreenScale(profile.screenScale);
   settingsModal.classList.add('hidden');
 }
 
@@ -5356,10 +5729,53 @@ document.querySelectorAll('[data-menu-btn]').forEach((btn) => {
   });
 });
 
+if (renamePromptBtn) {
+  renamePromptBtn.addEventListener('click', () => {
+    openSettingsModal('profile');
+  });
+}
+
 openPlayBtn.addEventListener('click', () => {
   playOpenSound(profile.volume);
   setScreen('mode');
 });
+
+if (openShopBtn) {
+  openShopBtn.addEventListener('click', () => {
+    playOpenSound(profile.volume);
+    setScreen('shop');
+  });
+}
+
+if (shopTabBoostBtn) {
+  shopTabBoostBtn.addEventListener('click', () => {
+    if (shopTab === 'boost') return;
+    playClickSound(profile.volume);
+    shopTab = 'boost';
+    showShopFeedback('');
+    renderShopScreen();
+  });
+}
+
+if (shopTabBallBtn) {
+  shopTabBallBtn.addEventListener('click', () => {
+    if (shopTab === 'ball') return;
+    playClickSound(profile.volume);
+    shopTab = 'ball';
+    showShopFeedback('');
+    renderShopScreen();
+  });
+}
+
+if (shopTabItemBtn) {
+  shopTabItemBtn.addEventListener('click', () => {
+    if (shopTab === 'item') return;
+    playClickSound(profile.volume);
+    shopTab = 'item';
+    showShopFeedback('');
+    renderShopScreen();
+  });
+}
 
 openEquipBtn.addEventListener('click', () => {
   playOpenSound(profile.volume);
@@ -5473,7 +5889,25 @@ battleSpeedBtn.addEventListener('click', () => {
 });
 
 battleTypingBox.addEventListener('click', () => {
-  mobileTypingInput.focus();
+  if (!profile.buttonKeyboard) {
+    mobileTypingInput.focus();
+  }
+});
+
+kbKeyButtons.forEach((btn) => {
+  const key = btn.dataset.kbKey;
+  if (!key) return;
+  let lastPointerPressAt = 0;
+  btn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    lastPointerPressAt = Date.now();
+    handleTypingChar(key);
+  });
+  btn.addEventListener('click', (e) => {
+    if (e.detail === 0 || Date.now() - lastPointerPressAt > 400) {
+      handleTypingChar(key);
+    }
+  });
 });
 
 mobileTypingInput.addEventListener('input', (e) => {
@@ -5558,6 +5992,16 @@ equipModeLevelupBtn.addEventListener('click', () => {
   renderEquipScreen();
 });
 
+if (equipModeItemsBtn) {
+  equipModeItemsBtn.addEventListener('click', () => {
+    if (equipMode === 'items') return;
+    playClickSound(profile.volume);
+    equipMode = 'items';
+    equipStatusMsg.classList.add('hidden');
+    renderEquipScreen();
+  });
+}
+
 ballDetailXBtn.addEventListener('click', closeBallDetailModal);
 ballDetailCloseBtn.addEventListener('click', closeBallDetailModal);
 ballDetailModal.addEventListener('click', (e) => {
@@ -5640,7 +6084,7 @@ ballSearchInput.addEventListener('input', (e) => {
   renderEquipScreen();
 });
 
-openSettingsBtn.addEventListener('click', openSettingsModal);
+openSettingsBtn.addEventListener('click', () => openSettingsModal('settings'));
 settingsXBtn.addEventListener('click', closeSettingsModal);
 settingsCancelBtn.addEventListener('click', closeSettingsModal);
 
@@ -5656,8 +6100,12 @@ settingsSaveBtn.addEventListener('click', () => {
     username: draftUsername.trim(),
     pixels: [...draftPixels],
     volume: clampVolume(draftVolume),
+    buttonKeyboard: Boolean(draftButtonKeyboard),
+    screenScale: clampScreenScale(draftScreenScale),
   };
   saveProfile(profile);
+  applyScreenScale(profile.screenScale);
+  renderBattleKeyboardVisibility();
   renderHud();
   settingsModal.classList.add('hidden');
   triggerPresenceHeartbeat();
@@ -5688,6 +6136,28 @@ volumeSlider.addEventListener('pointerup', () => {
 volumeSlider.addEventListener('keyup', () => {
   playClickSound(draftVolume);
 });
+
+if (buttonKeyboardToggle) {
+  buttonKeyboardToggle.addEventListener('click', () => {
+    draftButtonKeyboard = !draftButtonKeyboard;
+    playClickSound(draftVolume);
+    renderSettingsControlsUI();
+  });
+}
+
+if (screenScaleSlider) {
+  screenScaleSlider.addEventListener('input', (e) => {
+    draftScreenScale = clampScreenScale(Number(e.target.value));
+    renderSettingsControlsUI();
+    applyScreenScale(draftScreenScale);
+  });
+  screenScaleSlider.addEventListener('pointerup', () => {
+    playClickSound(draftVolume);
+  });
+  screenScaleSlider.addEventListener('keyup', () => {
+    playClickSound(draftVolume);
+  });
+}
 
 usernameInput.addEventListener('input', (e) => {
   draftUsername = e.target.value;
@@ -7060,6 +7530,7 @@ function handleTabUnload() {
   if (currentScreen === 'battle' && battleState && !battleState.isParty && battleState.turn !== 'finished') {
     saveActiveBattleSnapshot();
   }
+  saveProfile(profile);
   if (didUnloadCurrentTab) return;
   didUnloadCurrentTab = true;
   const isLastTab = unregisterActiveTab();
@@ -7077,12 +7548,14 @@ presenceModal.addEventListener('click', (e) => {
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
+    saveProfile(profile);
     if (currentScreen === 'battle' && battleState && !battleState.isParty && battleState.turn !== 'finished') {
       saveActiveBattleSnapshot();
     }
     return;
   }
   if (document.visibilityState === 'visible') {
+    lastBoostTickAt = Date.now();
     didUnloadCurrentTab = false;
     registerActiveTab();
     triggerPresenceHeartbeat().catch(() => {});
@@ -7090,8 +7563,38 @@ document.addEventListener('visibilitychange', () => {
     if (!presenceModal.classList.contains('hidden')) {
       renderPresenceLists();
     }
+    renderBoostTimerWidget();
   }
 });
+
+function tickBoostTimer() {
+  const now = Date.now();
+  const dt = Math.max(0, Math.min(1000, now - lastBoostTickAt));
+  lastBoostTickAt = now;
+  const running = isMatchBoostRunning();
+  if (!profile.activeCoinBoost) {
+    renderBoostTimerWidget();
+    return;
+  }
+  const tickRes = tickActiveCoinBoost(profile.activeCoinBoost, dt, running);
+  if (tickRes.changed) {
+    profile = {
+      ...profile,
+      activeCoinBoost: tickRes.activeCoinBoost,
+    };
+    if (tickRes.expired || now - lastBoostSaveAt >= 2000) {
+      saveProfile(profile);
+      lastBoostSaveAt = now;
+    }
+    if (tickRes.expired) {
+      showAdminGrantToast('コインブーストの効果時間が終了しました');
+      if (currentScreen === 'equip' && equipMode === 'items') {
+        renderEquipItemsPanel();
+      }
+    }
+  }
+  renderBoostTimerWidget();
+}
 
 window.addEventListener('pagehide', handleTabUnload);
 window.addEventListener('beforeunload', handleTabUnload);
@@ -7110,8 +7613,10 @@ window.addEventListener('resize', () => {
 
 // Initialize
 buildEditorDOM();
+applyScreenScale(profile.screenScale);
 renderHud();
 updateChristmasEventWidget();
+setInterval(tickBoostTimer, 250);
 const savedBattleOnLoad = loadActiveBattleSnapshot();
 if (savedBattleOnLoad) {
   openBattleResumeModal(savedBattleOnLoad);
