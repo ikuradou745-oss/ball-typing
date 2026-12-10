@@ -535,6 +535,34 @@ function createFrostBallSvg() {
   `.trim();
 }
 
+function createPresentElfBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <!-- Festive red & green elf ball body -->
+      <circle cx="32" cy="35" r="24" fill="#16A34A" stroke="#000000" stroke-width="4" />
+      <path d="M10 39 A22 22 0 0 0 54 39 A24 20 0 0 1 10 39 Z" fill="#15803D" opacity="0.72" />
+      <!-- Red gift ribbon stripe -->
+      <rect x="27" y="13" width="10" height="44" rx="2" fill="#EF4444" stroke="#000000" stroke-width="2.4" />
+      <rect x="9" y="31" width="46" height="8" rx="2" fill="#EF4444" stroke="#000000" stroke-width="2.4" />
+      <!-- Gold buckle center -->
+      <rect x="26" y="29" width="12" height="12" rx="3" fill="#FACC15" stroke="#000000" stroke-width="2.4" />
+      <!-- Elf hat -->
+      <path d="M13 21 Q28 4 50 15 L44 24 L16 24 Z" fill="#EF4444" stroke="#000000" stroke-width="3.2" stroke-linejoin="round" />
+      <circle cx="51" cy="14" r="4.8" fill="#FFFFFF" stroke="#000000" stroke-width="2.4" />
+      <rect x="13" y="19" width="34" height="6.5" rx="3.2" fill="#FFFFFF" stroke="#000000" stroke-width="2.4" />
+      <!-- Cartoon Assault Rifle held across front -->
+      <g transform="translate(8, 39) rotate(-8)">
+        <rect x="3" y="4" width="32" height="6.5" rx="2" fill="#334155" stroke="#000000" stroke-width="2.4" />
+        <rect x="34" y="5.5" width="13" height="3.2" rx="1" fill="#94A3B8" stroke="#000000" stroke-width="2" />
+        <polygon points="0,4 7,4 7,12 1,14" fill="#B91C1C" stroke="#000000" stroke-width="2.2" stroke-linejoin="round" />
+        <path d="M18 10.5 L23 10.5 L25 18 L19.5 18 Z" fill="#FACC15" stroke="#000000" stroke-width="2" stroke-linejoin="round" />
+        <rect x="14" y="1" width="11" height="3" rx="1" fill="#22C55E" stroke="#000000" stroke-width="1.8" />
+      </g>
+      <ellipse cx="20" cy="27" rx="5.2" ry="2.2" transform="rotate(-24 20 27)" fill="#FFFFFF" opacity="0.86" />
+    </svg>
+  `.trim();
+}
+
 export const BALL_CATALOG = {
   sponge_ball: {
     id: 'sponge_ball',
@@ -815,6 +843,24 @@ export const BALL_CATALOG = {
     abilityTitle: '特殊能力',
     ability: '敵に攻撃するごとに「寒気」ゲージを0.25上げ（最大1）、1になると敵が2ターン凍って行動不能になる。（凍っている間は寒気はたまらない）',
     svg: createFrostBallSvg(),
+  },
+  present_elf_ball: {
+    id: 'present_elf_ball',
+    name: 'プレゼントエルフボール',
+    rarity: 'legend',
+    level: 1,
+    hp: 26,
+    atk: 0.9,
+    multiHitCount: 3,
+    weaponType: 'assault_rifle',
+    attributes: [],
+    piercing: false,
+    isPhysical: true,
+    excludeFromVs: true,
+    abilityTitle: '特殊能力（クリスマス限定）',
+    ability:
+      'アサルトライフルで1回の攻撃につき0.9×3回射撃する。3ターンに1度プレゼントボックスを出し、「タイピングのパーフェクトシールドを3増やす」「味方の攻撃力を1ターン分1.5倍にする（攻撃したら消滅・重複不可）」「最大HPを10%増加させる（重複不可）」の中から1つを発動する。',
+    svg: createPresentElfBallSvg(),
   },
   titan_drill_ball: {
     id: 'titan_drill_ball',

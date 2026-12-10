@@ -487,7 +487,7 @@ test('legend rarity registers iron_ball, yellow_laser_ball, and frost_ball with 
   assert.ok(frost.svg.includes('<svg'));
 
   const legends = getCatalogBallsByRarity('legend').map((b) => b.id).sort();
-  assert.deepEqual(legends, ['frost_ball', 'iron_ball', 'yellow_laser_ball']);
+  assert.deepEqual(legends, ['frost_ball', 'iron_ball', 'present_elf_ball', 'yellow_laser_ball']);
 });
 
 test('clone variant helpers separate cloned balls from original catalog entries', () => {

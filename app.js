@@ -75,6 +75,25 @@ import {
   shouldProcessAdminCommand,
 } from './lib/adminCommandHelpers.js';
 import {
+  ADVENT_CALENDAR_REWARDS,
+  claimAdventCalendarDay,
+  isAdventDayUnlocked,
+  normalizeAdventClaimedDays,
+  normalizeOwnedItems,
+  normalizeEquippedItems,
+  hasEquippedItem,
+  toggleEquipItem,
+  splitChristmasNameChars,
+} from './lib/christmasEventHelpers.js';
+import {
+  normalizeActivePresentBoost,
+  activatePresentBoostItem,
+  tickActivePresentBoost,
+  applyPresentBoostMultiplier,
+  formatBoostRemainingTime,
+  PRESENT_BOOST_ITEMS,
+} from './lib/shopBoostHelpers.js';
+import {
   TYPING_SHIELD_MAX,
   TYPING_WORDS,
   applyTypingMistake,
@@ -162,7 +181,6 @@ import {
   activateBoostItem,
   applyCoinBoostMultiplier,
   clampScreenScale,
-  formatBoostRemainingTime,
   normalizeActiveCoinBoost,
   normalizeBgTheme,
   normalizeBoostInventory,
@@ -322,6 +340,11 @@ function normalizeParsedProfile(raw) {
       bgTheme: DEFAULT_BG_THEME,
       boostInventory: normalizeBoostInventory({}),
       activeCoinBoost: null,
+      activePresentBoost: null,
+      presents: 0,
+      ownedItems: normalizeOwnedItems({}),
+      equippedItems: [],
+      adventClaimedDays: [],
       ownedBalls: [DEFAULT_BALL_ID],
       ballCounts: { [DEFAULT_BALL_ID]: 1 },
       equippedBalls: [DEFAULT_BALL_ID],
@@ -351,6 +374,11 @@ function normalizeParsedProfile(raw) {
   const bgTheme = normalizeBgTheme(parsed.bgTheme);
   const boostInventory = normalizeBoostInventory(parsed.boostInventory);
   const activeCoinBoost = normalizeActiveCoinBoost(parsed.activeCoinBoost);
+  const activePresentBoost = normalizeActivePresentBoost(parsed.activePresentBoost);
+  const presents = typeof parsed.presents === 'number' ? Math.max(0, Math.floor(parsed.presents)) : 0;
+  const ownedItems = normalizeOwnedItems(parsed.ownedItems);
+  const equippedItems = normalizeEquippedItems(parsed.equippedItems, ownedItems);
+  const adventClaimedDays = normalizeAdventClaimedDays(parsed.adventClaimedDays);
   let ownedBalls = normalizeOwnedBalls(parsed.ownedBalls);
   let ballCounts = normalizeBallCounts(parsed.ballCounts, ownedBalls);
   let equippedBalls = normalizeEquippedBalls(parsed.equippedBalls, ownedBalls, ballCounts);
@@ -418,6 +446,11 @@ function normalizeParsedProfile(raw) {
     bgTheme,
     boostInventory,
     activeCoinBoost,
+    activePresentBoost,
+    presents,
+    ownedItems,
+    equippedItems,
+    adventClaimedDays,
     ownedBalls,
     ballCounts,
     equippedBalls,
@@ -838,6 +871,33 @@ const modePartyBtn = document.getElementById('mode-party-btn');
 const openNextBallGuideBtn = document.getElementById('open-next-ball-guide-btn');
 const matchmakingOverlay = document.getElementById('matchmaking-overlay');
 const matchmakingTextEl = matchmakingOverlay ? matchmakingOverlay.querySelector('.matchmaking-text') : null;
+
+const openChristmasEventBtn = document.getElementById('open-christmas-event-btn');
+const christmasEventScreenEl = document.getElementById('christmas-event-screen');
+const xmasPlayBtn = document.getElementById('xmas-play-btn');
+const xmasAdventBtn = document.getElementById('xmas-advent-btn');
+const xmasShopBtn = document.getElementById('xmas-shop-btn');
+const xmasComingSoonModal = document.getElementById('xmas-coming-soon-modal');
+const xmasComingSoonCloseBtn = document.getElementById('xmas-coming-soon-close-btn');
+
+const adventCalendarScreenEl = document.getElementById('advent-calendar-screen');
+const adventPresentBalanceEl = document.getElementById('advent-present-balance');
+const adventStatusMsg = document.getElementById('advent-status-msg');
+const adventCalendarGrid = document.getElementById('advent-calendar-grid');
+
+const christmasShopScreenEl = document.getElementById('christmas-shop-screen');
+const xmasShopPresentBalanceEl = document.getElementById('xmas-shop-present-balance');
+const xmasShopStatusMsg = document.getElementById('xmas-shop-status-msg');
+const xmasShopGrid = document.getElementById('xmas-shop-grid');
+
+const hudPresentBadge = document.getElementById('hud-present-badge');
+const hudPresentText = document.getElementById('hud-present-text');
+
+const boostPresentRow = document.getElementById('boost-present-row');
+const boostPresentMult = document.getElementById('boost-present-mult');
+const boostPresentName = document.getElementById('boost-present-name');
+const boostPresentClock = document.getElementById('boost-present-clock');
+const boostPresentState = document.getElementById('boost-present-state');
 
 const endlessBestWaveEl = document.getElementById('endless-best-wave');
 const endlessChallengeBtn = document.getElementById('endless-challenge-btn');
@@ -1532,6 +1592,176 @@ function showShopFeedback(message) {
   }, 2600);
 }
 
+function renderFormattedUsername(name) {
+  const safeName = String(name || '');
+  if (!hasEquippedItem(profile, 'eve_ticket')) {
+    return escapeHtml(safeName);
+  }
+  const parts = splitChristmasNameChars(safeName);
+  return parts.map((p) => {
+    if (p.color === 'space') return escapeHtml(p.char);
+    const cls = p.color === 'red' ? 'xmas-name-red' : 'xmas-name-green';
+    return `<span class="${cls}">${escapeHtml(p.char)}</span>`;
+  }).join('');
+}
+
+function renderAdventCalendarScreen() {
+  if (!adventCalendarGrid) return;
+  if (adventPresentBalanceEl) {
+    adventPresentBalanceEl.textContent = (profile.presents || 0).toLocaleString();
+  }
+  const nowMs = getSyncedNowMs();
+  const claimedDays = normalizeAdventClaimedDays(profile.adventClaimedDays);
+
+  adventCalendarGrid.innerHTML = ADVENT_CALENDAR_REWARDS.map((reward) => {
+    const day = reward.day;
+    const isUnlocked = isAdventDayUnlocked(day, nowMs);
+    const isClaimed = claimedDays.includes(day);
+    let statusLabel = '未開放';
+    let btnClass = 'arcade-btn advent-card-btn advent-locked';
+    let disabled = true;
+
+    if (isClaimed) {
+      statusLabel = '受取済';
+      btnClass = 'arcade-btn advent-card-btn advent-claimed';
+      disabled = true;
+    } else if (isUnlocked) {
+      statusLabel = '受取可能！';
+      btnClass = 'arcade-btn advent-card-btn advent-claimable';
+      disabled = false;
+    }
+
+    return `
+      <div class="arcade-card advent-card ${isClaimed ? 'is-claimed' : isUnlocked ? 'is-unlocked' : 'is-locked'}">
+        <div class="advent-day-num">12/${day}</div>
+        <div class="advent-reward-icon">${reward.icon}</div>
+        <div class="advent-reward-label">${reward.label}</div>
+        <button type="button" class="${btnClass}" data-advent-day="${day}" ${disabled ? 'disabled' : ''}>
+          ${statusLabel}
+        </button>
+      </div>
+    `;
+  }).join('');
+
+  adventCalendarGrid.querySelectorAll('[data-advent-day]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const day = Number(btn.dataset.adventDay);
+      const res = claimAdventCalendarDay(profile, day, getSyncedNowMs());
+      if (!res.ok) {
+        playErrorSound(profile.volume);
+        if (adventStatusMsg) {
+          adventStatusMsg.textContent = res.message;
+          adventStatusMsg.classList.remove('hidden');
+        }
+        return;
+      }
+      playSaveSound(profile.volume);
+      profile = res.nextProfile;
+      saveProfile(profile);
+      renderHud();
+      renderAdventCalendarScreen();
+      if (adventStatusMsg) {
+        adventStatusMsg.textContent = res.message;
+        adventStatusMsg.classList.remove('hidden');
+      }
+    });
+  });
+}
+
+function renderChristmasShopScreen() {
+  if (xmasShopPresentBalanceEl) {
+    xmasShopPresentBalanceEl.textContent = (profile.presents || 0).toLocaleString();
+  }
+  if (!xmasShopGrid) return;
+
+  const shopItems = [
+    {
+      id: 'normal_present_boost',
+      name: 'ノーマルプレゼントブースト ×1',
+      cost: 50,
+      icon: '🎄',
+      desc: '30分間プレゼント獲得量が2倍になります（ブースト庫に追加）',
+      type: 'boost',
+    },
+    {
+      id: 'eve_ticket',
+      name: 'イブチケット',
+      cost: 150,
+      icon: '🎫',
+      desc: '装備すると名前がクリスマスカラー（赤・緑）になります',
+      type: 'item',
+    },
+    {
+      id: 'present_elf_ball',
+      name: 'プレゼントエルフボール',
+      cost: 500,
+      icon: '🎅',
+      desc: 'レジェンドボール！HP26, 攻撃力0.9×3アサルトライフル & 3ターンに1度プレゼント箱ギフト',
+      type: 'ball',
+    },
+  ];
+
+  xmasShopGrid.innerHTML = shopItems.map((item) => `
+    <div class="arcade-card shop-item-card christmas-shop-card">
+      <div class="shop-item-icon">${item.icon}</div>
+      <div class="shop-item-title">${item.name}</div>
+      <div class="shop-item-desc">${item.desc}</div>
+      <div class="shop-item-price-row">
+        <span class="shop-item-price">🎁 ${item.cost} P</span>
+        <button type="button" class="arcade-btn shop-buy-btn" data-xmas-buy="${item.id}" data-xmas-cost="${item.cost}">
+          交換する
+        </button>
+      </div>
+    </div>
+  `).join('');
+
+  xmasShopGrid.querySelectorAll('[data-xmas-buy]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const itemId = btn.dataset.xmasBuy;
+      const cost = Number(btn.dataset.xmasCost);
+      if ((profile.presents || 0) < cost) {
+        playErrorSound(profile.volume);
+        if (xmasShopStatusMsg) {
+          xmasShopStatusMsg.textContent = `プレゼントが足りません（必要: ${cost} P）`;
+          xmasShopStatusMsg.classList.remove('hidden');
+        }
+        return;
+      }
+      profile.presents -= cost;
+      if (itemId === 'normal_present_boost') {
+        profile.boostInventory = {
+          ...profile.boostInventory,
+          normal_present_boost: (profile.boostInventory.normal_present_boost || 0) + 1,
+        };
+      } else if (itemId === 'eve_ticket') {
+        profile.ownedItems = normalizeOwnedItems({
+          ...profile.ownedItems,
+          eve_ticket: (profile.ownedItems.eve_ticket || 0) + 1,
+        });
+      } else if (itemId === 'present_elf_ball') {
+        if (!profile.ownedBalls.includes('present_elf_ball')) {
+          profile.ownedBalls = [...profile.ownedBalls, 'present_elf_ball'];
+        }
+        profile.ballCounts = {
+          ...profile.ballCounts,
+          present_elf_ball: (profile.ballCounts.present_elf_ball || 0) + 1,
+        };
+        if (!profile.ballLevels['present_elf_ball']) {
+          profile.ballLevels['present_elf_ball'] = 1;
+        }
+      }
+      saveProfile(profile);
+      renderHud();
+      renderChristmasShopScreen();
+      playSaveSound(profile.volume);
+      if (xmasShopStatusMsg) {
+        xmasShopStatusMsg.textContent = 'クリスマスショップでアイテムを交換しました！';
+        xmasShopStatusMsg.classList.remove('hidden');
+      }
+    });
+  });
+}
+
 function renderShopScreen() {
   if (!shopScreenEl) return;
   const isBoost = shopTab === 'boost';
@@ -1612,14 +1842,19 @@ function renderShopScreen() {
 
 function renderEquipItemsPanel() {
   if (!equipItemsPanel || !equipBoostGrid) return;
-  const active = normalizeActiveCoinBoost(profile.activeCoinBoost);
+  const activeCoin = normalizeActiveCoinBoost(profile.activeCoinBoost);
+  const activePresent = normalizeActivePresentBoost(profile.activePresentBoost);
   if (equipActiveBoostBanner) {
-    if (active) {
+    const bannerHtml = [];
+    if (activeCoin) {
+      bannerHtml.push(`<span>🔥 発動中(コイン): <strong>${activeCoin.name}</strong>（×${activeCoin.multiplier} / 残り ${formatBoostRemainingTime(activeCoin.remainingMs)}）</span>`);
+    }
+    if (activePresent) {
+      bannerHtml.push(`<span>🎄 発動中(プレゼント): <strong>${activePresent.name}</strong>（×${activePresent.multiplier} / 残り ${formatBoostRemainingTime(activePresent.remainingMs)}）</span>`);
+    }
+    if (bannerHtml.length > 0) {
       equipActiveBoostBanner.classList.remove('hidden');
-      equipActiveBoostBanner.innerHTML = `
-        <span>🔥 発動中: <strong>${active.name}</strong>（コイン ×${active.multiplier}）</span>
-        <span>残り時間: <strong>${formatBoostRemainingTime(active.remainingMs)}</strong>（試合時のみ経過）</span>
-      `;
+      equipActiveBoostBanner.innerHTML = bannerHtml.join('<br>');
     } else {
       equipActiveBoostBanner.classList.add('hidden');
       equipActiveBoostBanner.innerHTML = '';
@@ -1678,6 +1913,104 @@ function renderEquipItemsPanel() {
     });
     equipBoostGrid.appendChild(card);
   });
+
+  const presentItem = PRESENT_BOOST_ITEMS.normal_present_boost;
+  const presentCount = inventory[presentItem.id] || 0;
+  const presentCard = document.createElement('div');
+  presentCard.className = 'shop-item-card shop-item-card-normal';
+  presentCard.innerHTML = `
+    <div class="shop-item-head">
+      <div class="shop-item-title-group">
+        <span class="shop-item-icon" aria-hidden="true">🎄</span>
+        <div>
+          <h3 class="shop-item-name">${presentItem.name}</h3>
+          <div class="shop-item-badges">
+            <span class="shop-item-badge">${presentItem.durationLabel}</span>
+            <span class="shop-item-badge shop-item-badge-mult">プレゼント${presentItem.multiplierLabel}</span>
+          </div>
+        </div>
+      </div>
+      <span class="shop-item-owned">所持: ${presentCount}個</span>
+    </div>
+    <p class="shop-item-desc">${presentItem.description}</p>
+    <div class="shop-item-footer">
+      <span class="shop-item-owned">アドベント / クリスマスショップ</span>
+      <button type="button" class="arcade-btn-sm btn-green shop-buy-btn"${presentCount <= 0 ? ' disabled' : ''}>使う</button>
+    </div>
+  `;
+  const usePresentBtn = presentCard.querySelector('.shop-buy-btn');
+  usePresentBtn.addEventListener('click', () => {
+    const res = activatePresentBoostItem(profile, presentItem.id);
+    if (!res.ok) {
+      playErrorSound(profile.volume);
+      triggerShake(presentCard);
+      showEquipFeedback(res.message);
+      return;
+    }
+    profile = {
+      ...profile,
+      boostInventory: res.boostInventory,
+      activePresentBoost: res.activePresentBoost,
+    };
+    saveProfile(profile);
+    playOpenSound(profile.volume);
+    renderHud();
+    renderEquipItemsPanel();
+    showEquipFeedback(
+      res.extended
+        ? `「${presentItem.name}」の効果時間を延長しました！（残り ${formatBoostRemainingTime(res.activePresentBoost.remainingMs)}）`
+        : `「${presentItem.name}」を発動しました！試合中にプレゼントが${presentItem.multiplierLabel}になります`
+    );
+  });
+  equipBoostGrid.appendChild(presentCard);
+
+  const ownedItems = normalizeOwnedItems(profile.ownedItems);
+  const eveTicketCount = ownedItems.eve_ticket || 0;
+  const isEveTicketEquipped = hasEquippedItem(profile, 'eve_ticket');
+  const ticketCard = document.createElement('div');
+  ticketCard.className = 'shop-item-card';
+  ticketCard.innerHTML = `
+    <div class="shop-item-head">
+      <div class="shop-item-title-group">
+        <span class="shop-item-icon" aria-hidden="true">🎫</span>
+        <div>
+          <h3 class="shop-item-name">イブチケット</h3>
+          <div class="shop-item-badges">
+            <span class="shop-item-badge">限定アイテム</span>
+            <span class="shop-item-badge">${isEveTicketEquipped ? '装備中' : '未装備'}</span>
+          </div>
+        </div>
+      </div>
+      <span class="shop-item-owned">所持: ${eveTicketCount}個</span>
+    </div>
+    <p class="shop-item-desc">装備すると名前がクリスマスカラー（赤・緑）になります！</p>
+    <div class="shop-item-footer">
+      <span class="shop-item-owned">ネームカラーエフェクト</span>
+      <button type="button" class="arcade-btn-sm ${isEveTicketEquipped ? 'btn-gold' : 'btn-green'} shop-buy-btn"${eveTicketCount <= 0 ? ' disabled' : ''}>
+        ${isEveTicketEquipped ? '外す' : '装備する'}
+      </button>
+    </div>
+  `;
+  const toggleTicketBtn = ticketCard.querySelector('.shop-buy-btn');
+  toggleTicketBtn.addEventListener('click', () => {
+    const res = toggleEquipItem(profile, 'eve_ticket');
+    if (!res.ok) {
+      playErrorSound(profile.volume);
+      triggerShake(ticketCard);
+      showEquipFeedback(res.message);
+      return;
+    }
+    profile = {
+      ...profile,
+      equippedItems: res.equippedItems,
+    };
+    saveProfile(profile);
+    playOpenSound(profile.volume);
+    renderHud();
+    renderEquipItemsPanel();
+    showEquipFeedback(res.message);
+  });
+  equipBoostGrid.appendChild(ticketCard);
 }
 
 function renderEquipScreen() {
@@ -5486,6 +5819,9 @@ function applyScreenVisibility() {
   const isShop = currentScreen === 'shop';
   const isEquip = currentScreen === 'equip';
   const isBattle = currentScreen === 'battle';
+  const isChristmasEvent = currentScreen === 'christmas_event';
+  const isAdventCalendar = currentScreen === 'advent_calendar';
+  const isChristmasShop = currentScreen === 'christmas_shop';
 
   if (appShellEl) {
     appShellEl.classList.toggle('is-battle-active', isBattle);
@@ -5497,7 +5833,10 @@ function applyScreenVisibility() {
   if (endlessScreenEl) endlessScreenEl.classList.toggle('hidden', !isEndless);
   if (partyScreenEl) partyScreenEl.classList.toggle('hidden', !isParty);
   if (shopScreenEl) shopScreenEl.classList.toggle('hidden', !isShop);
-  equipScreenEl.classList.toggle('hidden', !isEquip);
+  if (equipScreenEl) equipScreenEl.classList.toggle('hidden', !isEquip);
+  if (christmasEventScreenEl) christmasEventScreenEl.classList.toggle('hidden', !isChristmasEvent);
+  if (adventCalendarScreenEl) adventCalendarScreenEl.classList.toggle('hidden', !isAdventCalendar);
+  if (christmasShopScreenEl) christmasShopScreenEl.classList.toggle('hidden', !isChristmasShop);
   battleScreenEl.classList.toggle('hidden', !isBattle);
   equipBackBtn.classList.toggle('hidden', isHome || isBattle);
   updateRenamePromptVisibility();
@@ -6314,6 +6653,8 @@ function setScreen(screen) {
   const isEndless = currentScreen === 'endless';
   const isParty = currentScreen === 'party';
   const isBattle = currentScreen === 'battle';
+  const isAdventCalendar = currentScreen === 'advent_calendar';
+  const isChristmasShop = currentScreen === 'christmas_shop';
 
   if (!isBattle && !isParty && currentPartyRoom) {
     leaveCurrentPartyRoomIfJoined();
@@ -6356,6 +6697,14 @@ function setScreen(screen) {
     shopTab = 'boost';
     if (shopStatusMsg) shopStatusMsg.classList.add('hidden');
     renderShopScreen();
+  }
+
+  if (isAdventCalendar) {
+    renderAdventCalendarScreen();
+  }
+
+  if (isChristmasShop) {
+    renderChristmasShopScreen();
   }
 
   if (isEquip) {
@@ -6649,6 +6998,37 @@ openPlayBtn.addEventListener('click', () => {
   playOpenSound(profile.volume);
   setScreen('mode');
 });
+
+if (openChristmasEventBtn) {
+  openChristmasEventBtn.addEventListener('click', () => {
+    playOpenSound(profile.volume);
+    setScreen('christmas_event');
+  });
+}
+if (xmasPlayBtn) {
+  xmasPlayBtn.addEventListener('click', () => {
+    playOpenSound(profile.volume);
+    if (xmasComingSoonModal) xmasComingSoonModal.classList.remove('hidden');
+  });
+}
+if (xmasComingSoonCloseBtn) {
+  xmasComingSoonCloseBtn.addEventListener('click', () => {
+    playClickSound(profile.volume);
+    if (xmasComingSoonModal) xmasComingSoonModal.classList.add('hidden');
+  });
+}
+if (xmasAdventBtn) {
+  xmasAdventBtn.addEventListener('click', () => {
+    playOpenSound(profile.volume);
+    setScreen('advent_calendar');
+  });
+}
+if (xmasShopBtn) {
+  xmasShopBtn.addEventListener('click', () => {
+    playOpenSound(profile.volume);
+    setScreen('christmas_shop');
+  });
+}
 
 if (openShopBtn) {
   openShopBtn.addEventListener('click', () => {

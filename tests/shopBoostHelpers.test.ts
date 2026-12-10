@@ -135,6 +135,7 @@ test('applyCoinBoostMultiplier multiplies coins by 1.5x or 2x and formatBoostRem
   assert.deepEqual(normalizeBoostInventory({ mini_coin_boost: -3, normal_coin_boost: 2.9 }), {
     mini_coin_boost: 0,
     normal_coin_boost: 2,
+    normal_present_boost: 0,
   });
 });
 

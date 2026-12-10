@@ -155,6 +155,11 @@
             <span class="hud-coin-icon" aria-hidden="true">🪙</span>
             <span id="hud-coin-text" class="hud-coin-text">0</span>
           </div>
+          <div id="hud-present-badge" class="hud-present-badge" title="所持プレゼント">
+            <span class="hud-present-icon" aria-hidden="true">🎁</span>
+            <span id="hud-present-text" class="hud-present-text">0</span>
+            <span class="hud-present-unit">P</span>
+          </div>
 
           <button
             id="hud-gift-btn"
@@ -232,15 +237,77 @@
           </button>
         </nav>
 
-        <!-- Christmas Event Widget -->
-        <div class="christmas-event-card arcade-card">
-          <div class="christmas-event-header">🎄クリスマスイベント🎄</div>
-          <div class="christmas-event-desc">今日ログインした人が10人を超えたら制作スタート！！</div>
-          <div id="christmas-progress-wrap" class="christmas-progress-wrap">
-            <div id="christmas-progress-bar" class="christmas-progress-bar" style="width: 0%;"></div>
-            <span id="christmas-progress-text" class="christmas-progress-text">0 / 10 人</span>
+        <!-- Christmas Event Button -->
+        <div class="home-christmas-cta-wrap">
+          <button
+            id="open-christmas-event-btn"
+            type="button"
+            class="arcade-btn menu-btn-christmas"
+          >
+            <span aria-hidden="true">🎄</span>
+            <span>クリスマスイベント</span>
+          </button>
+        </div>
+      </main>
+
+      <!-- Christmas Event Hub Screen -->
+      <main id="christmas-event-screen" class="christmas-event-stage hidden" aria-label="クリスマスイベント画面">
+        <div class="title-wrap">
+          <h1 class="christmas-hub-title arcade-outline-white">🎄 クリスマスイベント</h1>
+        </div>
+
+        <nav class="menu-stack" aria-label="クリスマスイベントメニュー">
+          <button id="xmas-play-btn" type="button" class="arcade-btn menu-btn menu-btn-xmas-play">
+            プレイ
+          </button>
+          <button id="xmas-advent-btn" type="button" class="arcade-btn menu-btn menu-btn-xmas-advent">
+            アドベントカレンダー
+          </button>
+          <button id="xmas-shop-btn" type="button" class="arcade-btn menu-btn menu-btn-xmas-shop">
+            <span class="arcade-outline-white">ショップ</span>
+          </button>
+        </nav>
+      </main>
+
+      <!-- Advent Calendar Screen (Dec 11 - Dec 25 JST) -->
+      <main id="advent-calendar-screen" class="advent-stage hidden" aria-label="アドベントカレンダー画面">
+        <div class="arcade-card advent-board">
+          <div class="advent-header">
+            <div>
+              <h1 class="advent-title arcade-outline-white">🎄 アドベントカレンダー</h1>
+              <p class="advent-subtitle">12月11日〜12月25日（日本時間）毎日報酬をゲット！</p>
+            </div>
+            <div class="advent-present-pill" title="現在の所持プレゼント">
+              <span aria-hidden="true">🎁</span>
+              <span id="advent-present-balance" class="advent-present-balance">0</span>
+              <span>P</span>
+            </div>
           </div>
-          <div id="christmas-achieved-badge" class="christmas-achieved-badge hidden">達成！</div>
+
+          <p id="advent-status-msg" class="equip-feedback hidden" role="status" aria-live="polite"></p>
+
+          <div id="advent-calendar-grid" class="advent-grid"></div>
+        </div>
+      </main>
+
+      <!-- Christmas Shop Screen -->
+      <main id="christmas-shop-screen" class="shop-stage hidden" aria-label="クリスマスショップ画面">
+        <div class="arcade-card shop-board christmas-shop-board">
+          <div class="shop-header">
+            <h1 class="shop-title arcade-outline-white">🎅 クリスマスショップ</h1>
+            <div class="advent-present-pill" title="現在の所持プレゼント">
+              <span aria-hidden="true">🎁</span>
+              <span id="xmas-shop-present-balance" class="advent-present-balance">0</span>
+              <span>P</span>
+            </div>
+          </div>
+
+          <div class="shop-coming-soon">
+            <p class="shop-coming-soon-title">🎁 クリスマスショップは今後オープン予定です！</p>
+            <p class="shop-coming-soon-desc">
+              アドベントカレンダーで集めた「プレゼント (P)」をここで使えるようになります。お楽しみに！
+            </p>
+          </div>
         </div>
       </main>
 
@@ -782,15 +849,27 @@
         </div>
       </main>
 
-      <!-- Bottom-right Active Coin Boost Timer -->
+      <!-- Bottom-right Active Boost Timer (Coin & Present) -->
       <div id="boost-timer-widget" class="boost-timer-widget hidden" role="status" aria-live="polite">
-        <div class="boost-timer-top">
-          <span id="boost-timer-mult" class="boost-timer-mult">×1.5</span>
-          <span id="boost-timer-name" class="boost-timer-name">ミニコインブースト</span>
+        <div id="boost-coin-row" class="boost-timer-row boost-coin-row hidden">
+          <div class="boost-timer-top">
+            <span id="boost-timer-mult" class="boost-timer-mult">×1.5</span>
+            <span id="boost-timer-name" class="boost-timer-name">ミニコインブースト</span>
+          </div>
+          <div class="boost-timer-bottom">
+            <span id="boost-timer-clock" class="boost-timer-clock">10:00</span>
+            <span id="boost-timer-state" class="boost-timer-state">待機中</span>
+          </div>
         </div>
-        <div class="boost-timer-bottom">
-          <span id="boost-timer-clock" class="boost-timer-clock">10:00</span>
-          <span id="boost-timer-state" class="boost-timer-state">待機中</span>
+        <div id="boost-present-row" class="boost-timer-row boost-present-row hidden">
+          <div class="boost-timer-top">
+            <span id="boost-present-mult" class="boost-timer-mult boost-present-mult">×2</span>
+            <span id="boost-present-name" class="boost-timer-name">ノーマルプレゼントブースト</span>
+          </div>
+          <div class="boost-timer-bottom">
+            <span id="boost-present-clock" class="boost-timer-clock">30:00</span>
+            <span id="boost-present-state" class="boost-timer-state">待機中</span>
+          </div>
         </div>
       </div>
       </div>
@@ -2023,6 +2102,41 @@
 
         <div class="modal-footer modal-footer-center">
           <button id="gift-close-btn" type="button" class="arcade-btn btn-gold btn-close-notice">
+            閉じる
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Christmas Play Coming-Soon Modal -->
+    <div
+      id="xmas-coming-soon-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="xmas-coming-soon-title"
+    >
+      <div class="arcade-card notice-dialog xmas-coming-soon-dialog">
+        <div class="modal-header modal-header-between">
+          <h2 id="xmas-coming-soon-title" class="modal-title arcade-outline-white">🎄 クリスマスプレイ</h2>
+          <button
+            id="xmas-coming-soon-x-btn"
+            type="button"
+            class="arcade-btn-sm btn-close-x"
+            aria-label="閉じる"
+          >
+            <svg viewBox="0 0 24 24" class="icon-svg" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="notice-body">
+          <p class="notice-highlight">クリスマスプレイは今後のアップデートで追加予定です！</p>
+          <p>それまでは「アドベントカレンダー」から毎日のプレゼントや「プレゼントエルフボール」を受け取ってお待ちください。</p>
+        </div>
+        <div class="modal-footer modal-footer-center">
+          <button id="xmas-coming-soon-close-btn" type="button" class="arcade-btn btn-gold btn-close-notice">
             閉じる
           </button>
         </div>

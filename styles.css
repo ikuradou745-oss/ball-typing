@@ -6981,6 +6981,316 @@ body {
   color: #64748b;
 }
 
+.xmas-name-red {
+  color: #ef4444;
+  font-weight: 900;
+  text-shadow: 0 1px 2px rgba(239, 68, 68, 0.3);
+}
+
+.xmas-name-green {
+  color: #22c55e;
+  font-weight: 900;
+  text-shadow: 0 1px 2px rgba(34, 197, 94, 0.3);
+}
+
+/* Christmas Event Hub & Stages */
+.christmas-event-stage {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.christmas-hub-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: min(94vw, 520px);
+  padding: 28px 24px;
+  background: linear-gradient(180deg, #fffdf7 0%, #dcfce7 100%);
+  border: 4px solid #000000;
+  border-radius: 24px;
+  box-shadow: 0 8px 0 #000000;
+  text-align: center;
+}
+
+.christmas-hub-title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 900;
+  color: #16a34a;
+  letter-spacing: 0.04em;
+}
+
+.christmas-hub-subtitle {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #334155;
+}
+
+.christmas-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 380px;
+}
+
+.menu-btn-christmas {
+  background: linear-gradient(180deg, #22c55e 0%, #16a34a 100%) !important;
+  color: #ffffff !important;
+  border: 3px solid #000000 !important;
+  box-shadow: 0 5px 0 #000000 !important;
+  font-size: 16px !important;
+  font-weight: 900 !important;
+  border-radius: 14px !important;
+  padding: 14px !important;
+  transition: transform 0.1s ease, box-shadow 0.1s ease !important;
+  cursor: pointer;
+}
+
+.menu-btn-christmas:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 7px 0 #000000 !important;
+}
+
+.menu-btn-christmas:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #000000 !important;
+}
+
+.menu-btn-xmas-advent {
+  background: linear-gradient(180deg, #ef4444 0%, #dc2626 100%) !important;
+  color: #ffffff !important;
+}
+
+.menu-btn-xmas-shop {
+  background: linear-gradient(180deg, #eab308 0%, #ca8a04 100%) !important;
+  color: #ffffff !important;
+}
+
+/* Advent Calendar Screen */
+.advent-stage {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  padding: 16px 16px 36px;
+  overflow-y: auto;
+}
+
+.advent-board {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 980px;
+  padding: 22px;
+  background: linear-gradient(180deg, #fffdf7 0%, #f0fdf4 100%);
+  border: 4px solid #000000;
+  border-radius: 20px;
+  box-shadow: 0 8px 0 #000000;
+}
+
+.advent-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-bottom: 3px solid #cbd5e1;
+  padding-bottom: 12px;
+}
+
+.advent-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+  color: #16a34a;
+}
+
+.advent-subtitle {
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-weight: 800;
+  color: #64748b;
+}
+
+.advent-present-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  background-color: #fee2e2;
+  border: 3px solid #000000;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 900;
+  color: #991b1b;
+  box-shadow: 0 3px 0 #000000;
+}
+
+.advent-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.advent-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 10px;
+  border: 3px solid #000000;
+  border-radius: 14px;
+  background-color: #ffffff;
+  box-shadow: 0 4px 0 #000000;
+  text-align: center;
+}
+
+.advent-card.is-unlocked {
+  background: linear-gradient(180deg, #ffffff 0%, #dcfce7 100%);
+  border-color: #16a34a;
+}
+
+.advent-card.is-claimed {
+  background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
+  opacity: 0.85;
+}
+
+.advent-card.is-locked {
+  background: linear-gradient(180deg, #fef2f2 0%, #fee2e2 100%);
+  opacity: 0.8;
+}
+
+.advent-day-num {
+  font-size: 13px;
+  font-weight: 900;
+  color: #334155;
+  background-color: #f1f5f9;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 2px solid #000000;
+}
+
+.advent-reward-icon {
+  font-size: 28px;
+}
+
+.advent-reward-label {
+  font-size: 12px;
+  font-weight: 900;
+  color: #0f172a;
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.advent-card-btn {
+  width: 100%;
+  padding: 6px 8px !important;
+  font-size: 12px !important;
+  font-weight: 900 !important;
+  border-radius: 10px !important;
+  border: 2.5px solid #000000 !important;
+  box-shadow: 0 3px 0 #000000 !important;
+  cursor: pointer;
+}
+
+.advent-claimable {
+  background: linear-gradient(180deg, #22c55e 0%, #16a34a 100%) !important;
+  color: #ffffff !important;
+}
+
+.advent-claimed {
+  background: #cbd5e1 !important;
+  color: #475569 !important;
+  box-shadow: none !important;
+  transform: translateY(2px);
+}
+
+.advent-locked {
+  background: #94a3b8 !important;
+  color: #f1f5f9 !important;
+  box-shadow: none !important;
+  cursor: not-allowed;
+}
+
+/* Christmas Shop Board */
+.christmas-shop-board {
+  background: linear-gradient(180deg, #fffdf7 0%, #fef2f2 100%) !important;
+}
+
+.christmas-shop-card {
+  background: linear-gradient(180deg, #ffffff 0%, #fef8f8 100%) !important;
+  border: 3px solid #000000 !important;
+  box-shadow: 0 5px 0 #000000 !important;
+  border-radius: 16px !important;
+  padding: 16px !important;
+}
+
+.shop-item-price-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 2px dashed #cbd5e1;
+}
+
+.shop-item-price {
+  font-size: 15px;
+  font-weight: 900;
+  color: #dc2626;
+}
+
+.shop-buy-btn {
+  background: linear-gradient(180deg, #ef4444 0%, #dc2626 100%) !important;
+  color: #ffffff !important;
+  border: 2.5px solid #000000 !important;
+  border-radius: 10px !important;
+  padding: 6px 14px !important;
+  font-size: 13px !important;
+  font-weight: 900 !important;
+  box-shadow: 0 3px 0 #000000 !important;
+  cursor: pointer;
+}
+
+.shop-buy-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 #000000 !important;
+}
+
+.shop-buy-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #000000 !important;
+}
+
+/* HUD Present Badge */
+.hud-present-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  background-color: #fee2e2;
+  border: 2.5px solid #000000;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 900;
+  color: #991b1b;
+  box-shadow: 0 2px 0 #000000;
+}
+
 
 
 
