@@ -7,6 +7,7 @@ import {
   ENDLESS_FIRST_PLACE_COINS,
   buildEndlessEnemySpecs,
   computeUnclaimedEndlessRewards,
+  findEndlessRemovalTarget,
   getCompletedJstWeekKeys,
   getEndlessRewardForRank,
   getEndlessWaveConfig,
@@ -344,3 +345,51 @@ test('Endless checkpoint waves unlock sequentially at 10, 20, 30 (no 40) and nor
   assert.equal(normalizeEndlessStartWave(40, 50), 1);
   assert.equal(normalizeEndlessStartWave(1, 50), 1);
 });
+
+test('rankEndlessLeaderboard and computeUnclaimedEndlessRewards ignore deleted_endless and findEndlessRemovalTarget locates rank or name', () => {
+  const entries = [
+    normalizeEndlessScoreDoc('2026-04-04_v1', {
+      weekId: '2026-04-04',
+      visitorId: 'v1',
+      username: 'Ａｌｉｃｅ',
+      bestWave: 50,
+      boardScope: 'deleted_endless',
+      updatedAtMs: 100,
+    }),
+    normalizeEndlessScoreDoc('2026-04-04_v2', {
+      weekId: '2026-04-04',
+      visitorId: 'v2',
+      username: 'Ｂｏｂ',
+      bestWave: 35,
+      updatedAtMs: 200,
+    }),
+    normalizeEndlessScoreDoc('2026-04-04_v3', {
+      weekId: '2026-04-04',
+      visitorId: 'v3',
+      username: 'キャロル',
+      bestWave: 20,
+      updatedAtMs: 300,
+    }),
+  ];
+
+  const ranked = rankEndlessLeaderboard(entries, 5);
+  assert.equal(ranked.length, 2);
+  assert.equal(ranked[0].visitorId, 'v2');
+  assert.equal(ranked[0].rank, 1);
+
+  const deletedRewards = computeUnclaimedEndlessRewards(entries, 'v1', [], '2026-04-11');
+  assert.equal(deletedRewards.length, 0);
+
+  const byRank = findEndlessRemovalTarget(entries, { targetRank: 2, weekId: '2026-04-04' });
+  assert.equal(byRank.ok, true);
+  assert.equal(byRank.entry?.visitorId, 'v3');
+  assert.equal(byRank.entry?.id, '2026-04-04_v3');
+
+  const byNameNfkc = findEndlessRemovalTarget(entries, { targetName: 'Bob', weekId: '2026-04-04' });
+  assert.equal(byNameNfkc.ok, true);
+  assert.equal(byNameNfkc.entry?.visitorId, 'v2');
+
+  const missingRank = findEndlessRemovalTarget(entries, { targetRank: 5, weekId: '2026-04-04' });
+  assert.equal(missingRank.ok, false);
+});
+

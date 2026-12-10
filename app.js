@@ -45,6 +45,7 @@ import {
   leavePartyRoom,
   logoutAdminSession,
   registerActiveTab,
+  removeEndlessLeaderboardEntry,
   sendPartyUnloadLeave,
   sendPresenceHeartbeat,
   sendPresenceLeave,
@@ -145,6 +146,7 @@ import {
   ENDLESS_FIRST_PLACE_COINS,
   buildEndlessEnemySpecs,
   computeUnclaimedEndlessRewards,
+  findEndlessRemovalTarget,
   getEndlessRewardForRank,
   getEndlessWaveConfig,
   getJstSaturdayWeekKey,
@@ -153,6 +155,7 @@ import {
   rankEndlessLeaderboard,
 } from './lib/endlessHelpers.js';
 import {
+  DEFAULT_BG_THEME,
   DEFAULT_SCREEN_SCALE,
   SHOP_BOOST_ITEMS,
   SHOP_BOOST_LIST,
@@ -161,8 +164,10 @@ import {
   clampScreenScale,
   formatBoostRemainingTime,
   normalizeActiveCoinBoost,
+  normalizeBgTheme,
   normalizeBoostInventory,
   purchaseShopBoost,
+  sanitizeOperatorClonedBalls,
   tickActiveCoinBoost,
 } from './lib/shopBoostHelpers.js';
 
@@ -178,6 +183,12 @@ const MAX_EQUIPPED_BALLS = 4;
 const MAX_SAME_BALL_EQUIP = 2;
 const DEFAULT_BALL_ID = 'sponge_ball';
 const STORAGE_KEY = 'ball_typing_profile_v1';
+const WEBKEY_PROFILE_PREFIX = 'ball_typing_profile_webkey_';
+const OPERATOR_SESSION_KEY = 'ball_typing_ope_mode_v1';
+let isOperatorMode = false;
+try {
+  isOperatorMode = sessionStorage.getItem(OPERATOR_SESSION_KEY) === 'true';
+} catch {}
 
 const PALETTE_COLORS = [
   { name: '黒', hex: '#111827' },
@@ -295,128 +306,20 @@ function normalizeEquippedBalls(equipped, ownedBalls, ballCounts) {
   return valid;
 }
 
-function loadProfile() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      return {
-        username: DEFAULT_USERNAME,
-        pixels: createDefaultPixels(),
-        volume: DEFAULT_VOLUME,
-        buttonKeyboard: false,
-        screenScale: DEFAULT_SCREEN_SCALE,
-        boostInventory: normalizeBoostInventory({}),
-        activeCoinBoost: null,
-        ownedBalls: [DEFAULT_BALL_ID],
-        ballCounts: { [DEFAULT_BALL_ID]: 1 },
-        equippedBalls: [DEFAULT_BALL_ID],
-        pityWins: normalizePityWins({}),
-        coins: 0,
-        ballLevels: { [DEFAULT_BALL_ID]: 1 },
-        clonedBalls: {},
-        endlessBestWave: 0,
-        claimedEndlessWeeks: [],
-      };
-    }
-    const parsed = JSON.parse(raw);
-    const username =
-      typeof parsed.username === 'string' && isValidUsername(parsed.username)
-        ? parsed.username.trim()
-        : DEFAULT_USERNAME;
-    const pixels =
-      Array.isArray(parsed.pixels) &&
-      parsed.pixels.length === TOTAL_PIXELS &&
-      parsed.pixels.every((p) => typeof p === 'string' && /^#[0-9a-fA-F]{6}$/.test(p))
-        ? parsed.pixels
-        : createDefaultPixels();
-    const volume =
-      typeof parsed.volume === 'number' ? clampVolume(parsed.volume) : DEFAULT_VOLUME;
-    const buttonKeyboard = Boolean(parsed.buttonKeyboard);
-    const screenScale = clampScreenScale(parsed.screenScale);
-    const boostInventory = normalizeBoostInventory(parsed.boostInventory);
-    const activeCoinBoost = normalizeActiveCoinBoost(parsed.activeCoinBoost);
-    let ownedBalls = normalizeOwnedBalls(parsed.ownedBalls);
-    let ballCounts = normalizeBallCounts(parsed.ballCounts, ownedBalls);
-    let equippedBalls = normalizeEquippedBalls(parsed.equippedBalls, ownedBalls, ballCounts);
-    const pityWins = normalizePityWins(parsed.pityWins);
-    const coins = typeof parsed.coins === 'number' ? Math.max(0, Math.floor(parsed.coins)) : 0;
-    const ballLevels = parsed.ballLevels && typeof parsed.ballLevels === 'object' ? { ...parsed.ballLevels } : {};
+function getProfileWebKeyStorageKey(visitorId = '') {
+  const cleanId = String(visitorId || getSelfVisitorId() || '').trim();
+  return cleanId ? `${WEBKEY_PROFILE_PREFIX}${cleanId}` : '';
+}
 
-    // Migrate legacy clonedBalls map into distinct `${ballId}__clone` IDs so originals & clones stay separate
-    if (parsed.clonedBalls && typeof parsed.clonedBalls === 'object') {
-      for (const id of Object.keys(parsed.clonedBalls)) {
-        if (parsed.clonedBalls[id] !== true || isClonedBallId(id)) continue;
-        if (!resolveBallSpec(id, BALL_CATALOG) || !ownedBalls.includes(id)) continue;
-        const cloneId = toClonedBallId(id);
-        const origCount = ballCounts[id] || 1;
-        if (!ownedBalls.includes(cloneId)) {
-          ownedBalls.push(cloneId);
-        }
-        ballCounts[cloneId] = (ballCounts[cloneId] || 0) + 1;
-        if (origCount > 1) {
-          ballCounts[id] = origCount - 1;
-        } else if (id !== DEFAULT_BALL_ID) {
-          ownedBalls = ownedBalls.filter((entryId) => entryId !== id);
-          delete ballCounts[id];
-          const eqIdx = equippedBalls.indexOf(id);
-          if (eqIdx !== -1) {
-            equippedBalls = [...equippedBalls];
-            equippedBalls[eqIdx] = cloneId;
-          }
-        }
-        if (typeof ballLevels[cloneId] !== 'number' || ballLevels[cloneId] < 1) {
-          ballLevels[cloneId] = Math.max(1, Math.min(50, Math.floor(Number(ballLevels[id]) || 1)));
-        }
-      }
-      ownedBalls = normalizeOwnedBalls(ownedBalls);
-      ballCounts = normalizeBallCounts(ballCounts, ownedBalls);
-      equippedBalls = normalizeEquippedBalls(equippedBalls, ownedBalls, ballCounts);
-    }
-
-    ownedBalls.forEach((id) => {
-      if (typeof ballLevels[id] !== 'number' || ballLevels[id] < 1) {
-        ballLevels[id] = 1;
-      }
-    });
-    const clonedBalls = {};
-    const endlessBestWave =
-      typeof parsed.endlessBestWave === 'number'
-        ? Math.max(0, Math.floor(parsed.endlessBestWave))
-        : 0;
-    const claimedEndlessWeeks = Array.isArray(parsed.claimedEndlessWeeks)
-      ? Array.from(
-          new Set(
-            parsed.claimedEndlessWeeks.filter(
-              (w) => typeof w === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(w)
-            )
-          )
-        )
-      : [];
-    return {
-      username,
-      pixels,
-      volume,
-      buttonKeyboard,
-      screenScale,
-      boostInventory,
-      activeCoinBoost,
-      ownedBalls,
-      ballCounts,
-      equippedBalls,
-      pityWins,
-      coins,
-      ballLevels,
-      clonedBalls,
-      endlessBestWave,
-      claimedEndlessWeeks,
-    };
-  } catch {
+function normalizeParsedProfile(raw) {
+  if (!raw || typeof raw !== 'object') {
     return {
       username: DEFAULT_USERNAME,
       pixels: createDefaultPixels(),
       volume: DEFAULT_VOLUME,
       buttonKeyboard: false,
       screenScale: DEFAULT_SCREEN_SCALE,
+      bgTheme: DEFAULT_BG_THEME,
       boostInventory: normalizeBoostInventory({}),
       activeCoinBoost: null,
       ownedBalls: [DEFAULT_BALL_ID],
@@ -430,14 +333,175 @@ function loadProfile() {
       claimedEndlessWeeks: [],
     };
   }
+  const parsed = raw;
+  const username =
+    typeof parsed.username === 'string' && isValidUsername(parsed.username)
+      ? parsed.username.trim()
+      : DEFAULT_USERNAME;
+  const pixels =
+    Array.isArray(parsed.pixels) &&
+    parsed.pixels.length === TOTAL_PIXELS &&
+    parsed.pixels.every((p) => typeof p === 'string' && /^#[0-9a-fA-F]{6}$/.test(p))
+      ? parsed.pixels
+      : createDefaultPixels();
+  const volume =
+    typeof parsed.volume === 'number' ? clampVolume(parsed.volume) : DEFAULT_VOLUME;
+  const buttonKeyboard = Boolean(parsed.buttonKeyboard);
+  const screenScale = clampScreenScale(parsed.screenScale);
+  const bgTheme = normalizeBgTheme(parsed.bgTheme);
+  const boostInventory = normalizeBoostInventory(parsed.boostInventory);
+  const activeCoinBoost = normalizeActiveCoinBoost(parsed.activeCoinBoost);
+  let ownedBalls = normalizeOwnedBalls(parsed.ownedBalls);
+  let ballCounts = normalizeBallCounts(parsed.ballCounts, ownedBalls);
+  let equippedBalls = normalizeEquippedBalls(parsed.equippedBalls, ownedBalls, ballCounts);
+  const pityWins = normalizePityWins(parsed.pityWins);
+  const coins = typeof parsed.coins === 'number' ? Math.max(0, Math.floor(parsed.coins)) : 0;
+  const ballLevels = parsed.ballLevels && typeof parsed.ballLevels === 'object' ? { ...parsed.ballLevels } : {};
+
+  // Migrate legacy clonedBalls map into distinct `${ballId}__clone` IDs so originals & clones stay separate
+  if (parsed.clonedBalls && typeof parsed.clonedBalls === 'object') {
+    for (const id of Object.keys(parsed.clonedBalls)) {
+      if (parsed.clonedBalls[id] !== true || isClonedBallId(id)) continue;
+      if (!resolveBallSpec(id, BALL_CATALOG) || !ownedBalls.includes(id)) continue;
+      const cloneId = toClonedBallId(id);
+      const origCount = ballCounts[id] || 1;
+      if (!ownedBalls.includes(cloneId)) {
+        ownedBalls.push(cloneId);
+      }
+      ballCounts[cloneId] = (ballCounts[cloneId] || 0) + 1;
+      if (origCount > 1) {
+        ballCounts[id] = origCount - 1;
+      } else if (id !== DEFAULT_BALL_ID) {
+        ownedBalls = ownedBalls.filter((entryId) => entryId !== id);
+        delete ballCounts[id];
+        const eqIdx = equippedBalls.indexOf(id);
+        if (eqIdx !== -1) {
+          equippedBalls = [...equippedBalls];
+          equippedBalls[eqIdx] = cloneId;
+        }
+      }
+      if (typeof ballLevels[cloneId] !== 'number' || ballLevels[cloneId] < 1) {
+        ballLevels[cloneId] = Math.max(1, Math.min(50, Math.floor(Number(ballLevels[id]) || 1)));
+      }
+    }
+    ownedBalls = normalizeOwnedBalls(ownedBalls);
+    ballCounts = normalizeBallCounts(ballCounts, ownedBalls);
+    equippedBalls = normalizeEquippedBalls(equippedBalls, ownedBalls, ballCounts);
+  }
+
+  ownedBalls.forEach((id) => {
+    if (typeof ballLevels[id] !== 'number' || ballLevels[id] < 1) {
+      ballLevels[id] = 1;
+    }
+  });
+  const clonedBalls = {};
+  const endlessBestWave =
+    typeof parsed.endlessBestWave === 'number'
+      ? Math.max(0, Math.floor(parsed.endlessBestWave))
+      : 0;
+  const claimedEndlessWeeks = Array.isArray(parsed.claimedEndlessWeeks)
+    ? Array.from(
+        new Set(
+          parsed.claimedEndlessWeeks.filter(
+            (w) => typeof w === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(w)
+          )
+        )
+      )
+    : [];
+
+  const cleanProfile = {
+    username,
+    pixels,
+    volume,
+    buttonKeyboard,
+    screenScale,
+    bgTheme,
+    boostInventory,
+    activeCoinBoost,
+    ownedBalls,
+    ballCounts,
+    equippedBalls,
+    pityWins,
+    coins,
+    ballLevels,
+    clonedBalls,
+    endlessBestWave,
+    claimedEndlessWeeks,
+  };
+  return sanitizeOperatorClonedBalls(cleanProfile, {
+    isOperator: isOperatorMode,
+    isClonedFn: isClonedBallId,
+    defaultBallId: DEFAULT_BALL_ID,
+  }).profile;
 }
 
-function saveProfile(profile) {
+function hasAnyClonedBallRef(raw) {
+  if (!raw || typeof raw !== 'object') return false;
+  if (Array.isArray(raw.ownedBalls) && raw.ownedBalls.some(isClonedBallId)) return true;
+  if (Array.isArray(raw.equippedBalls) && raw.equippedBalls.some(isClonedBallId)) return true;
+  if (raw.ballCounts && typeof raw.ballCounts === 'object' && Object.keys(raw.ballCounts).some(isClonedBallId)) return true;
+  if (raw.ballLevels && typeof raw.ballLevels === 'object' && Object.keys(raw.ballLevels).some(isClonedBallId)) return true;
+  return false;
+}
+
+function loadProfile() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+    let raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      const wkKey = getProfileWebKeyStorageKey();
+      if (wkKey) {
+        raw = localStorage.getItem(wkKey);
+      }
+    }
+    if (!raw) {
+      return normalizeParsedProfile(null);
+    }
+    const rawParsed = JSON.parse(raw);
+    const normalized = normalizeParsedProfile(rawParsed);
+    if (!isOperatorMode && hasAnyClonedBallRef(rawParsed)) {
+      saveProfile(normalized);
+    }
+    return normalized;
+  } catch {
+    return normalizeParsedProfile(null);
+  }
+}
+
+function saveProfile(nextProfile) {
+  try {
+    const serialized = JSON.stringify(nextProfile);
+    localStorage.setItem(STORAGE_KEY, serialized);
+    const wkKey = getProfileWebKeyStorageKey();
+    if (wkKey) {
+      localStorage.setItem(wkKey, serialized);
+    }
   } catch {
     // Ignore storage errors
   }
+}
+
+function enforceNonOperatorCloneCleanup({ save = true, notify = false } = {}) {
+  const res = sanitizeOperatorClonedBalls(profile, {
+    isOperator: isOperatorMode,
+    isClonedFn: isClonedBallId,
+    defaultBallId: DEFAULT_BALL_ID,
+  });
+  if (!res.changed) return false;
+  profile = res.profile;
+  if (save) {
+    saveProfile(profile);
+  }
+  if (typeof renderHud === 'function') renderHud();
+  if (typeof currentScreen !== 'undefined' && currentScreen === 'equip' && typeof renderEquipScreen === 'function') {
+    renderEquipScreen();
+  }
+  if (typeof currentPartyRoom !== 'undefined' && currentPartyRoom && typeof syncCurrentPartyMemberProfile === 'function') {
+    syncCurrentPartyMemberProfile();
+  }
+  if (notify && typeof showAdminGrantToast === 'function') {
+    showAdminGrantToast('オペレーター権限がないため、複製ボールを削除しました。');
+  }
+  return true;
 }
 
 // Web Audio API Sound Effects
@@ -716,6 +780,7 @@ let shopFeedbackTimer = null;
 let draftVolume = profile.volume;
 let draftButtonKeyboard = Boolean(profile.buttonKeyboard);
 let draftScreenScale = clampScreenScale(profile.screenScale);
+let draftBgTheme = normalizeBgTheme(profile.bgTheme);
 let draftUsername = profile.username;
 let draftPixels = [...profile.pixels];
 let history = [];
@@ -864,6 +929,7 @@ const ballDetailModal = document.getElementById('ball-detail-modal');
 const ballDetailName = document.getElementById('ball-detail-name');
 const ballDetailXBtn = document.getElementById('ball-detail-x-btn');
 const ballDetailCloseBtn = document.getElementById('ball-detail-close-btn');
+const ballDetailAdminDeleteBtn = document.getElementById('ball-detail-admin-delete-btn');
 const ballDetailHero = document.getElementById('ball-detail-hero');
 const ballDetailSprite = document.getElementById('ball-detail-sprite');
 const ballDetailRarity = document.getElementById('ball-detail-rarity');
@@ -875,6 +941,13 @@ const ballDetailHp = document.getElementById('ball-detail-hp');
 const ballDetailAtk = document.getElementById('ball-detail-atk');
 const ballDetailAbilityTitle = document.getElementById('ball-detail-ability-title');
 const ballDetailAbilityDesc = document.getElementById('ball-detail-ability-desc');
+
+const adminDeleteConfirmModal = document.getElementById('admin-delete-confirm-modal');
+const adminDeleteXBtn = document.getElementById('admin-delete-x-btn');
+const adminDeleteCancelBtn = document.getElementById('admin-delete-cancel-btn');
+const adminDeleteConfirmBtn = document.getElementById('admin-delete-confirm-btn');
+const adminDeleteConfirmText = document.getElementById('admin-delete-confirm-text');
+let activeBallDetailTarget = null;
 
 const ballLevelupModal = document.getElementById('ball-levelup-modal');
 const ballLevelupName = document.getElementById('ball-levelup-name');
@@ -925,6 +998,8 @@ const volumeSlider = document.getElementById('volume-slider');
 const buttonKeyboardToggle = document.getElementById('button-keyboard-toggle');
 const screenScaleSlider = document.getElementById('screen-scale-slider');
 const screenScaleBadge = document.getElementById('screen-scale-badge');
+const themeChristmasBtn = document.getElementById('theme-christmas-btn');
+const themeClassicBtn = document.getElementById('theme-classic-btn');
 
 const previewAvatarCanvas = document.getElementById('preview-avatar-canvas');
 const previewUsernameEl = document.getElementById('preview-username');
@@ -932,6 +1007,11 @@ const previewVerifiedBadge = document.getElementById('preview-verified-badge');
 const usernameInput = document.getElementById('username-input');
 const usernameCounter = document.getElementById('username-counter');
 const usernameHint = document.getElementById('username-hint');
+const webkeyDisplayInput = document.getElementById('webkey-display-input');
+const webkeyCopyBtn = document.getElementById('webkey-copy-btn');
+const webkeyRestoreInput = document.getElementById('webkey-restore-input');
+const webkeyRestoreBtn = document.getElementById('webkey-restore-btn');
+const webkeyFeedback = document.getElementById('webkey-feedback');
 
 const mirrorBtn = document.getElementById('mirror-btn');
 const undoBtn = document.getElementById('undo-btn');
@@ -981,6 +1061,12 @@ const adminCmdModeStatus = document.getElementById('admin-cmd-mode-status');
 const adminCmdFeedback = document.getElementById('admin-cmd-feedback');
 const adminCmdExecBtn = document.getElementById('admin-cmd-exec-btn');
 const adminCmdBallList = document.getElementById('admin-cmd-ball-list');
+const adminCmdPlayerPickerBtn = document.getElementById('admin-cmd-player-picker-btn');
+const adminCmdEndlessPickerBtn = document.getElementById('admin-cmd-endless-picker-btn');
+const adminCmdPlayerPicker = document.getElementById('admin-cmd-player-picker');
+const adminCmdPlayerList = document.getElementById('admin-cmd-player-list');
+const adminCmdEndlessPicker = document.getElementById('admin-cmd-endless-picker');
+const adminCmdEndlessList = document.getElementById('admin-cmd-endless-list');
 const adminTitleBanner = document.getElementById('admin-title-banner');
 const adminTitleBannerText = document.getElementById('admin-title-banner-text');
 const adminTitleBannerMeta = document.getElementById('admin-title-banner-meta');
@@ -1025,6 +1111,13 @@ let pendingMagicianResolver = null;
 
 const pixelCells = [];
 const swatchButtons = [];
+
+function applyBgTheme(theme) {
+  const normalized = normalizeBgTheme(theme);
+  if (appShellEl) {
+    appShellEl.dataset.theme = normalized;
+  }
+}
 
 function applyScreenScale(scalePercent) {
   const clamped = clampScreenScale(scalePercent);
@@ -1207,6 +1300,7 @@ function openBallDetailModal(ball) {
   playOpenSound(profile.volume);
   const isOwned = profile.ownedBalls.includes(ball.id);
   const displayBall = isOwned ? getBallWithCurrentLevel(ball) : ball;
+  activeBallDetailTarget = displayBall;
   const rarityInfo = RARITY_STYLES[displayBall.rarity] || RARITY_STYLES.common;
   const isEquipped = profile.equippedBalls.includes(displayBall.id);
   const isCloned = Boolean(displayBall.isCloned || isClonedBallId(displayBall.id));
@@ -1240,6 +1334,10 @@ function openBallDetailModal(ball) {
   ballDetailAbilityTitle.textContent = displayBall.abilityTitle || '特殊能力';
   ballDetailAbilityDesc.textContent = displayBall.ability || '特殊能力なし';
 
+  if (ballDetailAdminDeleteBtn) {
+    ballDetailAdminDeleteBtn.classList.toggle('hidden', !(isAdminAuthenticated && isOwned));
+  }
+
   ballDetailModal.classList.remove('hidden');
 }
 
@@ -1247,6 +1345,103 @@ function closeBallDetailModal() {
   if (ballDetailModal.classList.contains('hidden')) return;
   playClickSound(profile.volume);
   ballDetailModal.classList.add('hidden');
+  activeBallDetailTarget = null;
+}
+
+function openAdminDeleteConfirmModal() {
+  if (!isAdminAuthenticated || !activeBallDetailTarget || !adminDeleteConfirmModal) return;
+  const targetId = activeBallDetailTarget.id;
+  const totalInstances = Object.values(profile.ballCounts || {}).reduce(
+    (sum, n) => sum + Math.max(0, Number(n) || 0),
+    0
+  );
+  if (totalInstances <= 1) {
+    playErrorSound(profile.volume);
+    showEquipFeedback('最後の1体は削除できません');
+    return;
+  }
+  const isCloned = Boolean(activeBallDetailTarget.isCloned || isClonedBallId(targetId));
+  const label = `${activeBallDetailTarget.name}${isCloned ? '（複製）' : ''}`;
+  const currentCount = profile.ballCounts?.[targetId] || 1;
+  if (adminDeleteConfirmText) {
+    adminDeleteConfirmText.textContent = `「${label}」（所持: ${currentCount}体）を1体削除しますか？`;
+  }
+  playOpenSound(profile.volume);
+  adminDeleteConfirmModal.classList.remove('hidden');
+}
+
+function closeAdminDeleteConfirmModal() {
+  if (!adminDeleteConfirmModal || adminDeleteConfirmModal.classList.contains('hidden')) return;
+  adminDeleteConfirmModal.classList.add('hidden');
+}
+
+function executeAdminDeleteOneBall() {
+  if (!isAdminAuthenticated || !activeBallDetailTarget) return;
+  const targetId = activeBallDetailTarget.id;
+  const totalInstances = Object.values(profile.ballCounts || {}).reduce(
+    (sum, n) => sum + Math.max(0, Number(n) || 0),
+    0
+  );
+  if (totalInstances <= 1) {
+    playErrorSound(profile.volume);
+    closeAdminDeleteConfirmModal();
+    showEquipFeedback('最後の1体は削除できません');
+    return;
+  }
+
+  const currentCount = Math.max(0, Number(profile.ballCounts?.[targetId]) || 0);
+  if (currentCount <= 0) {
+    closeAdminDeleteConfirmModal();
+    return;
+  }
+
+  const isCloned = Boolean(activeBallDetailTarget.isCloned || isClonedBallId(targetId));
+  const label = `${activeBallDetailTarget.name}${isCloned ? '（複製）' : ''}`;
+
+  const nextCounts = { ...(profile.ballCounts || {}) };
+  let nextOwned = [...profile.ownedBalls];
+  let nextEquipped = [...profile.equippedBalls];
+  const nextLevels = { ...(profile.ballLevels || {}) };
+
+  if (currentCount > 1) {
+    nextCounts[targetId] = currentCount - 1;
+    const maxEquipForBall = Math.min(MAX_SAME_BALL_EQUIP, nextCounts[targetId]);
+    let seen = 0;
+    nextEquipped = nextEquipped.filter((id) => {
+      if (id !== targetId) return true;
+      seen += 1;
+      return seen <= maxEquipForBall;
+    });
+  } else {
+    delete nextCounts[targetId];
+    nextOwned = nextOwned.filter((id) => id !== targetId);
+    nextEquipped = nextEquipped.filter((id) => id !== targetId);
+    delete nextLevels[targetId];
+  }
+
+  if (nextEquipped.length === 0 && nextOwned.length > 0) {
+    nextEquipped = [nextOwned[0]];
+  }
+
+  profile = {
+    ...profile,
+    ownedBalls: nextOwned,
+    ballCounts: nextCounts,
+    equippedBalls: nextEquipped,
+    ballLevels: nextLevels,
+  };
+  saveProfile(profile);
+  playSaveSound(profile.volume);
+  closeAdminDeleteConfirmModal();
+  closeBallDetailModal();
+  renderHud();
+  if (currentScreen === 'equip') {
+    renderEquipScreen();
+  }
+  showEquipFeedback(`管理者削除：「${label}」を1体削除しました`);
+  if (currentPartyRoom) {
+    syncCurrentPartyMemberProfile();
+  }
 }
 
 let activeLevelUpBall = null;
@@ -2133,6 +2328,18 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
           <polygon points="13,12 16,6 19,12 24,14 19,16 16,22 13,16 8,14" fill="#FEF08A" stroke="#000000" stroke-width="1.2" />
           <polygon points="56,9 59,4 61,9 66,11 61,13 59,18 56,13 51,11" fill="#FACC15" stroke="#000000" stroke-width="1.2" />
           <polygon points="36,2 39,9 34,9 37,16 32,9 37,9" fill="#FEF08A" />
+        </svg>
+      </div>
+    `);
+  }
+  if (!unit.dead && (baseId === 'shield_ball' || shieldHpVal > 0)) {
+    persistentOverlays.push(`
+      <div class="battle-fx-overlay battle-fx-shield-barrier" aria-hidden="true">
+        <svg viewBox="0 0 72 72" width="100%" height="100%">
+          <circle cx="36" cy="36" r="31" fill="rgba(56, 189, 248, 0.16)" stroke="#38BDF8" stroke-width="2.8" />
+          <path d="M16 24 A26 26 0 0 1 48 13" fill="none" stroke="#BAE6FD" stroke-width="2.4" stroke-linecap="round" />
+          <path d="M56 48 A26 26 0 0 1 24 59" fill="none" stroke="#60A5FA" stroke-width="2.2" stroke-linecap="round" />
+          <polygon points="36,8 59,21 59,51 36,64 13,51 13,21" fill="none" stroke="rgba(125, 211, 252, 0.45)" stroke-width="1.5" stroke-linejoin="round" />
         </svg>
       </div>
     `);
@@ -5280,6 +5487,9 @@ function applyScreenVisibility() {
   const isEquip = currentScreen === 'equip';
   const isBattle = currentScreen === 'battle';
 
+  if (appShellEl) {
+    appShellEl.classList.toggle('is-battle-active', isBattle);
+  }
   topHudEl.classList.toggle('hidden', isBattle);
   homeTopLeftActions.classList.toggle('hidden', !isHome);
   homeScreenEl.classList.toggle('hidden', !isHome);
@@ -5946,6 +6156,17 @@ async function refreshEndlessLeaderboardFromServer() {
   }
 }
 
+function stopEndlessLeaderboardSubscription() {
+  if (typeof unsubscribeEndlessLb === 'function') {
+    try {
+      unsubscribeEndlessLb();
+    } catch {
+      // Ignore unsubscribe error
+    }
+    unsubscribeEndlessLb = null;
+  }
+}
+
 async function ensureEndlessLeaderboardSubscription() {
   if (typeof unsubscribeEndlessLb === 'function') return;
   unsubscribeEndlessLb = await subscribeEndlessLeaderboard(
@@ -6120,6 +6341,8 @@ function setScreen(screen) {
     renderEndlessScreen();
     ensureEndlessLeaderboardSubscription().catch(() => {});
     refreshEndlessLeaderboardFromServer().catch(() => {});
+  } else {
+    stopEndlessLeaderboardSubscription();
   }
 
   if (isParty) {
@@ -6185,6 +6408,13 @@ function renderSettingsControlsUI() {
   }
   if (screenScaleSlider) {
     screenScaleSlider.value = String(draftScreenScale);
+  }
+  const normalizedTheme = normalizeBgTheme(draftBgTheme);
+  if (themeChristmasBtn) {
+    themeChristmasBtn.classList.toggle('is-selected', normalizedTheme === 'christmas');
+  }
+  if (themeClassicBtn) {
+    themeClassicBtn.classList.toggle('is-selected', normalizedTheme === 'classic');
   }
 }
 
@@ -6353,6 +6583,7 @@ function openSettingsModal(initialTab = 'settings') {
   draftVolume = profile.volume;
   draftButtonKeyboard = Boolean(profile.buttonKeyboard);
   draftScreenScale = clampScreenScale(profile.screenScale);
+  draftBgTheme = normalizeBgTheme(profile.bgTheme);
   draftUsername = profile.username;
   draftPixels = [...profile.pixels];
   history = [];
@@ -6361,6 +6592,16 @@ function openSettingsModal(initialTab = 'settings') {
   strokeSnapshot = null;
 
   usernameInput.value = draftUsername;
+  if (webkeyDisplayInput) {
+    webkeyDisplayInput.value = getSelfVisitorId();
+  }
+  if (webkeyRestoreInput) {
+    webkeyRestoreInput.value = '';
+  }
+  if (webkeyFeedback) {
+    webkeyFeedback.textContent = 'アカウントデータはWebキーでも自動保存されています';
+    webkeyFeedback.classList.remove('field-hint-error');
+  }
   renderTabs();
   renderVolumeUI();
   renderSettingsControlsUI();
@@ -6382,6 +6623,7 @@ function closeSettingsModal() {
   isDrawing = false;
   strokeSnapshot = null;
   applyScreenScale(profile.screenScale);
+  applyBgTheme(profile.bgTheme);
   settingsModal.classList.add('hidden');
 }
 
@@ -6677,6 +6919,25 @@ ballDetailModal.addEventListener('click', (e) => {
     closeBallDetailModal();
   }
 });
+if (ballDetailAdminDeleteBtn) {
+  ballDetailAdminDeleteBtn.addEventListener('click', openAdminDeleteConfirmModal);
+}
+if (adminDeleteXBtn) {
+  adminDeleteXBtn.addEventListener('click', closeAdminDeleteConfirmModal);
+}
+if (adminDeleteCancelBtn) {
+  adminDeleteCancelBtn.addEventListener('click', closeAdminDeleteConfirmModal);
+}
+if (adminDeleteConfirmBtn) {
+  adminDeleteConfirmBtn.addEventListener('click', executeAdminDeleteOneBall);
+}
+if (adminDeleteConfirmModal) {
+  adminDeleteConfirmModal.addEventListener('click', (e) => {
+    if (e.target === adminDeleteConfirmModal) {
+      closeAdminDeleteConfirmModal();
+    }
+  });
+}
 
 ballLevelupXBtn.addEventListener('click', closeBallLevelUpModal);
 ballLevelupCloseBtn.addEventListener('click', closeBallLevelUpModal);
@@ -6783,9 +7044,11 @@ settingsSaveBtn.addEventListener('click', () => {
     volume: clampVolume(draftVolume),
     buttonKeyboard: Boolean(draftButtonKeyboard),
     screenScale: clampScreenScale(draftScreenScale),
+    bgTheme: normalizeBgTheme(draftBgTheme),
   };
   saveProfile(profile);
   applyScreenScale(profile.screenScale);
+  applyBgTheme(profile.bgTheme);
   renderBattleKeyboardVisibility();
   renderHud();
   settingsModal.classList.add('hidden');
@@ -6837,6 +7100,96 @@ if (screenScaleSlider) {
   });
   screenScaleSlider.addEventListener('keyup', () => {
     playClickSound(draftVolume);
+  });
+}
+
+[themeChristmasBtn, themeClassicBtn].forEach((btn) => {
+  if (!btn) return;
+  btn.addEventListener('click', () => {
+    draftBgTheme = normalizeBgTheme(btn.dataset.bgTheme);
+    playClickSound(draftVolume);
+    renderSettingsControlsUI();
+    applyBgTheme(draftBgTheme);
+  });
+});
+
+if (webkeyCopyBtn && webkeyDisplayInput) {
+  webkeyCopyBtn.addEventListener('click', async () => {
+    const val = webkeyDisplayInput.value || getSelfVisitorId();
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(val);
+      } else {
+        webkeyDisplayInput.select();
+        document.execCommand('copy');
+      }
+      playSaveSound(draftVolume);
+      if (webkeyFeedback) {
+        webkeyFeedback.textContent = 'Webキーをコピーしました！';
+        webkeyFeedback.classList.remove('field-hint-error');
+      }
+    } catch {
+      if (webkeyFeedback) {
+        webkeyFeedback.textContent = `Webキー: ${val}`;
+      }
+    }
+  });
+}
+
+if (webkeyRestoreBtn && webkeyRestoreInput) {
+  webkeyRestoreBtn.addEventListener('click', () => {
+    const rawKey = String(webkeyRestoreInput.value || '').trim();
+    if (!rawKey) {
+      playErrorSound(draftVolume);
+      if (webkeyFeedback) {
+        webkeyFeedback.textContent = '復元するWebキーを入力してください';
+        webkeyFeedback.classList.add('field-hint-error');
+      }
+      return;
+    }
+    const cleanId = rawKey.startsWith(WEBKEY_PROFILE_PREFIX)
+      ? rawKey.slice(WEBKEY_PROFILE_PREFIX.length)
+      : rawKey;
+    try {
+      const savedJson = localStorage.getItem(`${WEBKEY_PROFILE_PREFIX}${cleanId}`);
+      if (!savedJson) {
+        playErrorSound(draftVolume);
+        if (webkeyFeedback) {
+          webkeyFeedback.textContent = '該当するWebキーのデータが見つかりません';
+          webkeyFeedback.classList.add('field-hint-error');
+        }
+        return;
+      }
+      const restored = normalizeParsedProfile(JSON.parse(savedJson));
+      profile = restored;
+      saveProfile(profile);
+      draftUsername = profile.username;
+      draftPixels = [...profile.pixels];
+      draftVolume = profile.volume;
+      draftButtonKeyboard = Boolean(profile.buttonKeyboard);
+      draftScreenScale = clampScreenScale(profile.screenScale);
+      draftBgTheme = normalizeBgTheme(profile.bgTheme);
+      usernameInput.value = draftUsername;
+      renderVolumeUI();
+      renderSettingsControlsUI();
+      renderUsernameValidation();
+      renderPixelGrid();
+      applyScreenScale(profile.screenScale);
+      applyBgTheme(profile.bgTheme);
+      renderHud();
+      if (currentScreen === 'equip') renderEquipScreen();
+      playSaveSound(draftVolume);
+      if (webkeyFeedback) {
+        webkeyFeedback.textContent = 'Webキーからアカウントデータを復元しました！';
+        webkeyFeedback.classList.remove('field-hint-error');
+      }
+    } catch {
+      playErrorSound(draftVolume);
+      if (webkeyFeedback) {
+        webkeyFeedback.textContent = 'データの読み込みに失敗しました';
+        webkeyFeedback.classList.add('field-hint-error');
+      }
+    }
   });
 }
 
@@ -7215,6 +7568,11 @@ crownLogoutBtn.addEventListener('click', async () => {
   closeAdminCommandModal();
   await logoutAdminSession();
   isAdminAuthenticated = false;
+  isOperatorMode = false;
+  try {
+    sessionStorage.removeItem(OPERATOR_SESSION_KEY);
+  } catch {}
+  enforceNonOperatorCloneCleanup({ save: true, notify: false });
   renderHud();
   closeAdminCrownModal();
   triggerPresenceHeartbeat();
@@ -7282,11 +7640,7 @@ function setAdminCmdFeedback(message, isError = false) {
   adminCmdFeedback.classList.remove('hidden');
 }
 
-const OPERATOR_SESSION_KEY = 'ball_typing_ope_mode_v1';
-let isOperatorMode = false;
-try {
-  isOperatorMode = sessionStorage.getItem(OPERATOR_SESSION_KEY) === 'true';
-} catch {}
+// Operator mode state initialized near STORAGE_KEY
 
 const PLAYER_BAN_STORAGE_KEY = 'ball_typing_player_ban_until_ms';
 const PLAYER_BAN_ISSUER_KEY = 'ball_typing_player_ban_issuer';
@@ -7411,6 +7765,100 @@ function checkInitialPlayerBan() {
   }
 }
 
+function insertTextIntoAdminCmd(snippet, { replaceTrailingY = false } = {}) {
+  if (!adminCmdScriptInput) return;
+  const val = adminCmdScriptInput.value || '';
+  const start = Number.isInteger(adminCmdScriptInput.selectionStart) ? adminCmdScriptInput.selectionStart : val.length;
+  const end = Number.isInteger(adminCmdScriptInput.selectionEnd) ? adminCmdScriptInput.selectionEnd : val.length;
+
+  let nextBefore = val.slice(0, start);
+  const after = val.slice(end);
+  if (replaceTrailingY) {
+    nextBefore = nextBefore.replace(/@y$/i, '');
+  }
+  adminCmdScriptInput.value = `${nextBefore}${snippet}${after}`;
+  const cursorPos = nextBefore.length + snippet.length;
+  adminCmdScriptInput.focus();
+  adminCmdScriptInput.setSelectionRange(cursorPos, cursorPos);
+  updateAdminCmdScriptStatus();
+}
+
+function renderAdminCmdPlayerPicker() {
+  if (!adminCmdPlayerList) return;
+  adminCmdPlayerList.innerHTML = '';
+
+  const split = splitPresenceRecords(latestPresenceRecords, getSyncedNowMs(), getSelfVisitorId());
+  const mergedMap = new Map();
+  for (const r of [...split.onlineUsers, ...split.todayLogins, ...(Array.isArray(latestPresenceRecords) ? latestPresenceRecords : [])]) {
+    if (!r || !r.username) continue;
+    if (!mergedMap.has(r.username)) {
+      mergedMap.set(r.username, r);
+    }
+  }
+  const players = Array.from(mergedMap.values());
+  if (players.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'admin-cmd-picker-empty';
+    empty.textContent = 'プレイヤー情報がまだ読み込まれていません。';
+    adminCmdPlayerList.appendChild(empty);
+    return;
+  }
+
+  players.forEach((p) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'admin-cmd-picker-chip';
+    const statusDot = p.activeNow ? '🟢' : '⚪';
+    chip.textContent = `${statusDot} ${p.username}${p.isSelf ? ' (自分)' : ''}`;
+    chip.addEventListener('click', () => {
+      playClickSound(profile.volume);
+      const val = adminCmdScriptInput?.value || '';
+      const pos = Number.isInteger(adminCmdScriptInput?.selectionStart)
+        ? adminCmdScriptInput.selectionStart
+        : val.length;
+      const before = val.slice(0, pos);
+      const replaceTrailingY = /@y$/i.test(before);
+      insertTextIntoAdminCmd(`@y[name=${p.username}]`, { replaceTrailingY });
+      if (adminCmdPlayerPicker) adminCmdPlayerPicker.classList.add('hidden');
+    });
+    adminCmdPlayerList.appendChild(chip);
+  });
+}
+
+function renderAdminCmdEndlessPicker() {
+  if (!adminCmdEndlessList) return;
+  adminCmdEndlessList.innerHTML = '';
+  const weekId = getJstSaturdayWeekKey(getSyncedNowMs());
+  const weekEntries = (Array.isArray(allEndlessScores) ? allEndlessScores : []).filter(
+    (e) => e && e.weekId === weekId && e.boardScope !== 'deleted_endless'
+  );
+  const top5 = rankEndlessLeaderboard(weekEntries, 5);
+  if (top5.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'admin-cmd-picker-empty';
+    empty.textContent = '今週のエンドレス1〜5位の記録はありません。';
+    adminCmdEndlessList.appendChild(empty);
+    return;
+  }
+
+  top5.forEach((entry) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'admin-cmd-picker-chip';
+    chip.textContent = `#${entry.rank} ${entry.username} (Wave ${entry.bestWave}) 🗑`;
+    chip.addEventListener('click', () => {
+      playClickSound(profile.volume);
+      const val = adminCmdScriptInput?.value || '';
+      const prefix = val && !val.endsWith('\n') ? '\n' : '';
+      const hasStart = /^\s*\/start\s+true/im.test(val);
+      const cmdLine = `${hasStart ? '' : '/start true\n'}/endless ${entry.rank} remove`;
+      insertTextIntoAdminCmd(`${prefix}${cmdLine}`);
+      if (adminCmdEndlessPicker) adminCmdEndlessPicker.classList.add('hidden');
+    });
+    adminCmdEndlessList.appendChild(chip);
+  });
+}
+
 function updateAdminCmdScriptStatus() {
   if (!adminCmdScriptInput || !adminCmdExecBtn || !adminCmdModeStatus) return;
   const state = inspectAdminScriptState(adminCmdScriptInput.value);
@@ -7419,6 +7867,12 @@ function updateAdminCmdScriptStatus() {
     try {
       sessionStorage.setItem(OPERATOR_SESSION_KEY, 'true');
     } catch {}
+  } else if (state.latestTagState === 'remove') {
+    isOperatorMode = false;
+    try {
+      sessionStorage.removeItem(OPERATOR_SESSION_KEY);
+    } catch {}
+    enforceNonOperatorCloneCleanup({ save: true, notify: true });
   }
 
   adminCmdExecBtn.classList.toggle('hidden', !state.isExecuteVisible);
@@ -7450,7 +7904,16 @@ function openAdminCommandModal() {
   adminCrownModal.classList.add('hidden');
   setAdminCmdFeedback('');
   updateAdminCmdScriptStatus();
+  if (adminCmdPlayerPicker) adminCmdPlayerPicker.classList.add('hidden');
+  if (adminCmdEndlessPicker) adminCmdEndlessPicker.classList.add('hidden');
   adminCommandModal.classList.remove('hidden');
+  refreshPresenceFromServer().then(() => {
+    renderAdminCmdPlayerPicker();
+  });
+  refreshEndlessLeaderboardFromServer().then(() => {
+    renderAdminCmdEndlessPicker();
+  });
+  ensurePresenceSubscription().catch(() => {});
   adminCmdScriptInput.focus();
 }
 
@@ -7459,6 +7922,9 @@ function closeAdminCommandModal() {
   playClickSound(profile.volume);
   setAdminCmdFeedback('');
   adminCommandModal.classList.add('hidden');
+  if (presenceModal.classList.contains('hidden')) {
+    stopPresenceSubscription();
+  }
 }
 
 function showAdminGrantToast(message) {
@@ -7765,6 +8231,7 @@ async function handleAdminCommandExecute() {
     const selfVisitorId = getSelfVisitorId();
     const initialActorId = getAdminCommandActorId() || selfVisitorId;
     const preparedItems = [];
+    const endlessRemovalCommands = [];
     let hadOperatorTag = false;
 
     for (const cmd of parsed.commands) {
@@ -7781,8 +8248,14 @@ async function handleAdminCommandExecute() {
           try {
             sessionStorage.removeItem(OPERATOR_SESSION_KEY);
           } catch {}
+          enforceNonOperatorCloneCleanup({ save: true, notify: true });
           updateAdminCmdScriptStatus();
         }
+        continue;
+      }
+
+      if (cmd.type === 'endless_remove') {
+        endlessRemovalCommands.push(cmd);
         continue;
       }
 
@@ -7840,6 +8313,42 @@ async function handleAdminCommandExecute() {
       }
     }
 
+    let removedEndlessCount = 0;
+    if (endlessRemovalCommands.length > 0) {
+      await refreshEndlessLeaderboardFromServer().catch(() => {});
+      const ensuredActorId = await ensureAdminFirestoreRecord(profile.username);
+      const currentWeekId = getJstSaturdayWeekKey(getSyncedNowMs());
+      for (const cmd of endlessRemovalCommands) {
+        const lookup = findEndlessRemovalTarget(allEndlessScores, {
+          targetRank: cmd.targetRank,
+          targetName: cmd.targetName,
+          weekId: currentWeekId,
+        });
+        if (!lookup.ok || !lookup.entry) {
+          playErrorSound(profile.volume);
+          setAdminCmdFeedback(`${cmd.lineNumber}行目: ${lookup.error}`, true);
+          return;
+        }
+        const targetEntry = lookup.entry;
+        const scoreId = targetEntry.id || `${targetEntry.weekId}_${targetEntry.visitorId}`;
+        await removeEndlessLeaderboardEntry({
+          scoreId,
+          weekId: targetEntry.weekId || currentWeekId,
+          visitorId: targetEntry.visitorId,
+          deletedByAdminId: ensuredActorId || initialActorId,
+        });
+        allEndlessScores = allEndlessScores.filter(
+          (e) => e && e.id !== scoreId && `${e.weekId}_${e.visitorId}` !== scoreId
+        );
+        removedEndlessCount += 1;
+      }
+      refreshUnclaimedEndlessRewards();
+      if (currentScreen === 'endless') {
+        renderEndlessScreen();
+      }
+      renderAdminCmdEndlessPicker();
+    }
+
     const remoteDocs = preparedItems
       .filter((item) => item.needsRemoteBroadcast)
       .map((item) => item.docDraft);
@@ -7885,8 +8394,9 @@ async function handleAdminCommandExecute() {
     }
 
     playSaveSound(profile.volume);
-    if (preparedItems.length > 0) {
-      setAdminCmdFeedback(`${preparedItems.length}件のコマンドを実行しました。`, false);
+    const totalExec = preparedItems.length + removedEndlessCount;
+    if (totalExec > 0) {
+      setAdminCmdFeedback(`${totalExec}件のコマンドを実行しました。`, false);
     } else if (hadOperatorTag) {
       setAdminCmdFeedback(
         isOperatorMode
@@ -7922,10 +8432,46 @@ if (adminCommandModal) {
     if (e.target === adminCommandModal) closeAdminCommandModal();
   });
 }
+if (adminCmdPlayerPickerBtn) {
+  adminCmdPlayerPickerBtn.addEventListener('click', () => {
+    playClickSound(profile.volume);
+    if (!adminCmdPlayerPicker) return;
+    const willOpen = adminCmdPlayerPicker.classList.contains('hidden');
+    adminCmdPlayerPicker.classList.toggle('hidden', !willOpen);
+    if (willOpen) {
+      renderAdminCmdPlayerPicker();
+      refreshPresenceFromServer().then(() => renderAdminCmdPlayerPicker());
+    }
+  });
+}
+if (adminCmdEndlessPickerBtn) {
+  adminCmdEndlessPickerBtn.addEventListener('click', () => {
+    playClickSound(profile.volume);
+    if (!adminCmdEndlessPicker) return;
+    const willOpen = adminCmdEndlessPicker.classList.contains('hidden');
+    adminCmdEndlessPicker.classList.toggle('hidden', !willOpen);
+    if (willOpen) {
+      renderAdminCmdEndlessPicker();
+      refreshEndlessLeaderboardFromServer().then(() => renderAdminCmdEndlessPicker());
+    }
+  });
+}
 if (adminCmdScriptInput) {
   adminCmdScriptInput.addEventListener('input', () => {
     setAdminCmdFeedback('');
     updateAdminCmdScriptStatus();
+    const pos = Number.isInteger(adminCmdScriptInput.selectionStart)
+      ? adminCmdScriptInput.selectionStart
+      : adminCmdScriptInput.value.length;
+    const beforeCursor = adminCmdScriptInput.value.slice(0, pos);
+    if (/@y$/i.test(beforeCursor) && adminCmdPlayerPicker) {
+      renderAdminCmdPlayerPicker();
+      adminCmdPlayerPicker.classList.remove('hidden');
+    }
+    if (/\/endless\s*$/i.test(beforeCursor) && adminCmdEndlessPicker) {
+      renderAdminCmdEndlessPicker();
+      adminCmdEndlessPicker.classList.remove('hidden');
+    }
   });
 }
 if (adminCmdExecBtn) {
@@ -8271,10 +8817,15 @@ function buildPresenceListItem(record, showOnlineStyle) {
 }
 
 function updateChristmasEventWidget(todayLoginsList = null) {
-  const logins =
+  const split =
     Array.isArray(todayLoginsList)
-      ? todayLoginsList
-      : splitPresenceRecords(latestPresenceRecords, getSyncedNowMs(), getSelfVisitorId()).todayLogins;
+      ? null
+      : splitPresenceRecords(latestPresenceRecords, getSyncedNowMs(), getSelfVisitorId());
+  const logins = Array.isArray(todayLoginsList) ? todayLoginsList : split.todayLogins;
+  if (split) {
+    if (presenceOnlineCount) presenceOnlineCount.textContent = `${split.onlineUsers.length}人`;
+    if (presenceTodayCount) presenceTodayCount.textContent = `${logins.length}人`;
+  }
   const validChristmasLogins = logins.filter((r) => r && r.username !== 'プレイヤー1');
   const christmasCount = validChristmasLogins.length;
   const isChristmasReached = christmasCount >= 10;
@@ -8343,12 +8894,26 @@ function applyPresenceSnapshotRecords(records) {
   if (!presenceModal.classList.contains('hidden')) {
     renderPresenceLists();
   }
+  if (adminCmdPlayerPicker && !adminCmdPlayerPicker.classList.contains('hidden')) {
+    renderAdminCmdPlayerPicker();
+  }
 }
 
 function stopPresenceModalSync() {
   if (presenceRefreshTimer) {
     clearInterval(presenceRefreshTimer);
     presenceRefreshTimer = null;
+  }
+}
+
+function stopPresenceSubscription() {
+  if (typeof unsubscribePresence === 'function') {
+    try {
+      unsubscribePresence();
+    } catch {
+      // Ignore unsubscribe error
+    }
+    unsubscribePresence = null;
   }
 }
 
@@ -8361,6 +8926,9 @@ async function ensurePresenceSubscription() {
       updateChristmasEventWidget();
       if (!presenceModal.classList.contains('hidden')) {
         renderPresenceLists();
+      }
+      if (adminCmdPlayerPicker && !adminCmdPlayerPicker.classList.contains('hidden')) {
+        renderAdminCmdPlayerPicker();
       }
     },
     () => {
@@ -8398,7 +8966,7 @@ async function triggerPresenceHeartbeat() {
 async function refreshPresenceFromServer() {
   try {
     const snapshot = await fetchPresenceSnapshot();
-    if (!hasReceivedPresenceSnapshot && snapshot && Array.isArray(snapshot.records)) {
+    if (snapshot && Array.isArray(snapshot.records)) {
       applyPresenceSnapshotRecords(snapshot.records);
     }
   } catch {
@@ -8414,9 +8982,7 @@ async function openPresenceModal() {
   renderPresenceLists();
 
   triggerPresenceHeartbeat().catch(() => {});
-  if (!hasReceivedPresenceSnapshot) {
-    refreshPresenceFromServer();
-  }
+  refreshPresenceFromServer();
   ensurePresenceSubscription().catch(() => {});
 
   // Recalculate online window & midnight rollover smoothly without overwriting live onSnapshot
@@ -8432,6 +8998,9 @@ function closePresenceModal() {
   playClickSound(profile.volume);
   stopPresenceModalSync();
   presenceModal.classList.add('hidden');
+  if (!adminCommandModal || adminCommandModal.classList.contains('hidden')) {
+    stopPresenceSubscription();
+  }
 }
 
 function scheduleJstMidnightRollover() {
@@ -8457,7 +9026,7 @@ function scheduleJstMidnightRollover() {
 
 function startPresenceLifecycle() {
   registerActiveTab();
-  ensurePresenceSubscription().catch(() => {});
+  refreshPresenceFromServer().catch(() => {});
   triggerPresenceHeartbeat().catch(() => {});
   if (presenceHeartbeatTimer) {
     clearInterval(presenceHeartbeatTimer);
@@ -8565,6 +9134,8 @@ window.addEventListener('resize', () => {
 checkInitialPlayerBan();
 buildEditorDOM();
 applyScreenScale(profile.screenScale);
+applyBgTheme(profile.bgTheme);
+enforceNonOperatorCloneCleanup({ save: true, notify: false });
 renderHud();
 updateChristmasEventWidget();
 setInterval(tickBoostTimer, 250);
@@ -8575,8 +9146,8 @@ if (savedBattleOnLoad) {
 ensureFirebase().catch(() => {});
 cleanupStaleStaticPartyOnBoot().catch(() => {});
 startAdminCommandsSubscription().catch(() => {});
-ensureEndlessLeaderboardSubscription().catch(() => {});
 refreshEndlessLeaderboardFromServer().catch(() => {});
+startPresenceLifecycle();
 const initialStatusSeq = ++adminStatusReqSeq;
 fetchAdminStatus()
   .then((authed) => {
@@ -8585,7 +9156,4 @@ fetchAdminStatus()
       renderHud();
     }
   })
-  .catch(() => {})
-  .finally(() => {
-    startPresenceLifecycle();
-  });
+  .catch(() => {});

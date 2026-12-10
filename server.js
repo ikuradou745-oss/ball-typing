@@ -63,7 +63,8 @@ const VISITOR_COOKIE_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 const MAX_CODE_ATTEMPTS = 10;
 const CODE_LOCKOUT_MS = 15 * 60 * 1000;
 const FIRESTORE_CACHE_TTL_MS = 15000;
-const PRESENCE_CACHE_TTL_MS = 2000;
+const PRESENCE_CACHE_TTL_MS = 30000;
+const ENDLESS_CACHE_TTL_MS = 30000;
 
 // Server-gated Firestore capability keys matching firestore.rules
 const FIRESTORE_SERVER_AUTH =
@@ -92,6 +93,7 @@ const firestoreDb = initFirestoreClient();
 let adminsCache = { fetchedAt: 0, map: null };
 let quotasCache = { fetchedAt: 0, map: null };
 let presenceCache = { fetchedAt: 0, map: null };
+let endlessScoresCache = { fetchedAt: 0, map: null };
 
 function loadOrCreateServerSecret() {
   try {
@@ -758,7 +760,7 @@ app.get('/api/presence', async (req, res) => {
   const existingVisitor = getExistingVisitorFromRequest(req);
   const headerPresenceId = resolvePresenceDocId(req.get('x-presence-id'), '');
   const selfId = headerPresenceId || existingVisitor?.visitorId || '';
-  const map = await loadPresenceMap(true);
+  const map = await loadPresenceMap(false);
   const records = Object.values(map);
   const serverNowMs = Date.now();
   const split = splitPresenceRecords(records, serverNowMs, selfId);
@@ -821,7 +823,6 @@ app.post('/api/presence/heartbeat', async (req, res) => {
       }
 
       await batch.commit();
-      presenceCache = { fetchedAt: 0, map: null };
       firestoreSynced = true;
     } catch (err) {
       console.error('Failed to persist presence heartbeat in Firestore:', err);
@@ -857,6 +858,11 @@ app.post('/api/presence/heartbeat', async (req, res) => {
   };
   localPresence[presenceDocId] = record;
   writeJsonAtomic(PRESENCE_FILE, localPresence);
+  if (presenceCache.map) {
+    presenceCache.map[presenceDocId] = record;
+  } else {
+    presenceCache = { fetchedAt: nowMs, map: { ...localPresence } };
+  }
 
   res.json({
     ok: true,
@@ -910,7 +916,6 @@ app.post('/api/presence/leave', async (req, res) => {
         lastSeenAt: serverTimestamp(),
       });
       await batch.commit();
-      presenceCache = { fetchedAt: 0, map: null };
     } catch (err) {
       console.error('Failed to update presence leave in Firestore:', err);
     }
@@ -922,6 +927,9 @@ app.post('/api/presence/leave', async (req, res) => {
     localPresence[presenceDocId].lastSeenAt = new Date().toISOString();
     localPresence[presenceDocId].lastSeenAtMs = Date.now();
     writeJsonAtomic(PRESENCE_FILE, localPresence);
+    if (presenceCache.map && presenceCache.map[presenceDocId]) {
+      presenceCache.map[presenceDocId] = { ...localPresence[presenceDocId] };
+    }
   }
 
   res.json({ ok: true });
@@ -1775,33 +1783,50 @@ app.post('/api/party/rooms/:roomId/battle/mistake', (req, res) => {
 // =========================================================================
 // Endless Mode Weekly Leaderboard API
 // =========================================================================
-async function loadEndlessScoresMap() {
+async function loadEndlessScoresMap(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && endlessScoresCache.map && now - endlessScoresCache.fetchedAt < ENDLESS_CACHE_TTL_MS) {
+    return endlessScoresCache.map;
+  }
+
   const localMap = readJsonObject(ENDLESS_SCORES_FILE);
   if (!firestoreDb) return localMap;
   try {
     const docs = await firestoreDb.queryEq('endlessScores', 'boardScope', ENDLESS_BOARD_SCOPE);
-    const merged = { ...localMap };
+    const merged = {};
+    const fsKeys = new Set();
     for (const docSnap of docs) {
       const normalized = normalizeEndlessScoreDoc(docSnap.id, docSnap.data);
+      if (normalized.boardScope === 'deleted_endless') continue;
       if (normalized.weekId && normalized.visitorId) {
         const key = `${normalized.weekId}_${normalized.visitorId}`;
-        const prev = merged[key];
+        fsKeys.add(key);
+        const prev = localMap[key];
         if (!prev || normalized.bestWave >= (Number(prev.bestWave) || 0)) {
           merged[key] = { ...normalized, existsInFirestore: true };
+        } else {
+          merged[key] = { ...prev, existsInFirestore: true };
         }
       }
     }
+    for (const [key, prev] of Object.entries(localMap)) {
+      if (!fsKeys.has(key) && prev && !prev.existsInFirestore && prev.boardScope !== 'deleted_endless') {
+        merged[key] = prev;
+      }
+    }
+    endlessScoresCache = { fetchedAt: now, map: merged };
+    writeJsonAtomic(ENDLESS_SCORES_FILE, merged);
     return merged;
   } catch (err) {
     console.warn('Firestore endless scores read fallback to local cache:', err?.message || err);
-    return localMap;
+    return endlessScoresCache.map || localMap;
   }
 }
 
 app.get('/api/endless/leaderboard', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  const map = await loadEndlessScoresMap();
-  const entries = Object.values(map);
+  const map = await loadEndlessScoresMap(false);
+  const entries = Object.values(map).filter((e) => e && e.boardScope !== 'deleted_endless');
   const weekIdFilter = typeof req.query.weekId === 'string' ? req.query.weekId.trim() : '';
   const filtered =
     weekIdFilter && /^\d{4}-\d{2}-\d{2}$/.test(weekIdFilter)
@@ -1838,7 +1863,7 @@ app.post('/api/endless/score', async (req, res) => {
 
   if (firestoreDb) {
     try {
-      const existingMap = await loadEndlessScoresMap();
+      const existingMap = await loadEndlessScoresMap(false);
       const existingFs = existingMap[scoreId];
       const existingBest = Math.max(0, Number(existingFs?.bestWave) || 0);
       if (!existingFs || !existingFs.existsInFirestore) {
@@ -1869,16 +1894,21 @@ app.post('/api/endless/score', async (req, res) => {
 
   const prevBest = Math.max(0, Number(existingLocal?.bestWave) || 0);
   const savedBest = Math.max(prevBest, bestWave);
-  localMap[scoreId] = {
+  const nextEntry = {
     id: scoreId,
     weekId,
     visitorId,
     username,
     bestWave: savedBest,
+    boardScope: ENDLESS_BOARD_SCOPE,
     updatedAtMs: bestWave > prevBest ? nowMs : (existingLocal?.updatedAtMs || nowMs),
     existsInFirestore: Boolean(existingLocal?.existsInFirestore || firestoreSynced),
   };
+  localMap[scoreId] = nextEntry;
   writeJsonAtomic(ENDLESS_SCORES_FILE, localMap);
+  if (endlessScoresCache.map) {
+    endlessScoresCache.map[scoreId] = nextEntry;
+  }
 
   res.json({
     ok: true,
@@ -1887,6 +1917,59 @@ app.post('/api/endless/score', async (req, res) => {
     weekId,
     visitorId,
     bestWave: savedBest,
+    firestoreSynced,
+  });
+});
+
+app.post('/api/endless/remove', async (req, res) => {
+  const adminMatch = await getValidAdminPayloadAsync(req);
+  if (!adminMatch || !adminMatch.payload?.vid) {
+    res.status(403).json({ ok: false, error: '管理者認証が必要です。' });
+    return;
+  }
+
+  const body = req.body || {};
+  const rawScoreId = typeof body.scoreId === 'string' ? body.scoreId.trim() : '';
+  const cleanWeekId = typeof body.weekId === 'string' ? body.weekId.trim() : '';
+  const cleanVisitorId = typeof body.visitorId === 'string' ? body.visitorId.trim() : '';
+  const scoreId =
+    rawScoreId && /^[0-9]{4}-[0-9]{2}-[0-9]{2}_[a-zA-Z0-9_\-]+$/.test(rawScoreId)
+      ? rawScoreId
+      : /^\d{4}-\d{2}-\d{2}$/.test(cleanWeekId) && /^[a-zA-Z0-9_\-]+$/.test(cleanVisitorId)
+        ? `${cleanWeekId}_${cleanVisitorId}`
+        : '';
+
+  if (!scoreId) {
+    res.status(400).json({ ok: false, error: '削除対象のスコアIDが不正です。' });
+    return;
+  }
+
+  let firestoreSynced = false;
+  if (firestoreDb) {
+    try {
+      await firestoreDb.updateDoc('endlessScores', scoreId, {
+        boardScope: 'deleted_endless',
+        deletedByAdminId: adminMatch.payload.vid,
+        updatedAt: serverTimestamp(),
+      });
+      firestoreSynced = true;
+    } catch (err) {
+      console.warn('Failed to soft-delete endless score in Firestore:', err?.message || err);
+    }
+  }
+
+  const localMap = readJsonObject(ENDLESS_SCORES_FILE);
+  if (localMap[scoreId]) {
+    delete localMap[scoreId];
+    writeJsonAtomic(ENDLESS_SCORES_FILE, localMap);
+  }
+  if (endlessScoresCache.map && endlessScoresCache.map[scoreId]) {
+    delete endlessScoresCache.map[scoreId];
+  }
+
+  res.json({
+    ok: true,
+    scoreId,
     firestoreSynced,
   });
 });

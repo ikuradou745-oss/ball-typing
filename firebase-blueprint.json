@@ -483,8 +483,14 @@
         },
         "boardScope": {
           "type": "string",
-          "description": "Public endless leaderboard query scope.",
-          "enum": ["public_endless"]
+          "description": "Public endless leaderboard query scope or soft-deleted scope.",
+          "enum": ["public_endless", "deleted_endless"]
+        },
+        "deletedByAdminId": {
+          "type": "string",
+          "description": "Verified admin visitorId that removed this record.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
         "serverAuth": {
           "type": "string",

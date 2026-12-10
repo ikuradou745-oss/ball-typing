@@ -93,16 +93,22 @@ test('parseAdminCommandScript requires active /start true and parses /giveball a
   assert.equal(noStart.hasActiveStart, false);
 
   // /start false disables execution
-  const stopped = parseAdminCommandScript('/start true\n/giveball @m スポンジボール\n/start false', BALL_CATALOG);
+  const stopped = parseAdminCommandScript('/start true\n/title @m テスト\n/start false', BALL_CATALOG);
   assert.equal(stopped.ok, false);
   assert.equal(stopped.hasActiveStart, false);
 
-  // Valid script with comments, /giveball, default 5s /title, and custom 1..15s /title
+  // Non-operator running /giveball fails
+  const nonOpGive = parseAdminCommandScript('/start true\n/giveball @m スポンジボール', BALL_CATALOG, { isOperator: false });
+  assert.equal(nonOpGive.ok, false);
+  assert.match(nonOpGive.error, /オペレーター権限が必要です/);
+
+  // Valid script with comments, operator tag, /giveball, default 5s /title, and custom 1..15s /title
   const valid = parseAdminCommandScript(
     [
       '# コメント行はスキップ',
       '/giveball @m スーパーボール', // skipped before /start true
       '/start true',
+      '/tag add ope',
       '/giveball @m マジシャンボール',
       '/giveball @y[name=ユーザーB] レッドレーザーボール',
       '/title @a イベント開始！',
@@ -114,29 +120,29 @@ test('parseAdminCommandScript requires active /start true and parses /giveball a
   );
   assert.equal(valid.ok, true);
   assert.equal(valid.skippedInactiveCount, 1);
-  assert.equal(valid.commands.length, 6);
-
-  assert.equal(valid.commands[0].type, 'giveball');
-  assert.equal(valid.commands[0].selector.selectorType, 'self');
-  assert.equal(valid.commands[0].ballId, 'magician_ball');
+  assert.equal(valid.commands.length, 7); // 1 tag + 2 giveball + 4 title
 
   assert.equal(valid.commands[1].type, 'giveball');
-  assert.equal(valid.commands[1].selector.selectorType, 'player');
-  assert.equal(valid.commands[1].selector.playerName, 'ユーザーB');
-  assert.equal(valid.commands[1].ballId, 'red_laser_ball');
+  assert.equal(valid.commands[1].selector.selectorType, 'self');
+  assert.equal(valid.commands[1].ballId, 'magician_ball');
 
-  assert.equal(valid.commands[2].type, 'title');
-  assert.equal(valid.commands[2].titleText, 'イベント開始！');
-  assert.equal(valid.commands[2].durationSec, TITLE_DURATION_DEFAULT_SEC);
+  assert.equal(valid.commands[2].type, 'giveball');
+  assert.equal(valid.commands[2].selector.selectorType, 'player');
+  assert.equal(valid.commands[2].selector.playerName, 'ユーザーB');
+  assert.equal(valid.commands[2].ballId, 'red_laser_ball');
 
-  assert.equal(valid.commands[3].titleText, 'おめでとう');
-  assert.equal(valid.commands[3].durationSec, 12);
+  assert.equal(valid.commands[3].type, 'title');
+  assert.equal(valid.commands[3].titleText, 'イベント開始！');
+  assert.equal(valid.commands[3].durationSec, TITLE_DURATION_DEFAULT_SEC);
 
-  assert.equal(valid.commands[4].titleText, '最低秒数');
-  assert.equal(valid.commands[4].durationSec, TITLE_DURATION_MIN_SEC);
+  assert.equal(valid.commands[4].titleText, 'おめでとう');
+  assert.equal(valid.commands[4].durationSec, 12);
 
-  assert.equal(valid.commands[5].titleText, '100');
-  assert.equal(valid.commands[5].durationSec, TITLE_DURATION_MAX_SEC);
+  assert.equal(valid.commands[5].titleText, '最低秒数');
+  assert.equal(valid.commands[5].durationSec, TITLE_DURATION_MIN_SEC);
+
+  assert.equal(valid.commands[6].titleText, '100');
+  assert.equal(valid.commands[6].durationSec, TITLE_DURATION_MAX_SEC);
 });
 
 test('parseAdminCommandScript rejects out-of-range duration, unknown ball, and command count overflow', () => {
@@ -480,5 +486,39 @@ test('buildAdminCommandDoc and normalizeAdminCommandDoc support remove, givecoin
   assert.equal(banDoc.durationSec, 86400);
   assert.equal(banDoc.titleText, '1D');
 });
+
+test('parseAdminCommandScript parses /endless <selection> remove for ranks 1-5 and names', () => {
+  const parsed = parseAdminCommandScript(
+    [
+      '/start true',
+      '/endless 1 remove',
+      '/endless #3 remove',
+      '/endless 5位 remove',
+      '/endless たろう remove',
+    ].join('\n'),
+    BALL_CATALOG
+  );
+
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.commands.length, 4);
+
+  assert.equal(parsed.commands[0].type, 'endless_remove');
+  assert.equal(parsed.commands[0].targetRank, 1);
+  assert.equal(parsed.commands[0].action, 'remove');
+
+  assert.equal(parsed.commands[1].type, 'endless_remove');
+  assert.equal(parsed.commands[1].targetRank, 3);
+
+  assert.equal(parsed.commands[2].type, 'endless_remove');
+  assert.equal(parsed.commands[2].targetRank, 5);
+
+  assert.equal(parsed.commands[3].type, 'endless_remove');
+  assert.equal(parsed.commands[3].targetRank, null);
+  assert.equal(parsed.commands[3].targetName, 'たろう');
+
+  const invalid = parseAdminCommandScript('/start true\n/endless 1 add', BALL_CATALOG);
+  assert.equal(invalid.ok, false);
+});
+
 
 

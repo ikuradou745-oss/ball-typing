@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  BG_THEMES,
+  DEFAULT_BG_THEME,
   DEFAULT_SCREEN_SCALE,
   MAX_SCREEN_SCALE,
   MIN_SCREEN_SCALE,
@@ -10,8 +12,10 @@ import {
   clampScreenScale,
   formatBoostRemainingTime,
   normalizeActiveCoinBoost,
+  normalizeBgTheme,
   normalizeBoostInventory,
   purchaseShopBoost,
+  sanitizeOperatorClonedBalls,
   tickActiveCoinBoost,
 } from '../lib/shopBoostHelpers.js';
 
@@ -133,3 +137,48 @@ test('applyCoinBoostMultiplier multiplies coins by 1.5x or 2x and formatBoostRem
     normal_coin_boost: 2,
   });
 });
+
+test('normalizeBgTheme preserves christmas default and classic theme choice', () => {
+  assert.deepEqual(BG_THEMES, ['christmas', 'classic']);
+  assert.equal(DEFAULT_BG_THEME, 'christmas');
+  assert.equal(normalizeBgTheme(undefined), 'christmas');
+  assert.equal(normalizeBgTheme('christmas'), 'christmas');
+  assert.equal(normalizeBgTheme('classic'), 'classic');
+  assert.equal(normalizeBgTheme('unknown'), 'christmas');
+});
+
+test('sanitizeOperatorClonedBalls removes cloned balls only for non-operators and restores fallback ball', () => {
+  const sampleProfile = {
+    ownedBalls: ['sponge_ball__clone', 'spike_ball'],
+    equippedBalls: ['sponge_ball__clone'],
+    ballCounts: { sponge_ball__clone: 3, spike_ball: 1 },
+    ballLevels: { sponge_ball__clone: 5, spike_ball: 2 },
+  };
+
+  const kept = sanitizeOperatorClonedBalls(sampleProfile, { isOperator: true });
+  assert.equal(kept.changed, false);
+  assert.equal(kept.removedCount, 0);
+  assert.deepEqual(kept.profile.ownedBalls, ['sponge_ball__clone', 'spike_ball']);
+
+  const cleaned = sanitizeOperatorClonedBalls(sampleProfile, { isOperator: false });
+  assert.equal(cleaned.changed, true);
+  assert.equal(cleaned.removedCount, 3);
+  assert.deepEqual(cleaned.profile.ownedBalls, ['spike_ball']);
+  assert.deepEqual(cleaned.profile.equippedBalls, ['spike_ball']);
+  assert.deepEqual(cleaned.profile.ballCounts, { spike_ball: 1 });
+  assert.deepEqual(cleaned.profile.ballLevels, { spike_ball: 2 });
+
+  const onlyClones = {
+    ownedBalls: ['iron_ball__clone'],
+    equippedBalls: ['iron_ball__clone'],
+    ballCounts: { iron_ball__clone: 1 },
+    ballLevels: { iron_ball__clone: 1 },
+  };
+  const fallback = sanitizeOperatorClonedBalls(onlyClones, { isOperator: false });
+  assert.equal(fallback.changed, true);
+  assert.equal(fallback.removedCount, 1);
+  assert.deepEqual(fallback.profile.ownedBalls, ['sponge_ball']);
+  assert.deepEqual(fallback.profile.equippedBalls, ['sponge_ball']);
+  assert.equal(fallback.profile.ballCounts.sponge_ball, 1);
+});
+

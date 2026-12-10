@@ -301,7 +301,7 @@ service cloud.firestore {
 
     function isValidEndlessScore(data, scoreId) {
       return data.keys().hasAll(['weekId', 'visitorId', 'username', 'bestWave', 'boardScope', 'serverAuth', 'updatedAt']) &&
-        data.keys().hasOnly(['weekId', 'visitorId', 'username', 'bestWave', 'boardScope', 'serverAuth', 'updatedAt']) &&
+        data.keys().hasOnly(['weekId', 'visitorId', 'username', 'bestWave', 'boardScope', 'serverAuth', 'updatedAt', 'deletedByAdminId']) &&
         data.weekId is string &&
         data.weekId.size() == 10 &&
         data.weekId.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
@@ -314,7 +314,9 @@ service cloud.firestore {
         data.bestWave >= 1 &&
         data.bestWave <= 10000 &&
         data.boardScope is string &&
-        data.boardScope == 'public_endless' &&
+        data.boardScope in ['public_endless', 'deleted_endless'] &&
+        ((data.boardScope == 'public_endless' && !('deletedByAdminId' in data)) ||
+         (data.boardScope == 'deleted_endless' && 'deletedByAdminId' in data && isValidId(data.deletedByAdminId))) &&
         isServerAuth(data.serverAuth) &&
         data.updatedAt is timestamp &&
         data.updatedAt == request.time;
@@ -469,15 +471,24 @@ service cloud.firestore {
         (resource == null || resource.data.boardScope == 'public_endless');
       allow list: if resource.data.boardScope == 'public_endless';
       allow create: if isValidId(scoreId) &&
-        isValidEndlessScore(incoming(), scoreId);
+        isValidEndlessScore(incoming(), scoreId) &&
+        incoming().boardScope == 'public_endless';
       allow update: if isValidId(scoreId) &&
         isValidEndlessScore(incoming(), scoreId) &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['username', 'bestWave', 'updatedAt']) &&
+        existing().boardScope == 'public_endless' &&
         incoming().weekId == existing().weekId &&
         incoming().visitorId == existing().visitorId &&
-        incoming().boardScope == existing().boardScope &&
-        incoming().serverAuth == existing().serverAuth &&
-        incoming().bestWave > existing().bestWave;
+        incoming().serverAuth == existing().serverAuth && (
+          (incoming().diff(existing()).affectedKeys().hasOnly(['username', 'bestWave', 'updatedAt']) &&
+           incoming().boardScope == 'public_endless' &&
+           incoming().bestWave > existing().bestWave) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['boardScope', 'deletedByAdminId', 'updatedAt']) &&
+           incoming().boardScope == 'deleted_endless' &&
+           incoming().username == existing().username &&
+           incoming().bestWave == existing().bestWave &&
+           exists(/databases/$(database)/documents/admins/$(incoming().deletedByAdminId)) &&
+           get(/databases/$(database)/documents/admins/$(incoming().deletedByAdminId)).data.verified == true)
+        );
       allow delete: if false;
     }
   }

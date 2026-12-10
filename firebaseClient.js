@@ -84,11 +84,14 @@ const PRESENCE_ID_STORAGE = 'ball_typing_presence_id_v1';
 const SURVEY_STATE_STORAGE = 'ball_typing_survey_state_v1';
 const OPEN_TABS_STORAGE = 'ball_typing_open_tabs_v1';
 const TAB_ID_SESSION_KEY = 'ball_typing_tab_id_v1';
+const PRESENCE_CACHE_STORAGE = 'ball_typing_presence_cache_v1';
+const ENDLESS_CACHE_STORAGE = 'ball_typing_endless_cache_v1';
 
 const FIRESTORE_SERVER_AUTH = 'bt_srv_auth_8f4c29a7d1e63b0594127a6c8e3d9f1b';
 const FIRESTORE_ADMIN_CHANNEL = 'bt_adm_ch_3e91b5c47a08d2f61495b3c7e0a2d84f';
 const MAX_STATIC_CODE_ATTEMPTS = 10;
 const STATIC_CODE_LOCKOUT_MS = 15 * 60 * 1000;
+const PRESENCE_WRITE_MIN_INTERVAL_MS = 35 * 1000;
 
 export const OperationType = Object.freeze({
   CREATE: 'create',
@@ -98,6 +101,23 @@ export const OperationType = Object.freeze({
   GET: 'get',
   WRITE: 'write',
 });
+
+function isKnownStaticOrigin() {
+  try {
+    if (typeof window === 'undefined' || !window.location) return false;
+    const host = String(window.location.hostname || '').toLowerCase();
+    const proto = String(window.location.protocol || '').toLowerCase();
+    if (proto === 'file:') return true;
+    return (
+      host.endsWith('.github.io') ||
+      host.endsWith('.pages.dev') ||
+      host.endsWith('.netlify.app') ||
+      host.endsWith('.vercel.app')
+    );
+  } catch {
+    return false;
+  }
+}
 
 let appInstance = null;
 let dbInstance = null;
@@ -109,12 +129,15 @@ let memoryPresenceId = '';
 let heartbeatInFlight = null;
 let queuedHeartbeatUsername = null;
 let knownPresenceExistsInFirestore = false;
+let presenceSnapshotCheckedOnce = false;
 let knownPresenceDayKey = '';
 let knownPresenceIsAdminVerified = false;
 let knownPresenceLastLoginTs = null;
+let lastPresenceWriteAtMs = 0;
+let lastWrittenPresenceSignature = '';
 let knownAdminAuthenticated = false;
 let knownAdminVisitorId = '';
-let detectedBackendMode = 'unknown'; // 'unknown' | 'server' | 'static'
+let detectedBackendMode = isKnownStaticOrigin() ? 'static' : 'unknown'; // 'unknown' | 'server' | 'static'
 let staticAttemptState = { count: 0, lockUntil: 0 };
 
 function extractVisitorIdFromToken(token) {
@@ -332,6 +355,9 @@ function isStaticAdminClientActive() {
 }
 
 async function fetchBackendJson(url, options = {}) {
+  if (detectedBackendMode === 'static') {
+    return { backendAvailable: false, ok: false, status: 0, data: null };
+  }
   try {
     const resp = await fetch(url, options);
     const contentType = (resp.headers?.get('content-type') || '').toLowerCase();
@@ -943,6 +969,40 @@ export async function fetchAdminSurveys() {
   return Array.isArray(data.items) ? data.items : [];
 }
 
+function readCachedPresenceRecords() {
+  try {
+    const raw = readStorageKey(PRESENCE_CACHE_STORAGE);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((item) => normalizePresenceDoc(item?.visitorId, item)).filter((r) => r.visitorId);
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedPresenceRecords(records) {
+  if (!Array.isArray(records)) return;
+  try {
+    writeStorageKey(PRESENCE_CACHE_STORAGE, JSON.stringify(records.slice(0, 250)));
+  } catch {
+    // Ignore cache write errors
+  }
+}
+
+function upsertSelfRecordInPresenceCache(record) {
+  if (!record || !record.visitorId) return;
+  const cached = readCachedPresenceRecords();
+  const normalized = normalizePresenceDoc(record.visitorId, record);
+  const idx = cached.findIndex((r) => r.visitorId === normalized.visitorId);
+  if (idx >= 0) {
+    cached[idx] = normalized;
+  } else {
+    cached.unshift(normalized);
+  }
+  writeCachedPresenceRecords(cached);
+}
+
 // Real-Time Presence APIs (Online + Today Logins reset at 00:00 JST)
 function cacheSelfPresenceFromData(presenceId, rawData) {
   if (!rawData || !presenceId) return;
@@ -957,15 +1017,27 @@ function cacheSelfPresenceFromData(presenceId, rawData) {
 }
 
 async function directWritePresenceFallback(presenceId, username, isOnline) {
+  const cleanName = sanitizePresenceUsername(username);
+  const dayKey = getJstDateParts(getSyncedNowMs()).dayKey;
+  const nowIso = new Date(getSyncedNowMs()).toISOString();
+  const desiredAdminVerified = Boolean(knownAdminAuthenticated || isStaticAdminClientActive());
+  const localRecord = {
+    visitorId: presenceId,
+    username: cleanName,
+    isAdminVerified: desiredAdminVerified,
+    dayKey,
+    isOnline: Boolean(isOnline),
+    lastLoginAt: nowIso,
+    lastSeenAt: nowIso,
+  };
   try {
     const { db } = await ensureFirebase();
-    const cleanName = sanitizePresenceUsername(username);
-    const dayKey = getJstDateParts(getSyncedNowMs()).dayKey;
     const presenceRef = doc(db, 'presence', presenceId);
 
-    if (!knownPresenceExistsInFirestore) {
+    if (!knownPresenceExistsInFirestore && !presenceSnapshotCheckedOnce) {
+      presenceSnapshotCheckedOnce = true;
       const snap = await getDocs(
-        query(collection(db, 'presence'), where('presenceScope', '==', PRESENCE_SCOPE))
+        query(collection(db, 'presence'), where('presenceScope', '==', PRESENCE_SCOPE), limit(250))
       );
       snap.forEach((docSnap) => {
         if (docSnap.id === presenceId) {
@@ -974,7 +1046,6 @@ async function directWritePresenceFallback(presenceId, username, isOnline) {
       });
     }
 
-    const desiredAdminVerified = Boolean(knownAdminAuthenticated || isStaticAdminClientActive());
     const needsGateBatch = desiredAdminVerified || desiredAdminVerified !== knownPresenceIsAdminVerified;
 
     if (needsGateBatch) {
@@ -1043,26 +1114,26 @@ async function directWritePresenceFallback(presenceId, username, isOnline) {
       knownPresenceDayKey = dayKey;
     }
 
-    const nowIso = new Date(getSyncedNowMs()).toISOString();
+    upsertSelfRecordInPresenceCache(localRecord);
     return {
       ok: true,
       serverNowMs: getSyncedNowMs(),
       visitorId: presenceId,
       dayKey,
       firestoreSynced: true,
-      record: {
-        visitorId: presenceId,
-        username: cleanName,
-        isAdminVerified: Boolean(knownPresenceIsAdminVerified),
-        dayKey,
-        isOnline: Boolean(isOnline),
-        lastLoginAt: nowIso,
-        lastSeenAt: nowIso,
-      },
+      record: localRecord,
     };
   } catch (err) {
+    upsertSelfRecordInPresenceCache(localRecord);
     console.warn('Direct Firestore presence fallback skipped:', err?.message || err);
-    return null;
+    return {
+      ok: true,
+      serverNowMs: getSyncedNowMs(),
+      visitorId: presenceId,
+      dayKey,
+      firestoreSynced: false,
+      record: localRecord,
+    };
   }
 }
 
@@ -1070,6 +1141,36 @@ async function performPresenceHeartbeat(username) {
   registerActiveTab();
   const presenceId = getOrCreateClientPresenceId();
   const cleanName = sanitizePresenceUsername(username);
+  const nowMs = getSyncedNowMs();
+  const dayKey = getJstDateParts(nowMs).dayKey;
+  const desiredAdminVerified = Boolean(knownAdminAuthenticated || isStaticAdminClientActive());
+  const writeSignature = `${cleanName}|${desiredAdminVerified}|${dayKey}`;
+
+  if (
+    lastPresenceWriteAtMs > 0 &&
+    nowMs - lastPresenceWriteAtMs < PRESENCE_WRITE_MIN_INTERVAL_MS &&
+    writeSignature === lastWrittenPresenceSignature
+  ) {
+    const nowIso = new Date(nowMs).toISOString();
+    const cachedRecord = {
+      visitorId: presenceId,
+      username: cleanName,
+      isAdminVerified: desiredAdminVerified,
+      dayKey,
+      isOnline: true,
+      lastLoginAt: nowIso,
+      lastSeenAt: nowIso,
+    };
+    upsertSelfRecordInPresenceCache(cachedRecord);
+    return {
+      ok: true,
+      serverNowMs: nowMs,
+      visitorId: presenceId,
+      dayKey,
+      cachedSkip: true,
+      record: cachedRecord,
+    };
+  }
 
   if (detectedBackendMode !== 'static') {
     const result = await fetchBackendJson('/api/presence/heartbeat', {
@@ -1090,15 +1191,23 @@ async function performPresenceHeartbeat(username) {
         knownPresenceExistsInFirestore = Boolean(data.firestoreSynced);
         knownPresenceDayKey = data.record.dayKey || knownPresenceDayKey;
         knownPresenceIsAdminVerified = Boolean(data.record.isAdminVerified);
+        upsertSelfRecordInPresenceCache(data.record);
       }
       if (data.firestoreSynced) {
+        lastPresenceWriteAtMs = getSyncedNowMs();
+        lastWrittenPresenceSignature = writeSignature;
         return data;
       }
       const directData = await directWritePresenceFallback(presenceId, cleanName, true);
+      lastPresenceWriteAtMs = getSyncedNowMs();
+      lastWrittenPresenceSignature = writeSignature;
       return directData || data;
     }
   }
-  return directWritePresenceFallback(presenceId, cleanName, true);
+  const directData = await directWritePresenceFallback(presenceId, cleanName, true);
+  lastPresenceWriteAtMs = getSyncedNowMs();
+  lastWrittenPresenceSignature = writeSignature;
+  return directData;
 }
 
 export async function sendPresenceHeartbeat(username) {
@@ -1193,25 +1302,53 @@ export async function fetchPresenceSnapshot() {
       if (data.serverNowMs) {
         updateServerClockOffset(data.serverNowMs);
       }
+      if (Array.isArray(data.records)) {
+        writeCachedPresenceRecords(data.records);
+      }
       return data;
     }
   }
 
-  const { db } = await ensureFirebase();
-  const snap = await getDocs(
-    query(collection(db, 'presence'), where('presenceScope', '==', PRESENCE_SCOPE))
-  );
-  const records = [];
-  snap.forEach((docSnap) => {
-    const data = docSnap.data();
-    if (docSnap.id === selfId) {
-      cacheSelfPresenceFromData(selfId, data);
+  try {
+    const { db } = await ensureFirebase();
+    presenceSnapshotCheckedOnce = true;
+    const snap = await getDocs(
+      query(collection(db, 'presence'), where('presenceScope', '==', PRESENCE_SCOPE), limit(250))
+    );
+    const records = [];
+    snap.forEach((docSnap) => {
+      const data = docSnap.data();
+      if (docSnap.id === selfId) {
+        cacheSelfPresenceFromData(selfId, data);
+      }
+      records.push(normalizePresenceDoc(docSnap.id, data));
+    });
+    writeCachedPresenceRecords(records);
+    const nowMs = getSyncedNowMs();
+    const split = splitPresenceRecords(records, nowMs, selfId);
+    return { ok: true, serverNowMs: nowMs, records, ...split };
+  } catch (err) {
+    console.warn('Presence fetch fallback to cached records:', err?.message || err);
+    const cachedRecords = readCachedPresenceRecords();
+    const nowMs = getSyncedNowMs();
+    if (cachedRecords.length === 0) {
+      const dayKey = getJstDateParts(nowMs).dayKey;
+      const nowIso = new Date(nowMs).toISOString();
+      cachedRecords.push(
+        normalizePresenceDoc(selfId, {
+          visitorId: selfId,
+          username: knownPresenceUsernameFallback(),
+          isAdminVerified: Boolean(knownAdminAuthenticated || isStaticAdminClientActive()),
+          dayKey,
+          isOnline: true,
+          lastLoginAt: nowIso,
+          lastSeenAt: nowIso,
+        })
+      );
     }
-    records.push(normalizePresenceDoc(docSnap.id, data));
-  });
-  const nowMs = getSyncedNowMs();
-  const split = splitPresenceRecords(records, nowMs, selfId);
-  return { ok: true, serverNowMs: nowMs, records, ...split };
+    const split = splitPresenceRecords(cachedRecords, nowMs, selfId);
+    return { ok: true, serverNowMs: nowMs, records: cachedRecords, fromCache: true, ...split };
+  }
 }
 
 export async function subscribePresence(onRecords, onError) {
@@ -1220,11 +1357,13 @@ export async function subscribePresence(onRecords, onError) {
     const presenceId = getOrCreateClientPresenceId();
     const presenceQuery = query(
       collection(db, 'presence'),
-      where('presenceScope', '==', PRESENCE_SCOPE)
+      where('presenceScope', '==', PRESENCE_SCOPE),
+      limit(250)
     );
     return onSnapshot(
       presenceQuery,
       (snapshot) => {
+        presenceSnapshotCheckedOnce = true;
         const records = [];
         snapshot.forEach((docSnap) => {
           const data = docSnap.data();
@@ -1233,9 +1372,14 @@ export async function subscribePresence(onRecords, onError) {
           }
           records.push(normalizePresenceDoc(docSnap.id, data));
         });
+        writeCachedPresenceRecords(records);
         onRecords(records);
       },
       (error) => {
+        const cached = readCachedPresenceRecords();
+        if (cached.length > 0 && typeof onRecords === 'function') {
+          onRecords(cached);
+        }
         try {
           handleFirestoreError(error, OperationType.LIST, 'presence');
         } catch (wrappedErr) {
@@ -1244,6 +1388,10 @@ export async function subscribePresence(onRecords, onError) {
       }
     );
   } catch (err) {
+    const cached = readCachedPresenceRecords();
+    if (cached.length > 0 && typeof onRecords === 'function') {
+      onRecords(cached);
+    }
     if (onError) onError(err);
     return () => {};
   }
@@ -2365,6 +2513,54 @@ export async function submitPartyMistake(roomId, payload) {
 // =========================================================================
 // Endless Mode Weekly Leaderboard & Score Submission (Resets Saturday JST)
 // =========================================================================
+function readCachedEndlessScores() {
+  try {
+    const raw = readStorageKey(ENDLESS_CACHE_STORAGE);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((item) => normalizeEndlessScoreDoc(item?.id, item))
+      .filter((e) => e.weekId && e.visitorId && e.boardScope !== 'deleted_endless');
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedEndlessScores(entries) {
+  if (!Array.isArray(entries)) return;
+  try {
+    const clean = entries
+      .filter((e) => e && e.boardScope !== 'deleted_endless')
+      .slice(0, 120);
+    writeStorageKey(ENDLESS_CACHE_STORAGE, JSON.stringify(clean));
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+function upsertCachedEndlessScore(entry) {
+  if (!entry || !entry.weekId || !entry.visitorId) return;
+  const cached = readCachedEndlessScores();
+  const id = entry.id || `${entry.weekId}_${entry.visitorId}`;
+  const normalized = normalizeEndlessScoreDoc(id, { ...entry, id });
+  const idx = cached.findIndex((item) => item.id === id || (item.weekId === normalized.weekId && item.visitorId === normalized.visitorId));
+  if (idx >= 0) {
+    if (normalized.bestWave >= cached[idx].bestWave) {
+      cached[idx] = normalized;
+    }
+  } else {
+    cached.push(normalized);
+  }
+  writeCachedEndlessScores(cached);
+}
+
+function removeFromCachedEndlessScores(scoreId) {
+  if (!scoreId) return;
+  const cached = readCachedEndlessScores().filter((item) => item.id !== scoreId && `${item.weekId}_${item.visitorId}` !== scoreId);
+  writeCachedEndlessScores(cached);
+}
+
 export async function submitEndlessScore({ weekId, bestWave, username, visitorId } = {}) {
   const safeWave = Math.floor(Number(bestWave) || 0);
   if (safeWave < 1 || safeWave > 10000) return { ok: false };
@@ -2375,6 +2571,17 @@ export async function submitEndlessScore({ weekId, bestWave, username, visitorId
   const cleanVisitorId =
     sanitizePartyTokenId(visitorId) || getOrCreateClientPresenceId();
   const cleanName = sanitizePresenceUsername(username);
+  const scoreId = `${cleanWeekId}_${cleanVisitorId}`;
+
+  upsertCachedEndlessScore({
+    id: scoreId,
+    weekId: cleanWeekId,
+    visitorId: cleanVisitorId,
+    username: cleanName,
+    bestWave: safeWave,
+    boardScope: ENDLESS_BOARD_SCOPE,
+    updatedAtMs: getSyncedNowMs(),
+  });
 
   let serverHandledFirestore = false;
   let serverResult = null;
@@ -2404,7 +2611,6 @@ export async function submitEndlessScore({ weekId, bestWave, username, visitorId
 
   try {
     const { db } = await ensureFirebase();
-    const scoreId = `${cleanWeekId}_${cleanVisitorId}`;
     const scoreRef = doc(db, 'endlessScores', scoreId);
     const txRes = await runTransaction(db, async (tx) => {
       const snap = await tx.get(scoreRef);
@@ -2421,6 +2627,9 @@ export async function submitEndlessScore({ weekId, bestWave, username, visitorId
         return { updated: true, bestWave: safeWave };
       }
       const existing = snap.data() || {};
+      if (existing.boardScope === 'deleted_endless') {
+        return { updated: false, bestWave: Math.max(0, Math.floor(Number(existing.bestWave) || 0)), blockedByModeration: true };
+      }
       const existingBest = Math.max(0, Math.floor(Number(existing.bestWave) || 0));
       if (safeWave <= existingBest) {
         return { updated: false, bestWave: existingBest };
@@ -2439,6 +2648,62 @@ export async function submitEndlessScore({ weekId, bestWave, username, visitorId
   }
 }
 
+export async function removeEndlessLeaderboardEntry({ scoreId = '', weekId = '', visitorId = '', deletedByAdminId = '' } = {}) {
+  const cleanWeekId = typeof weekId === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(weekId.trim()) ? weekId.trim() : '';
+  const cleanVisitorId = sanitizeCommandTokenId(visitorId);
+  const resolvedScoreId =
+    scoreId && /^[0-9]{4}-[0-9]{2}-[0-9]{2}_[a-zA-Z0-9_\-]+$/.test(String(scoreId).trim())
+      ? String(scoreId).trim()
+      : cleanWeekId && cleanVisitorId
+        ? `${cleanWeekId}_${cleanVisitorId}`
+        : '';
+
+  if (!resolvedScoreId) {
+    throw new Error('削除対象のリーダーボード記録IDが不正です。');
+  }
+
+  const adminId = sanitizeCommandTokenId(deletedByAdminId) || getAdminCommandActorId();
+  let serverOk = false;
+  let serverSynced = false;
+
+  if (detectedBackendMode !== 'static') {
+    const res = await fetchBackendJson('/api/endless/remove', {
+      method: 'POST',
+      headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        scoreId: resolvedScoreId,
+        weekId: cleanWeekId,
+        visitorId: cleanVisitorId,
+      }),
+    });
+    if (res.backendAvailable) {
+      const data = res.data || {};
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'リーダーボード記録の削除に失敗しました。');
+      }
+      serverOk = true;
+      serverSynced = Boolean(data.firestoreSynced);
+    }
+  }
+
+  if (!serverOk || !serverSynced) {
+    if (!adminId) {
+      throw new Error('管理者IDが確認できませんでした。');
+    }
+    const { db } = await ensureFirebase();
+    await syncStaticAdminToFirestore(adminId, knownPresenceUsernameFallback(), true);
+    await updateDoc(doc(db, 'endlessScores', resolvedScoreId), {
+      boardScope: 'deleted_endless',
+      deletedByAdminId: adminId,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  removeFromCachedEndlessScores(resolvedScoreId);
+  return { ok: true, scoreId: resolvedScoreId };
+}
+
 export async function fetchAllEndlessScores() {
   if (detectedBackendMode !== 'static') {
     const res = await fetchBackendJson('/api/endless/leaderboard', {
@@ -2450,7 +2715,9 @@ export async function fetchAllEndlessScores() {
       if (res.data.serverNowMs) {
         updateServerClockOffset(res.data.serverNowMs);
       }
-      return res.data.entries;
+      const cleaned = res.data.entries.filter((e) => e && e.boardScope !== 'deleted_endless');
+      writeCachedEndlessScores(cleaned);
+      return cleaned;
     }
   }
 
@@ -2459,17 +2726,21 @@ export async function fetchAllEndlessScores() {
     const q = query(
       collection(db, 'endlessScores'),
       where('boardScope', '==', ENDLESS_BOARD_SCOPE),
-      limit(250)
+      limit(100)
     );
     const snap = await getDocs(q);
     const entries = [];
     snap.forEach((docSnap) => {
-      entries.push(normalizeEndlessScoreDoc(docSnap.id, docSnap.data()));
+      const normalized = normalizeEndlessScoreDoc(docSnap.id, docSnap.data());
+      if (normalized.boardScope !== 'deleted_endless') {
+        entries.push(normalized);
+      }
     });
+    writeCachedEndlessScores(entries);
     return entries;
   } catch (err) {
-    console.warn('Failed to fetch endless scores:', err?.message || err);
-    return [];
+    console.warn('Failed to fetch endless scores, falling back to cache:', err?.message || err);
+    return readCachedEndlessScores();
   }
 }
 
@@ -2479,18 +2750,26 @@ export async function subscribeEndlessLeaderboard(onEntries, onError) {
     const scoresQuery = query(
       collection(db, 'endlessScores'),
       where('boardScope', '==', ENDLESS_BOARD_SCOPE),
-      limit(250)
+      limit(100)
     );
     return onSnapshot(
       scoresQuery,
       (snapshot) => {
         const entries = [];
         snapshot.forEach((docSnap) => {
-          entries.push(normalizeEndlessScoreDoc(docSnap.id, docSnap.data()));
+          const normalized = normalizeEndlessScoreDoc(docSnap.id, docSnap.data());
+          if (normalized.boardScope !== 'deleted_endless') {
+            entries.push(normalized);
+          }
         });
+        writeCachedEndlessScores(entries);
         onEntries(entries);
       },
       (error) => {
+        const cached = readCachedEndlessScores();
+        if (cached.length > 0 && typeof onEntries === 'function') {
+          onEntries(cached);
+        }
         try {
           handleFirestoreError(error, OperationType.LIST, 'endlessScores');
         } catch (wrappedErr) {
@@ -2499,6 +2778,10 @@ export async function subscribeEndlessLeaderboard(onEntries, onError) {
       }
     );
   } catch (err) {
+    const cached = readCachedEndlessScores();
+    if (cached.length > 0 && typeof onEntries === 'function') {
+      onEntries(cached);
+    }
     if (onError) onError(err);
     return () => {};
   }

@@ -150,4 +150,12 @@ export const DIRTY_DOZEN_CASES = [
     payload: { bestWave: 1 },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    id: 20,
+    name: 'EndlessScore Soft-Delete Without Verified Admin Rejected',
+    operation: 'update',
+    path: '/endlessScores/2026-12-05_v1',
+    payload: { boardScope: 'deleted_endless', deletedByAdminId: 'unverified_user' },
+    expected: 'PERMISSION_DENIED',
+  },
 ];

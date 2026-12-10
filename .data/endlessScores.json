@@ -5,7 +5,68 @@
     "visitorId": "3d3974db66af4527b1add7a9",
     "username": "らもビルダー復活ver",
     "bestWave": 8,
-    "updatedAtMs": 1796729469083,
+    "boardScope": "public_endless",
+    "updatedAtMs": 1796729469316,
+    "existsInFirestore": true
+  },
+  "2026-12-05_4397f32f0ccfbf8b5f1cac80": {
+    "id": "2026-12-05_4397f32f0ccfbf8b5f1cac80",
+    "weekId": "2026-12-05",
+    "visitorId": "4397f32f0ccfbf8b5f1cac80",
+    "username": "uiuiere314光軌",
+    "bestWave": 25,
+    "boardScope": "public_endless",
+    "updatedAtMs": 1796810982437,
+    "existsInFirestore": true
+  },
+  "2026-12-05_0137c3db1907da778ae88019": {
+    "id": "2026-12-05_0137c3db1907da778ae88019",
+    "weekId": "2026-12-05",
+    "visitorId": "0137c3db1907da778ae88019",
+    "username": "プレイヤー1",
+    "bestWave": 4,
+    "boardScope": "public_endless",
+    "updatedAtMs": 1796778798994,
+    "existsInFirestore": true
+  },
+  "2026-12-05_cd49fa01a52d632413345dd6": {
+    "id": "2026-12-05_cd49fa01a52d632413345dd6",
+    "weekId": "2026-12-05",
+    "visitorId": "cd49fa01a52d632413345dd6",
+    "username": "プレイヤー2",
+    "bestWave": 1,
+    "boardScope": "public_endless",
+    "updatedAtMs": 1796777621766,
+    "existsInFirestore": true
+  },
+  "2026-12-05_ab8c1c0ccdab1b227bc5910b": {
+    "id": "2026-12-05_ab8c1c0ccdab1b227bc5910b",
+    "weekId": "2026-12-05",
+    "visitorId": "ab8c1c0ccdab1b227bc5910b",
+    "username": "Rioto",
+    "bestWave": 10,
+    "boardScope": "public_endless",
+    "updatedAtMs": 1796785092921,
+    "existsInFirestore": true
+  },
+  "2026-12-05_801ebf0c47d97ab8fddc32a5": {
+    "id": "2026-12-05_801ebf0c47d97ab8fddc32a5",
+    "weekId": "2026-12-05",
+    "visitorId": "801ebf0c47d97ab8fddc32a5",
+    "username": "黒鉱フィーバー",
+    "bestWave": 10,
+    "boardScope": "public_endless",
+    "updatedAtMs": 1796779480219,
+    "existsInFirestore": true
+  },
+  "2026-12-05_1af11dd6ec2e628bc53b2e1b": {
+    "id": "2026-12-05_1af11dd6ec2e628bc53b2e1b",
+    "weekId": "2026-12-05",
+    "visitorId": "1af11dd6ec2e628bc53b2e1b",
+    "username": "らもPC",
+    "bestWave": 8,
+    "boardScope": "public_endless",
+    "updatedAtMs": 1796798943157,
     "existsInFirestore": true
   }
 }

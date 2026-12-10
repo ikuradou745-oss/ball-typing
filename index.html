@@ -29,7 +29,68 @@
   </head>
   <body>
     <div id="screen-scale-viewport" class="screen-scale-viewport">
-      <div id="app-shell" class="app-shell">
+      <div id="app-shell" class="app-shell" data-theme="christmas">
+        <!-- Christmas Event Background Layer (Hidden in classic theme) -->
+        <div id="christmas-bg-layer" class="christmas-bg-layer" aria-hidden="true">
+          <div class="christmas-snow-layer">
+            <span class="snow-flake sf-1"></span>
+            <span class="snow-flake sf-2"></span>
+            <span class="snow-flake sf-3"></span>
+            <span class="snow-flake sf-4"></span>
+            <span class="snow-flake sf-5"></span>
+            <span class="snow-flake sf-6"></span>
+            <span class="snow-flake sf-7"></span>
+            <span class="snow-flake sf-8"></span>
+            <span class="snow-flake sf-9"></span>
+            <span class="snow-flake sf-10"></span>
+            <span class="snow-flake sf-11"></span>
+            <span class="snow-flake sf-12"></span>
+            <span class="snow-flake sf-13"></span>
+            <span class="snow-flake sf-14"></span>
+            <span class="snow-flake sf-15"></span>
+            <span class="snow-flake sf-16"></span>
+            <span class="snow-flake sf-17"></span>
+            <span class="snow-flake sf-18"></span>
+          </div>
+
+          <svg class="christmas-tree christmas-tree-left" viewBox="0 0 180 230" fill="none">
+            <rect x="76" y="182" width="28" height="36" rx="4" fill="#854d0e" stroke="#0f172a" stroke-width="5"/>
+            <polygon points="90,26 42,88 138,88" fill="#16a34a" stroke="#0f172a" stroke-width="5" stroke-linejoin="round"/>
+            <polygon points="90,62 30,136 150,136" fill="#15803d" stroke="#0f172a" stroke-width="5" stroke-linejoin="round"/>
+            <polygon points="90,104 18,188 162,188" fill="#166534" stroke="#0f172a" stroke-width="5" stroke-linejoin="round"/>
+            <path d="M58 68 Q90 80 122 68 L138 88 Q90 95 42 88 Z" fill="#f8fafc" stroke="#0f172a" stroke-width="3.5" stroke-linejoin="round"/>
+            <path d="M44 118 Q90 132 136 118 L150 136 Q90 144 30 136 Z" fill="#f8fafc" stroke="#0f172a" stroke-width="3.5" stroke-linejoin="round"/>
+            <path d="M32 170 Q90 184 148 170 L162 188 Q90 197 18 188 Z" fill="#f8fafc" stroke="#0f172a" stroke-width="3.5" stroke-linejoin="round"/>
+            <polygon points="90,6 96,20 111,21 99,30 103,44 90,36 77,44 81,30 69,21 84,20" fill="#facc15" stroke="#0f172a" stroke-width="4" stroke-linejoin="round"/>
+            <circle cx="76" cy="108" r="7" fill="#ef4444" stroke="#0f172a" stroke-width="3"/>
+            <circle cx="108" cy="116" r="7" fill="#38bdf8" stroke="#0f172a" stroke-width="3"/>
+            <circle cx="62" cy="158" r="8" fill="#facc15" stroke="#0f172a" stroke-width="3"/>
+            <circle cx="96" cy="152" r="8" fill="#ef4444" stroke="#0f172a" stroke-width="3"/>
+            <circle cx="122" cy="166" r="7" fill="#f472b6" stroke="#0f172a" stroke-width="3"/>
+          </svg>
+
+          <svg class="christmas-tree christmas-tree-right" viewBox="0 0 180 230" fill="none">
+            <rect x="76" y="182" width="28" height="36" rx="4" fill="#854d0e" stroke="#0f172a" stroke-width="5"/>
+            <polygon points="90,26 42,88 138,88" fill="#16a34a" stroke="#0f172a" stroke-width="5" stroke-linejoin="round"/>
+            <polygon points="90,62 30,136 150,136" fill="#15803d" stroke="#0f172a" stroke-width="5" stroke-linejoin="round"/>
+            <polygon points="90,104 18,188 162,188" fill="#166534" stroke="#0f172a" stroke-width="5" stroke-linejoin="round"/>
+            <path d="M58 68 Q90 80 122 68 L138 88 Q90 95 42 88 Z" fill="#f8fafc" stroke="#0f172a" stroke-width="3.5" stroke-linejoin="round"/>
+            <path d="M44 118 Q90 132 136 118 L150 136 Q90 144 30 136 Z" fill="#f8fafc" stroke="#0f172a" stroke-width="3.5" stroke-linejoin="round"/>
+            <path d="M32 170 Q90 184 148 170 L162 188 Q90 197 18 188 Z" fill="#f8fafc" stroke="#0f172a" stroke-width="3.5" stroke-linejoin="round"/>
+            <polygon points="90,6 96,20 111,21 99,30 103,44 90,36 77,44 81,30 69,21 84,20" fill="#facc15" stroke="#0f172a" stroke-width="4" stroke-linejoin="round"/>
+            <circle cx="104" cy="105" r="7" fill="#facc15" stroke="#0f172a" stroke-width="3"/>
+            <circle cx="72" cy="118" r="7" fill="#ef4444" stroke="#0f172a" stroke-width="3"/>
+            <circle cx="56" cy="164" r="7" fill="#38bdf8" stroke="#0f172a" stroke-width="3"/>
+            <circle cx="92" cy="150" r="8" fill="#a855f7" stroke="#0f172a" stroke-width="3"/>
+            <circle cx="124" cy="160" r="8" fill="#ef4444" stroke="#0f172a" stroke-width="3"/>
+          </svg>
+
+          <svg class="christmas-snowbank" viewBox="0 0 1440 160" preserveAspectRatio="none">
+            <path d="M0,78 C220,34 420,104 710,64 C980,26 1210,92 1440,56 L1440,160 L0,160 Z" fill="#dbeafe" stroke="#0f172a" stroke-width="5"/>
+            <path d="M0,104 C260,64 520,126 840,86 C1090,54 1280,108 1440,84 L1440,160 L0,160 Z" fill="#ffffff" stroke="#0f172a" stroke-width="5"/>
+          </svg>
+        </div>
+
         <!-- Top HUD Bar: Back Button (Equip screen) + Unified Profile & Settings Button (Top-Right) -->
         <header class="top-hud">
         <div id="home-top-left-actions" class="hud-left-actions">
@@ -902,6 +963,33 @@
                 <span>100%</span>
               </div>
             </div>
+
+            <div class="panel-box setting-toggle-box">
+              <div class="setting-row-between">
+                <div class="setting-info-col">
+                  <span class="volume-label">背景テーマ</span>
+                  <span class="setting-sub-desc">クリスマスイベントの雪背景と元の背景スタイルを切り替えできます</span>
+                </div>
+                <div class="theme-switch-group" role="group" aria-label="背景テーマ選択">
+                  <button
+                    id="theme-christmas-btn"
+                    type="button"
+                    data-bg-theme="christmas"
+                    class="arcade-btn-sm theme-choice-btn is-selected"
+                  >
+                    🎄 クリスマス
+                  </button>
+                  <button
+                    id="theme-classic-btn"
+                    type="button"
+                    data-bg-theme="classic"
+                    class="arcade-btn-sm theme-choice-btn"
+                  >
+                    ☀️ 元のスタイル
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
 
           <!-- Profile Tab Panel -->
@@ -954,6 +1042,37 @@
                 />
                 <p id="username-hint" class="field-hint">
                   2文字以上12文字以内で設定できます
+                </p>
+              </div>
+
+              <div class="panel-box webkey-box">
+                <div class="field-header">
+                  <label for="webkey-display-input" class="field-label">アカウントWebキー</label>
+                  <button id="webkey-copy-btn" type="button" class="arcade-btn-sm mini-btn">
+                    コピー
+                  </button>
+                </div>
+                <input
+                  id="webkey-display-input"
+                  type="text"
+                  readonly
+                  aria-label="現在のアカウントWebキー"
+                  class="text-input webkey-input"
+                />
+                <div class="webkey-restore-row">
+                  <input
+                    id="webkey-restore-input"
+                    type="text"
+                    placeholder="別のWebキーで復元..."
+                    aria-label="復元するWebキーを入力"
+                    class="text-input webkey-input"
+                  />
+                  <button id="webkey-restore-btn" type="button" class="arcade-btn-sm mini-btn">
+                    復元
+                  </button>
+                </div>
+                <p id="webkey-feedback" class="field-hint">
+                  アカウントデータはWebキーでも自動保存されています
                 </p>
               </div>
             </div>
@@ -1087,8 +1206,49 @@
         </div>
 
         <div class="modal-footer modal-footer-center">
+          <button id="ball-detail-admin-delete-btn" type="button" class="arcade-btn btn-danger hidden">
+            管理者削除
+          </button>
           <button id="ball-detail-close-btn" type="button" class="arcade-btn btn-gold btn-close-notice">
             閉じる
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Admin Character Deletion Confirmation Modal -->
+    <div
+      id="admin-delete-confirm-modal"
+      class="modal-backdrop hidden"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="admin-delete-confirm-title"
+    >
+      <div class="arcade-card admin-delete-dialog">
+        <div class="modal-header modal-header-between">
+          <h2 id="admin-delete-confirm-title" class="modal-title arcade-outline-white">管理者削除</h2>
+          <button
+            id="admin-delete-x-btn"
+            type="button"
+            class="arcade-btn-sm btn-close-x"
+            aria-label="閉じる"
+          >
+            <svg viewBox="0 0 24 24" class="icon-svg" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="admin-delete-body">
+          <p id="admin-delete-confirm-text" class="admin-delete-confirm-text"></p>
+          <p class="admin-delete-confirm-sub">1体ずつ削除されます。所持数が0になると未所持になります。</p>
+        </div>
+        <div class="modal-footer modal-footer-end">
+          <button id="admin-delete-cancel-btn" type="button" class="arcade-btn btn-white">
+            キャンセル
+          </button>
+          <button id="admin-delete-confirm-btn" type="button" class="arcade-btn btn-danger">
+            1体削除する
           </button>
         </div>
       </div>
@@ -1656,9 +1816,32 @@
               rows="6"
               maxlength="4000"
               spellcheck="false"
-              placeholder="/start true&#10;/giveball @m スポンジボール&#10;/title @a イベント開始！ 5"
+              placeholder="/start true&#10;/remove @m スポンジボール&#10;/title @a イベント開始！ 5&#10;/endless 1 remove"
               class="admin-cmd-textarea"
             ></textarea>
+
+            <div class="admin-cmd-helper-bar">
+              <button id="admin-cmd-player-picker-btn" type="button" class="arcade-btn-sm mini-btn">
+                @y プレイヤーを選ぶ
+              </button>
+              <button id="admin-cmd-endless-picker-btn" type="button" class="arcade-btn-sm mini-btn">
+                🏆 エンドレス 1〜5位
+              </button>
+            </div>
+
+            <div id="admin-cmd-player-picker" class="admin-cmd-picker-box hidden" aria-label="対象プレイヤー選択">
+              <div class="admin-cmd-picker-header">
+                <span>@y プレイヤー選択（クリックで挿入）</span>
+              </div>
+              <div id="admin-cmd-player-list" class="admin-cmd-picker-list"></div>
+            </div>
+
+            <div id="admin-cmd-endless-picker" class="admin-cmd-picker-box hidden" aria-label="エンドレスランキング選択">
+              <div class="admin-cmd-picker-header">
+                <span>今週のエンドレス 1〜5位（クリックで削除コマンド挿入）</span>
+              </div>
+              <div id="admin-cmd-endless-list" class="admin-cmd-picker-list"></div>
+            </div>
 
             <p id="admin-cmd-feedback" class="survey-feedback hidden" role="status" aria-live="polite"></p>
 
@@ -1688,7 +1871,7 @@
               <ul class="admin-cmd-manual-list">
                 <li><code>@m</code> … 自分自身</li>
                 <li><code>@a</code> … 全員（オンライン中の全員）</li>
-                <li><code>@y</code> … 全員（または指定対象）</li>
+                <li><code>@y</code> … 全員から対象プレイヤーを選ぶ（<code>@y</code> 入力で候補一覧が表示されます）</li>
                 <li><code>@y[name=プレイヤー名]</code> または <code>@y[プレイヤー名]</code> … 指定した名前のプレイヤー（例：<code>@y[name=たろう]</code>）</li>
                 <li>プレイヤー名直接指定（例：<code>たろう</code>）</li>
               </ul>
@@ -1698,14 +1881,14 @@
               <h4 class="guide-card-title">3. 使用できるコマンド</h4>
               <ul class="admin-cmd-manual-list">
                 <li>
-                  <code>/giveball &lt;セレクター&gt; &lt;ボール名&gt;</code><br />
-                  指定した対象にボール（複製）を1個付与します。（<code>@m</code>・<code>@y[name=...]</code>・<code>@a</code>・<code>@y</code> 対応）<br />
-                  例：<code>/giveball @m マジシャンボール</code>
-                </li>
-                <li>
                   <code>/remove &lt;セレクター&gt; &lt;ボール名&gt;</code><br />
                   指定した対象から<strong>複製ボールを削除</strong>します。（純正ボールは削除されません）<br />
                   例：<code>/remove @m スポンジボール</code>、<code>/remove @y[name=たろう] マジシャンボール</code>
+                </li>
+                <li>
+                  <code>/endless &lt;選択&gt; remove</code><br />
+                  上の「🏆 エンドレス 1〜5位」で今週のリーダーボードを見ながら、1〜5位またはプレイヤー名の記録を削除します。<br />
+                  例：<code>/endless 1 remove</code>、<code>/endless たろう remove</code>
                 </li>
                 <li>
                   <code>/title &lt;セレクター&gt; &lt;内容&gt; [表示時間]</code><br />
@@ -1724,6 +1907,11 @@
             <div id="admin-cmd-operator-guide" class="guide-card guide-card-operator hidden">
               <h4 class="guide-card-title">★ オペレーターコマンド（権限有効中）</h4>
               <ul class="admin-cmd-manual-list">
+                <li>
+                  <code>/giveball &lt;セレクター&gt; &lt;ボール名&gt;</code><br />
+                  指定した対象にボール（複製）を1個付与します。（オペレーター専用・複製ボールはオペレーターのみ所持可能）<br />
+                  例：<code>/giveball @m マジシャンボール</code>
+                </li>
                 <li>
                   <code>/givecoin &lt;セレクター&gt; &lt;もらうコイン&gt;</code><br />
                   指定した対象にコインを付与します。<br />
