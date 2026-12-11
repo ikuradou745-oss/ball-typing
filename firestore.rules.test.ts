@@ -158,4 +158,27 @@ export const DIRTY_DOZEN_CASES = [
     payload: { boardScope: 'deleted_endless', deletedByAdminId: 'unverified_user' },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    id: 21,
+    name: 'PartyInvite For Nonexistent Room Or Self-Invite Rejected',
+    operation: 'create',
+    path: '/partyInvites/inv_fake',
+    payload: {
+      inviteId: 'inv_fake',
+      roomId: 'room_missing',
+      inviterVisitorId: 'v1',
+      targetVisitorId: 'v1',
+      status: 'pending',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 22,
+    name: 'PartyInvite Mutation After Terminal Status Rejected',
+    operation: 'update',
+    path: '/partyInvites/inv_accepted',
+    payload: { status: 'pending' },
+    expected: 'PERMISSION_DENIED',
+  },
 ];
+

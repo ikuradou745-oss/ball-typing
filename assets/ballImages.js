@@ -26,6 +26,12 @@ export const RARITY_STYLES = {
     cardBg: '#F6C116',
     tier: 4,
   },
+  mythic: {
+    label: 'ミシック',
+    cardBg: 'linear-gradient(135deg, #EF4444 0%, #DC2626 55%, #991B1B 100%)',
+    tier: 5,
+    isMythic: true,
+  },
   unique: {
     label: 'ユニーク',
     cardBg: 'linear-gradient(135deg, #F472B6 0%, #A855F7 50%, #4ADE80 100%)',
@@ -563,6 +569,115 @@ function createPresentElfBallSvg() {
   `.trim();
 }
 
+function createIcicleBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <circle cx="32" cy="30" r="25" fill="#67E8F9" stroke="#000000" stroke-width="4" />
+      <path d="M11 35 A23 23 0 0 0 53 35 A24 20 0 0 1 11 35 Z" fill="#0891B2" opacity="0.52" />
+      <circle cx="27" cy="23" r="15" fill="#ECFEFF" opacity="0.55" />
+      <!-- Sharp hanging icicle spikes -->
+      <polygon points="16,42 21,60 26,44" fill="#A5F3FC" stroke="#000000" stroke-width="2.6" stroke-linejoin="round" />
+      <polygon points="27,44 32,62 37,44" fill="#E0F2FE" stroke="#000000" stroke-width="2.6" stroke-linejoin="round" />
+      <polygon points="38,44 43,59 48,42" fill="#A5F3FC" stroke="#000000" stroke-width="2.6" stroke-linejoin="round" />
+      <!-- Top crystalline facets -->
+      <polygon points="24,14 32,25 40,14 32,9" fill="#FFFFFF" opacity="0.82" />
+      <path d="M19 27 L32 34 L45 27" fill="none" stroke="#155E75" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+      <ellipse cx="19.5" cy="14.5" rx="6.5" ry="3" transform="rotate(-25 19.5 14.5)" fill="#FFFFFF" opacity="0.92" />
+    </svg>
+  `.trim();
+}
+
+function createBlizzardBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <circle cx="32" cy="32" r="27" fill="#38BDF8" stroke="#000000" stroke-width="4" />
+      <circle cx="32" cy="32" r="22" fill="#0284C7" opacity="0.55" />
+      <!-- Swirling blizzard gale vortex -->
+      <path d="M14 24 Q32 10 50 24 Q42 36 22 30 Q14 40 34 50 Q50 48 52 34" fill="none" stroke="#E0F2FE" stroke-width="4" stroke-linecap="round" />
+      <path d="M16 40 Q32 54 48 40" fill="none" stroke="#BAE6FD" stroke-width="3.2" stroke-linecap="round" />
+      <!-- Snowflake & frost crystals -->
+      <path d="M32 18 V46 M20 25 L44 39 M44 25 L20 39" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" />
+      <circle cx="32" cy="32" r="6" fill="#E0F2FE" stroke="#0369A1" stroke-width="2.4" />
+      <circle cx="17" cy="20" r="2.2" fill="#FFFFFF" />
+      <circle cx="48" cy="21" r="2.2" fill="#FFFFFF" />
+      <circle cx="46" cy="46" r="2.2" fill="#FFFFFF" />
+    </svg>
+  `.trim();
+}
+
+function createSantaBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <circle cx="32" cy="34" r="25" fill="#EF4444" stroke="#000000" stroke-width="4" />
+      <path d="M10 38 A23 23 0 0 0 54 38 A24 20 0 0 1 10 38 Z" fill="#991B1B" opacity="0.6" />
+      <path d="M16 38 Q32 58 48 38 Q46 52 32 56 Q18 52 16 38 Z" fill="#FFFFFF" stroke="#000000" stroke-width="2.6" stroke-linejoin="round" />
+      <rect x="14" y="30" width="36" height="8" rx="4" fill="#FFFFFF" stroke="#000000" stroke-width="2.6" />
+      <path d="M18 30 Q16 14 30 8 L32 12 Q20 18 22 30 Z" fill="#DC2626" stroke="#000000" stroke-width="2.6" stroke-linejoin="round" />
+      <circle cx="28" cy="7" r="4.5" fill="#FFFFFF" stroke="#000000" stroke-width="2.2" />
+      <circle cx="24" cy="34" r="2.2" fill="#000000" />
+      <circle cx="40" cy="34" r="2.2" fill="#000000" />
+      <circle cx="20" cy="37" r="3" fill="#FCA5A5" opacity="0.8" />
+      <circle cx="44" cy="37" r="3" fill="#FCA5A5" opacity="0.8" />
+      <ellipse cx="20.5" cy="24" rx="4.5" ry="2" transform="rotate(-28 20.5 24)" fill="#FFFFFF" opacity="0.75" />
+    </svg>
+  `.trim();
+}
+
+function createChristmasTreeBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <!-- Evergreen Mythic Ball -->
+      <circle cx="32" cy="34" r="25" fill="#15803D" stroke="#000000" stroke-width="4" />
+      <path d="M10 38 A23 23 0 0 0 54 38 A24 20 0 0 1 10 38 Z" fill="#14532D" opacity="0.7" />
+      <!-- Layered pine tree silhouette inside -->
+      <polygon points="32,14 45,28 38,28 48,39 39,39 51,50 13,50 25,39 16,39 26,28 19,28" fill="#22C55E" stroke="#000000" stroke-width="2.6" stroke-linejoin="round" />
+      <!-- Shining Golden Star on top -->
+      <polygon points="32,3 35.2,10.5 43,11 37,16 39,23.5 32,19.2 25,23.5 27,16 21,11 28.8,10.5" fill="#FACC15" stroke="#000000" stroke-width="2.4" stroke-linejoin="round" />
+      <!-- Festive Red & Gold Ornaments -->
+      <circle cx="25" cy="35" r="3.4" fill="#EF4444" stroke="#000000" stroke-width="1.8" />
+      <circle cx="38" cy="32" r="3.2" fill="#FACC15" stroke="#000000" stroke-width="1.8" />
+      <circle cx="33" cy="44" r="3.6" fill="#38BDF8" stroke="#000000" stroke-width="1.8" />
+      <circle cx="22" cy="46" r="2.6" fill="#FACC15" stroke="#000000" stroke-width="1.6" />
+      <circle cx="43" cy="45" r="2.8" fill="#EF4444" stroke="#000000" stroke-width="1.6" />
+      <ellipse cx="19.5" cy="24" rx="4.5" ry="2" transform="rotate(-28 19.5 24)" fill="#FFFFFF" opacity="0.72" />
+    </svg>
+  `.trim();
+}
+
+export const PRESENT_BOX_SVGS = Object.freeze({
+  red: `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <rect x="10" y="22" width="44" height="34" rx="6" fill="#EF4444" stroke="#000000" stroke-width="4" />
+      <rect x="7" y="15" width="50" height="11" rx="4" fill="#DC2626" stroke="#000000" stroke-width="3.6" />
+      <rect x="27" y="15" width="10" height="41" fill="#FACC15" stroke="#000000" stroke-width="2.6" />
+      <rect x="10" y="34" width="44" height="9" fill="#FACC15" stroke="#000000" stroke-width="2.4" />
+      <path d="M32 15 Q20 4 21 15 M32 15 Q44 4 43 15" fill="#FACC15" stroke="#000000" stroke-width="3" stroke-linejoin="round" />
+    </svg>
+  `.trim(),
+  blue: `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <rect x="10" y="22" width="44" height="34" rx="6" fill="#38BDF8" stroke="#000000" stroke-width="4" />
+      <rect x="7" y="15" width="50" height="11" rx="4" fill="#0284C7" stroke="#000000" stroke-width="3.6" />
+      <rect x="27" y="15" width="10" height="41" fill="#E0F2FE" stroke="#000000" stroke-width="2.6" />
+      <rect x="10" y="34" width="44" height="9" fill="#E0F2FE" stroke="#000000" stroke-width="2.4" />
+      <path d="M32 15 Q20 4 21 15 M32 15 Q44 4 43 15" fill="#E0F2FE" stroke="#000000" stroke-width="3" stroke-linejoin="round" />
+    </svg>
+  `.trim(),
+  yellow: `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <rect x="10" y="22" width="44" height="34" rx="6" fill="#FACC15" stroke="#000000" stroke-width="4" />
+      <rect x="7" y="15" width="50" height="11" rx="4" fill="#EAB308" stroke="#000000" stroke-width="3.6" />
+      <rect x="27" y="15" width="10" height="41" fill="#EF4444" stroke="#000000" stroke-width="2.6" />
+      <rect x="10" y="34" width="44" height="9" fill="#EF4444" stroke="#000000" stroke-width="2.4" />
+      <path d="M32 15 Q20 4 21 15 M32 15 Q44 4 43 15" fill="#EF4444" stroke="#000000" stroke-width="3" stroke-linejoin="round" />
+    </svg>
+  `.trim(),
+});
+
+export function getPresentBoxSvg(color = 'red') {
+  return PRESENT_BOX_SVGS[color] || PRESENT_BOX_SVGS.red;
+}
+
 export const BALL_CATALOG = {
   sponge_ball: {
     id: 'sponge_ball',
@@ -878,6 +993,116 @@ export const BALL_CATALOG = {
     ability: '5ターンに1度攻撃時、敵の先頭ボールを2ターンの間「食べる」（相手の攻撃力を50%半減＋消化ダメージを与え、その間は後ろのボールをターゲットにする）。',
     svg: createTitanDrillBallSvg(),
   },
+  snow_ball: {
+    id: 'snow_ball',
+    name: 'スノーボール',
+    rarity: 'uncommon',
+    level: 1,
+    hp: 13,
+    atk: 4.5,
+    attributes: [],
+    piercing: false,
+    isPhysical: true,
+    excludeFromVs: true,
+    abilityTitle: '特殊能力',
+    ability: '攻撃するたびに自分の最大HPの25%分、HPが無くなる。',
+    svg: `
+      <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+        <circle cx="32" cy="32" r="27" fill="#E0F2FE" stroke="#000000" stroke-width="4" />
+        <path d="M10 38 A24 24 0 0 0 54 38 A26 22 0 0 1 10 38 Z" fill="#7DD3FC" opacity="0.5" />
+        <circle cx="27" cy="24" r="17" fill="#FFFFFF" opacity="0.6" />
+        <path d="M32 18 V46 M18 32 H46" stroke="#0284C7" stroke-width="2.5" stroke-linecap="round" />
+        <ellipse cx="21" cy="15.5" rx="7" ry="3.6" transform="rotate(-25 21 15.5)" fill="#FFFFFF" opacity="0.9" />
+      </svg>
+    `.trim(),
+  },
+  snow_sponge_ball: {
+    id: 'snow_sponge_ball',
+    name: 'スノースポンジボール',
+    rarity: 'rare',
+    level: 1,
+    hp: 16.5,
+    atk: 1.2,
+    attributes: [],
+    piercing: false,
+    isPhysical: true,
+    excludeFromVs: true,
+    abilityTitle: '特殊能力',
+    ability: '死亡時HPを最大HPの25%残して復活する ＋ 5ターンに一度敵を1ターン凍らせます。',
+    svg: `
+      <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+        <circle cx="32" cy="32" r="27" fill="#38BDF8" stroke="#000000" stroke-width="4" />
+        <path d="M10 38 A24 24 0 0 0 54 38 A26 22 0 0 1 10 38 Z" fill="#0284C7" opacity="0.55" />
+        <circle cx="27" cy="25" r="18" fill="#E0F2FE" opacity="0.45" />
+        <circle cx="22" cy="22" r="3.5" fill="#0369A1" opacity="0.5" />
+        <circle cx="42" cy="21" r="2.8" fill="#0369A1" opacity="0.46" />
+        <circle cx="34" cy="37" r="4.2" fill="#0369A1" opacity="0.5" />
+        <circle cx="19" cy="41" r="2.5" fill="#0369A1" opacity="0.42" />
+        <ellipse cx="21" cy="15.5" rx="7" ry="3.6" transform="rotate(-26 21 15.5)" fill="#FFFFFF" opacity="0.85" />
+      </svg>
+    `.trim(),
+  },
+  icicle_ball: {
+    id: 'icicle_ball',
+    name: 'ツララボール',
+    rarity: 'super_rare',
+    level: 1,
+    hp: 19,
+    atk: 3.1,
+    attributes: [],
+    piercing: false,
+    isPhysical: true,
+    excludeFromVs: true,
+    abilityTitle: '特殊能力',
+    ability: '3ターンに1度「つららアタック」を行い、相手を1ターンスタンさせ、さらに2ターンの間、相手の攻撃力を75%にする。',
+    svg: createIcicleBallSvg(),
+  },
+  blizzard_ball: {
+    id: 'blizzard_ball',
+    name: 'ブリザードボール',
+    rarity: 'legend',
+    level: 1,
+    hp: 26,
+    atk: 2.1,
+    attributes: [],
+    piercing: false,
+    isPhysical: true,
+    excludeFromVs: true,
+    abilityTitle: '特殊能力',
+    ability: '先頭にいる時、単語ボックス右のボタンで「攻撃」と「チャージ」を切り替えられる。チャージするとチャージが+1溜まり（攻撃不可）、4になると次の単語完了時に2体攻撃の「ふぶき」（敵先頭＋後ろ1体に攻撃力×1.5、先頭を2ターン凍結）を発動して0に戻る。',
+    svg: createBlizzardBallSvg(),
+  },
+  christmas_tree_ball: {
+    id: 'christmas_tree_ball',
+    name: 'クリスマスツリーボール',
+    rarity: 'mythic',
+    displaySlotRarity: 'legend',
+    level: 1,
+    hp: 32,
+    atk: 3.2,
+    attributes: [],
+    piercing: false,
+    isPhysical: true,
+    excludeFromVs: true,
+    abilityTitle: '特殊能力（ミシック）',
+    ability: '2ターンに1度、自分の後ろにHP8・攻撃力1のプレゼント（赤・青・黄のいずれか）を1つの塊としてスタック出現させる。先頭の色の能力が発動し（赤:3T毎に1T火傷 / 青:3T毎に1T凍結 / 黄:4T毎に1Tスタン）、HPが8削れるごとに次の色へ交代する。',
+    svg: createChristmasTreeBallSvg(),
+  },
+  santa_ball: {
+    id: 'santa_ball',
+    name: 'サンタボール',
+    rarity: 'legend',
+    level: 1,
+    hp: 28,
+    atk: 0.6,
+    attributes: [],
+    piercing: false,
+    isPhysical: true,
+    excludeFromVs: true,
+    abilityTitle: '特殊能力（サンタ）',
+    ability: '先頭にいないとき4ターンに1度、先頭ボールに2ターンバフ（HP10%回復 or 攻撃力1.4倍 or 1Tスタン）を付与。先頭のとき死亡時に残りのボールの最大HPを10%増加。また装備しているだけで試合時のプレゼントとコインが20%増加。',
+    svg: createSantaBallSvg(),
+  },
 };
 
 export function getCatalogBallsByRarity(rarity) {
@@ -885,9 +1110,14 @@ export function getCatalogBallsByRarity(rarity) {
 }
 
 export function getVsCatalogBallsByRarity(rarity) {
-  if (!rarity || rarity === 'unique') return [];
+  if (!rarity || rarity === 'unique' || rarity === 'mythic') return [];
   return Object.values(BALL_CATALOG).filter(
-    (ball) => ball && ball.rarity === rarity && ball.rarity !== 'unique' && !ball.excludeFromVs
+    (ball) =>
+      ball &&
+      ball.rarity === rarity &&
+      ball.rarity !== 'unique' &&
+      ball.rarity !== 'mythic' &&
+      !ball.excludeFromVs
   );
 }
 

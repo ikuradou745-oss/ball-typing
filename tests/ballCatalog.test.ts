@@ -4,6 +4,7 @@ import {
   BALL_CATALOG,
   CLONE_BALL_ID_SUFFIX,
   FLOWER_UNIT_SVG,
+  PRESENT_BOX_SVGS,
   RARITY_ORDER,
   RARITY_STYLES,
   SEED_UNIT_SVG,
@@ -11,6 +12,8 @@ import {
   WOOD_WALL_SVG,
   getBaseBallId,
   getCatalogBallsByRarity,
+  getPresentBoxSvg,
+  getVsCatalogBallsByRarity,
   isClonedBallId,
   resolveBallSpec,
   toClonedBallId,
@@ -103,6 +106,7 @@ test('rare rarity style is light blue and laser_ball, sword_ball, bandage_ball a
   assert.deepEqual(rares.sort(), [
     'bandage_ball',
     'laser_ball',
+    'snow_sponge_ball',
     'spear_ball',
     'sword_ball',
     'tree_ball',
@@ -270,6 +274,7 @@ test('super_rare rarity follows rare in yellow-green and registers red_laser_bal
   const superRares = getCatalogBallsByRarity('super_rare').map((b) => b.id).sort();
   assert.deepEqual(superRares, [
     'axe_ball',
+    'icicle_ball',
     'magician_ball',
     'one_shot_ball',
     'red_laser_ball',
@@ -487,7 +492,14 @@ test('legend rarity registers iron_ball, yellow_laser_ball, and frost_ball with 
   assert.ok(frost.svg.includes('<svg'));
 
   const legends = getCatalogBallsByRarity('legend').map((b) => b.id).sort();
-  assert.deepEqual(legends, ['frost_ball', 'iron_ball', 'present_elf_ball', 'yellow_laser_ball']);
+  assert.deepEqual(legends, [
+    'blizzard_ball',
+    'frost_ball',
+    'iron_ball',
+    'present_elf_ball',
+    'santa_ball',
+    'yellow_laser_ball',
+  ]);
 });
 
 test('clone variant helpers separate cloned balls from original catalog entries', () => {
@@ -512,6 +524,62 @@ test('clone variant helpers separate cloned balls from original catalog entries'
   assert.equal(origSpec.isCloned, false);
   assert.equal(resolveBallSpec('unknown_ball__clone', BALL_CATALOG), null);
 });
+
+test('icicle_ball, blizzard_ball, and christmas_tree_ball (mythic) have exact stats, SVGs, and VS exclusions', () => {
+  assert.equal(RARITY_STYLES.mythic.label, 'ミシック');
+  assert.equal(RARITY_STYLES.mythic.isMythic, true);
+  assert.ok(RARITY_STYLES.mythic.cardBg.includes('#EF4444'));
+  assert.equal(RARITY_ORDER.includes('mythic'), false);
+
+  const icicle = BALL_CATALOG.icicle_ball;
+  assert.equal(icicle.name, 'ツララボール');
+  assert.equal(icicle.rarity, 'super_rare');
+  assert.equal(icicle.hp, 19);
+  assert.equal(icicle.atk, 3.1);
+  assert.equal(icicle.excludeFromVs, true);
+  assert.ok(icicle.svg.includes('<svg'));
+
+  const blizzard = BALL_CATALOG.blizzard_ball;
+  assert.equal(blizzard.name, 'ブリザードボール');
+  assert.equal(blizzard.rarity, 'legend');
+  assert.equal(blizzard.hp, 26);
+  assert.equal(blizzard.atk, 2.1);
+  assert.equal(blizzard.excludeFromVs, true);
+  assert.ok(blizzard.svg.includes('<svg'));
+
+  const tree = BALL_CATALOG.christmas_tree_ball;
+  assert.equal(tree.name, 'クリスマスツリーボール');
+  assert.equal(tree.rarity, 'mythic');
+  assert.equal(tree.displaySlotRarity, 'legend');
+  assert.equal(tree.hp, 32);
+  assert.equal(tree.atk, 3.2);
+  assert.equal(tree.excludeFromVs, true);
+  assert.ok(tree.svg.includes('<svg'));
+
+  const santa = BALL_CATALOG.santa_ball;
+  assert.equal(santa.name, 'サンタボール');
+  assert.equal(santa.rarity, 'legend');
+  assert.equal(santa.hp, 28);
+  assert.equal(santa.atk, 0.6);
+  assert.equal(santa.excludeFromVs, true);
+  assert.ok(santa.svg.includes('<svg'));
+
+  // All 3 winter balls + snow/present_elf/titan are excluded from VS normal enemy pool
+  const vsSuperRares = getVsCatalogBallsByRarity('super_rare').map((b) => b.id);
+  const vsLegends = getVsCatalogBallsByRarity('legend').map((b) => b.id);
+  assert.equal(vsSuperRares.includes('icicle_ball'), false);
+  assert.equal(vsLegends.includes('blizzard_ball'), false);
+  assert.equal(vsLegends.includes('present_elf_ball'), false);
+  assert.equal(vsLegends.includes('santa_ball'), false);
+  assert.deepEqual(getVsCatalogBallsByRarity('mythic'), []);
+
+  // Present box SVGs exist for red, blue, yellow
+  for (const color of ['red', 'blue', 'yellow']) {
+    assert.ok(PRESENT_BOX_SVGS[color].includes('<svg'));
+    assert.equal(getPresentBoxSvg(color), PRESENT_BOX_SVGS[color]);
+  }
+});
+
 
 
 

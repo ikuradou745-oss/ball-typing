@@ -11,6 +11,7 @@ import {
   getBaseBallId,
   getCatalogBallsByRarity,
   getNextRarity,
+  getPresentBoxSvg,
   getVsCatalogBallsByRarity,
   isClonedBallId,
   resolveBallSpec,
@@ -46,6 +47,8 @@ import {
   logoutAdminSession,
   registerActiveTab,
   removeEndlessLeaderboardEntry,
+  respondPartyInvite,
+  sendPartyInvite,
   sendPartyUnloadLeave,
   sendPresenceHeartbeat,
   sendPresenceLeave,
@@ -59,6 +62,7 @@ import {
   subscribeAdminCommands,
   subscribeAdminSurveys,
   subscribeEndlessLeaderboard,
+  subscribePartyInvites,
   subscribePresence,
   syncPartyProfile,
   unregisterActiveTab,
@@ -76,14 +80,26 @@ import {
 } from './lib/adminCommandHelpers.js';
 import {
   ADVENT_CALENDAR_REWARDS,
+  CHRISTMAS_CRATE_DROPS,
+  CHRISTMAS_CRATE_ID,
+  CHRISTMAS_CRATE_PRICE,
   claimAdventCalendarDay,
+  formatAdventRewardDisplay,
+  getOwnedEquipItemEntries,
   isAdventDayUnlocked,
   normalizeAdventClaimedDays,
+  normalizeCrates,
   normalizeOwnedItems,
   normalizeEquippedItems,
+  openChristmasCrates,
+  purchaseChristmasCrate,
   hasEquippedItem,
   toggleEquipItem,
   splitChristmasNameChars,
+  XMAS_EASY_CLEAR_PRESENTS,
+  XMAS_EASY_ENEMY_BALL_IDS,
+  XMAS_NORMAL_CLEAR_PRESENTS,
+  XMAS_HARD_CLEAR_PRESENTS,
 } from './lib/christmasEventHelpers.js';
 import {
   normalizeActivePresentBoost,
@@ -105,38 +121,60 @@ import {
 } from './lib/typingComboHelpers.js';
 import {
   AXE_BUFF_MULTIPLIER,
+  BLIZZARD_AOE_MULTIPLIER,
+  BLIZZARD_CHARGE_MAX,
+  BLIZZARD_FREEZE_TURNS,
   MAGICIAN_SPELLS,
+  PRESENT_ATK_BUFF_MULTIPLIER,
   SHIELD_BALL_GAIN,
+  addOrStackPresentBehindTree,
   advanceTreeBallGrowth,
   applyDamageWithShield,
   applyFrostChillOnHit,
   applyHealToUnit,
+  applyIcicleAttackDebuffs,
   applyOneShotMistake,
   applyOneShotPerfect,
+  applyPresentColorSkillToTarget,
   applySwallowToUnit,
   clearTreeGrowthOnDefeat,
   computeBandageAllyHeal,
   computeBandageSelfHeal,
   computeIronSpikeStrikes,
   computeScaledStatsForLevel,
+  computeSnowBallRecoilDamage,
+  computeSnowSpongeReviveHp,
   computeSpearDeathStrike,
+  consumePresentAtkBuff,
   doesFrontAbilitySkipAttack,
   findFrontAttacker,
   findFrontTarget,
+  findFrontTwoTargets,
   formatStat,
+  getAttackMultiHitCount,
   getEffectiveUnitAtk,
   getNextMagicianSpell,
   hasRedLaserSynergyInTeam,
+  isFrontBlizzardBall,
+  pickRandomPresentColor,
   processStartOfTurnStatuses,
   resolveAxeBuffOnTurn,
   resolveEnemyTargetRarity,
   resolveParryOnDefender,
+  resolvePresentBoxGift,
   resolveShieldGainOnTurn,
   roundStat,
+  applySnowSpongeFreeze,
+  shouldTriggerChristmasTreePresent,
+  shouldTriggerIcicleAttack,
   shouldTriggerIronSpikes,
   shouldTriggerMagicianSpell,
+  shouldTriggerPresentBox,
+  shouldTriggerPresentColorSkill,
+  shouldTriggerSnowSpongeFreeze,
   shouldTriggerTitanEat,
   shouldTriggerYellowLaserStun,
+  syncPresentStackAfterDamage,
   tickEatenUnitsInTeam,
 } from './lib/ballCombatHelpers.js';
 import {
@@ -156,6 +194,7 @@ import {
   getStartOfTurnStatusFxList,
 } from './lib/battleFxHelpers.js';
 import {
+  filterInvitableOnlineUsers,
   getPartyHighestRarity,
   groupUnitsIntoRows,
   resolveMemberHighestRarity,
@@ -342,6 +381,7 @@ function normalizeParsedProfile(raw) {
       activeCoinBoost: null,
       activePresentBoost: null,
       presents: 0,
+      crates: normalizeCrates(null),
       ownedItems: normalizeOwnedItems({}),
       equippedItems: [],
       adventClaimedDays: [],
@@ -376,6 +416,7 @@ function normalizeParsedProfile(raw) {
   const activeCoinBoost = normalizeActiveCoinBoost(parsed.activeCoinBoost);
   const activePresentBoost = normalizeActivePresentBoost(parsed.activePresentBoost);
   const presents = typeof parsed.presents === 'number' ? Math.max(0, Math.floor(parsed.presents)) : 0;
+  const crates = normalizeCrates(parsed.crates);
   const ownedItems = normalizeOwnedItems(parsed.ownedItems);
   const equippedItems = normalizeEquippedItems(parsed.equippedItems, ownedItems);
   const adventClaimedDays = normalizeAdventClaimedDays(parsed.adventClaimedDays);
@@ -448,6 +489,7 @@ function normalizeParsedProfile(raw) {
     activeCoinBoost,
     activePresentBoost,
     presents,
+    crates,
     ownedItems,
     equippedItems,
     adventClaimedDays,
@@ -880,6 +922,12 @@ const xmasShopBtn = document.getElementById('xmas-shop-btn');
 const xmasComingSoonModal = document.getElementById('xmas-coming-soon-modal');
 const xmasComingSoonCloseBtn = document.getElementById('xmas-coming-soon-close-btn');
 
+const xmasDifficultyModal = document.getElementById('xmas-difficulty-modal');
+const xmasDiffEasyBtn = document.getElementById('xmas-diff-easy-btn');
+const xmasDiffNormalBtn = document.getElementById('xmas-diff-normal-btn');
+const xmasDiffHardBtn = document.getElementById('xmas-diff-hard-btn');
+const xmasDifficultyCloseBtn = document.getElementById('xmas-difficulty-close-btn');
+
 const adventCalendarScreenEl = document.getElementById('advent-calendar-screen');
 const adventPresentBalanceEl = document.getElementById('advent-present-balance');
 const adventStatusMsg = document.getElementById('advent-status-msg');
@@ -919,13 +967,28 @@ const partyCurrentRoomName = document.getElementById('party-current-room-name');
 const partyMemberCountBadge = document.getElementById('party-member-count-badge');
 const partyHighestRarityBadge = document.getElementById('party-highest-rarity-badge');
 const partyLeaveRoomBtn = document.getElementById('party-leave-room-btn');
+const partyInviteOpenBtn = document.getElementById('party-invite-open-btn');
 const partyMembersList = document.getElementById('party-members-list');
 const partyStartVsBtn = document.getElementById('party-start-vs-btn');
 const partyStartEndlessBtn = document.getElementById('party-start-endless-btn');
 const partyWaitingLeaderMsg = document.getElementById('party-waiting-leader-msg');
 
+const partyInviteToastStack = document.getElementById('party-invite-toast-stack');
+const partyInviteModal = document.getElementById('party-invite-modal');
+const partyInviteXBtn = document.getElementById('party-invite-x-btn');
+const partyInviteCloseBtn = document.getElementById('party-invite-close-btn');
+const partyInviteRefreshBtn = document.getElementById('party-invite-refresh-btn');
+const partyInviteFeedback = document.getElementById('party-invite-feedback');
+const partyInviteUserList = document.getElementById('party-invite-user-list');
+
 const battleSpeedBtn = document.getElementById('battle-speed-btn');
 const battleTypingBox = document.getElementById('battle-typing-box');
+const blizzardModePanel = document.getElementById('blizzard-mode-panel');
+const blizzardChargePill = document.getElementById('blizzard-charge-pill');
+const blizzardModeBtns = document.getElementById('blizzard-mode-btns');
+const blizzardModeAttackBtn = document.getElementById('blizzard-mode-attack-btn');
+const blizzardModeChargeBtn = document.getElementById('blizzard-mode-charge-btn');
+const blizzardStormReadyNote = document.getElementById('blizzard-storm-ready-note');
 const battleWaveBadge = document.getElementById('battle-wave-badge');
 const battleTurnBadge = document.getElementById('battle-turn-badge');
 const typingComboBadge = document.getElementById('typing-combo-badge');
@@ -941,6 +1004,7 @@ const battleButtonKeyboard = document.getElementById('battle-button-keyboard');
 const kbKeyButtons = Array.from(document.querySelectorAll('[data-kb-key]'));
 
 const boostTimerWidget = document.getElementById('boost-timer-widget');
+const boostCoinRow = document.getElementById('boost-coin-row');
 const boostTimerMult = document.getElementById('boost-timer-mult');
 const boostTimerName = document.getElementById('boost-timer-name');
 const boostTimerClock = document.getElementById('boost-timer-clock');
@@ -976,6 +1040,29 @@ const equipSectionBottom = document.getElementById('equip-section-bottom');
 const equipItemsPanel = document.getElementById('equip-items-panel');
 const equipActiveBoostBanner = document.getElementById('equip-active-boost-banner');
 const equipBoostGrid = document.getElementById('equip-boost-grid');
+const equipItemDetailModal = document.getElementById('equip-item-detail-modal');
+const equipItemDetailName = document.getElementById('equip-item-detail-name');
+const equipItemDetailXBtn = document.getElementById('equip-item-detail-x-btn');
+const equipItemDetailCloseBtn = document.getElementById('equip-item-detail-close-btn');
+const equipItemDetailIcon = document.getElementById('equip-item-detail-icon');
+const equipItemDetailBadges = document.getElementById('equip-item-detail-badges');
+const equipItemDetailOwned = document.getElementById('equip-item-detail-owned');
+const equipItemDetailDesc = document.getElementById('equip-item-detail-desc');
+const equipItemDetailSub = document.getElementById('equip-item-detail-sub');
+const equipItemDetailFeedback = document.getElementById('equip-item-detail-feedback');
+const equipItemDetailActionBtn = document.getElementById('equip-item-detail-action-btn');
+let activeEquipItemDetailId = null;
+
+const crateOpenModal = document.getElementById('crate-open-modal');
+const crateOpenXBtn = document.getElementById('crate-open-x-btn');
+const crateOpenCloseBtn = document.getElementById('crate-open-close-btn');
+const crateOpenOwnedPill = document.getElementById('crate-open-owned-pill');
+const crateOpen1Btn = document.getElementById('crate-open-1-btn');
+const crateOpen3Btn = document.getElementById('crate-open-3-btn');
+const crateOpenAllBtn = document.getElementById('crate-open-all-btn');
+const crateOpenFeedback = document.getElementById('crate-open-feedback');
+const crateResultSection = document.getElementById('crate-result-section');
+const crateResultGrid = document.getElementById('crate-result-grid');
 const equipTopHint = document.getElementById('equip-top-hint');
 const equipBottomHint = document.getElementById('equip-bottom-hint');
 const equipStatusMsg = document.getElementById('equip-status-msg');
@@ -1205,19 +1292,38 @@ function isMatchBoostRunning() {
 
 function renderBoostTimerWidget() {
   if (!boostTimerWidget) return;
-  const active = normalizeActiveCoinBoost(profile.activeCoinBoost);
-  if (!active) {
+  const activeCoin = normalizeActiveCoinBoost(profile.activeCoinBoost);
+  const activePresent = normalizeActivePresentBoost(profile.activePresentBoost);
+  if (!activeCoin && !activePresent) {
     boostTimerWidget.classList.add('hidden');
     boostTimerWidget.classList.remove('is-running');
+    if (boostCoinRow) boostCoinRow.classList.add('hidden');
+    if (boostPresentRow) boostPresentRow.classList.add('hidden');
     return;
   }
   const running = isMatchBoostRunning();
   boostTimerWidget.classList.remove('hidden');
   boostTimerWidget.classList.toggle('is-running', running);
-  if (boostTimerMult) boostTimerMult.textContent = `×${active.multiplier}`;
-  if (boostTimerName) boostTimerName.textContent = active.name;
-  if (boostTimerClock) boostTimerClock.textContent = formatBoostRemainingTime(active.remainingMs);
-  if (boostTimerState) boostTimerState.textContent = running ? '試合中' : '待機中';
+
+  if (boostCoinRow) {
+    boostCoinRow.classList.toggle('hidden', !activeCoin);
+  }
+  if (activeCoin) {
+    if (boostTimerMult) boostTimerMult.textContent = `×${activeCoin.multiplier}`;
+    if (boostTimerName) boostTimerName.textContent = activeCoin.name;
+    if (boostTimerClock) boostTimerClock.textContent = formatBoostRemainingTime(activeCoin.remainingMs);
+    if (boostTimerState) boostTimerState.textContent = running ? '試合中' : '待機中';
+  }
+
+  if (boostPresentRow) {
+    boostPresentRow.classList.toggle('hidden', !activePresent);
+  }
+  if (activePresent) {
+    if (boostPresentMult) boostPresentMult.textContent = `×${activePresent.multiplier}`;
+    if (boostPresentName) boostPresentName.textContent = activePresent.name;
+    if (boostPresentClock) boostPresentClock.textContent = formatBoostRemainingTime(activePresent.remainingMs);
+    if (boostPresentState) boostPresentState.textContent = running ? '試合中' : '待機中';
+  }
 }
 
 function renderBattleKeyboardVisibility() {
@@ -1237,7 +1343,7 @@ function updateRenamePromptVisibility() {
 }
 
 function renderHud() {
-  hudUsernameEl.textContent = profile.username;
+  applyFormattedUsername(hudUsernameEl, profile.username);
   hudVerifiedBadge.classList.toggle('hidden', !isAdminAuthenticated);
   previewVerifiedBadge.classList.toggle('hidden', !isAdminAuthenticated);
   openAdminCrownBtn.classList.toggle('hud-crown-btn-verified', isAdminAuthenticated);
@@ -1247,6 +1353,9 @@ function renderHud() {
   const hudCoinText = document.getElementById('hud-coin-text');
   if (hudCoinText) {
     hudCoinText.textContent = (profile.coins || 0).toLocaleString();
+  }
+  if (hudPresentText) {
+    hudPresentText.textContent = (profile.presents || 0).toLocaleString();
   }
   renderAvatarCanvas(hudAvatarCanvas, profile.pixels);
   hudAvatarCanvas.setAttribute('aria-label', `${profile.username}のアイコン`);
@@ -1568,13 +1677,23 @@ function closeBallLevelUpModal() {
 
 function computeBattleWinCoins(enemyTeam) {
   if (!Array.isArray(enemyTeam) || enemyTeam.length === 0) return 100;
-  const realEnemies = enemyTeam.filter((enemy) => enemy && !enemy.isWall && !enemy.isFlower);
+  const realEnemies = enemyTeam.filter(
+    (enemy) => enemy && !enemy.isWall && !enemy.isFlower && !enemy.isPresentStack
+  );
   const list = realEnemies.length > 0 ? realEnemies : enemyTeam;
   return list.reduce((sum, enemy) => {
     const tier = RARITY_STYLES[enemy.rarity]?.tier ?? 0;
     const rVal = tier + 1;
     return sum + 100 * rVal;
   }, 0);
+}
+
+function hasSantaBallInTeam(equippedBalls) {
+  if (!Array.isArray(equippedBalls)) return false;
+  return equippedBalls.some((id) => {
+    const baseId = typeof getBaseBallId === 'function' ? getBaseBallId(id) : String(id).replace(/__clone$/, '');
+    return baseId === 'santa_ball';
+  });
 }
 
 function showShopFeedback(message) {
@@ -1592,17 +1711,25 @@ function showShopFeedback(message) {
   }, 2600);
 }
 
-function renderFormattedUsername(name) {
+function applyFormattedUsername(el, name) {
+  if (!el) return;
   const safeName = String(name || '');
+  el.textContent = '';
   if (!hasEquippedItem(profile, 'eve_ticket')) {
-    return escapeHtml(safeName);
+    el.textContent = safeName;
+    return;
   }
   const parts = splitChristmasNameChars(safeName);
-  return parts.map((p) => {
-    if (p.color === 'space') return escapeHtml(p.char);
-    const cls = p.color === 'red' ? 'xmas-name-red' : 'xmas-name-green';
-    return `<span class="${cls}">${escapeHtml(p.char)}</span>`;
-  }).join('');
+  parts.forEach((p) => {
+    if (p.color === 'space') {
+      el.appendChild(document.createTextNode(p.char));
+      return;
+    }
+    const span = document.createElement('span');
+    span.className = p.color === 'red' ? 'xmas-name-red' : 'xmas-name-green';
+    span.textContent = p.char;
+    el.appendChild(span);
+  });
 }
 
 function renderAdventCalendarScreen() {
@@ -1631,11 +1758,13 @@ function renderAdventCalendarScreen() {
       disabled = false;
     }
 
+    const display = formatAdventRewardDisplay(reward, isClaimed);
+
     return `
       <div class="arcade-card advent-card ${isClaimed ? 'is-claimed' : isUnlocked ? 'is-unlocked' : 'is-locked'}">
         <div class="advent-day-num">12/${day}</div>
-        <div class="advent-reward-icon">${reward.icon}</div>
-        <div class="advent-reward-label">${reward.label}</div>
+        <div class="advent-reward-icon">${display.icon}</div>
+        <div class="advent-reward-label">${display.label}</div>
         <button type="button" class="${btnClass}" data-advent-day="${day}" ${disabled ? 'disabled' : ''}>
           ${statusLabel}
         </button>
@@ -1674,7 +1803,25 @@ function renderChristmasShopScreen() {
   }
   if (!xmasShopGrid) return;
 
+  const ownedCrateCount = normalizeCrates(profile.crates)[CHRISTMAS_CRATE_ID] || 0;
+  const crateRatesHtml = CHRISTMAS_CRATE_DROPS.map((drop) => {
+    const dropBall = resolveBallSpec(drop.ballId, BALL_CATALOG);
+    const rarityClass = dropBall ? `rate-${dropBall.rarity}` : '';
+    const name = dropBall ? dropBall.name : drop.ballId;
+    return `<span class="xmas-crate-rate-chip ${rarityClass}">${name} ${drop.label}</span>`;
+  }).join('');
+
   const shopItems = [
+    {
+      id: CHRISTMAS_CRATE_ID,
+      name: 'クリスマスクレート ×1',
+      cost: CHRISTMAS_CRATE_PRICE,
+      icon: '🎁',
+      desc: 'スノーボール・スノースポンジ・ツララ・ブリザード・ミシック限定ボールが出現！（装備 → アイテム/ブースト で開封）',
+      type: 'crate',
+      ownedCount: ownedCrateCount,
+      ratesHtml: crateRatesHtml,
+    },
     {
       id: 'normal_present_boost',
       name: 'ノーマルプレゼントブースト ×1',
@@ -1684,41 +1831,73 @@ function renderChristmasShopScreen() {
       type: 'boost',
     },
     {
-      id: 'eve_ticket',
-      name: 'イブチケット',
-      cost: 150,
-      icon: '🎫',
-      desc: '装備すると名前がクリスマスカラー（赤・緑）になります',
-      type: 'item',
-    },
-    {
-      id: 'present_elf_ball',
-      name: 'プレゼントエルフボール',
-      cost: 500,
+      id: 'santa_ball',
+      name: 'サンタボール',
+      cost: 7500,
       icon: '🎅',
-      desc: 'レジェンドボール！HP26, 攻撃力0.9×3アサルトライフル & 3ターンに1度プレゼント箱ギフト',
+      desc: 'レジェンドボール！先頭以外で4ターン毎にバフ付与、先頭死亡時に残りの最大HP+10%増、さらに装備しているだけでコインとプレゼントが20%増加！',
       type: 'ball',
     },
   ];
 
-  xmasShopGrid.innerHTML = shopItems.map((item) => `
-    <div class="arcade-card shop-item-card christmas-shop-card">
-      <div class="shop-item-icon">${item.icon}</div>
-      <div class="shop-item-title">${item.name}</div>
-      <div class="shop-item-desc">${item.desc}</div>
-      <div class="shop-item-price-row">
-        <span class="shop-item-price">🎁 ${item.cost} P</span>
-        <button type="button" class="arcade-btn shop-buy-btn" data-xmas-buy="${item.id}" data-xmas-cost="${item.cost}">
-          交換する
-        </button>
-      </div>
-    </div>
-  `).join('');
+  xmasShopGrid.innerHTML = shopItems
+    .map((item) => {
+      const isCrate = item.type === 'crate';
+      return `
+        <div class="arcade-card shop-item-card christmas-shop-card ${isCrate ? 'christmas-shop-card-crate' : ''}">
+          <div class="shop-item-head">
+            <div class="shop-item-title-group">
+              <div class="shop-item-icon">${item.icon}</div>
+              <div>
+                <h2 class="shop-item-title">${item.name}</h2>
+              </div>
+            </div>
+            ${isCrate ? `<span id="xmas-crate-owned-pill" class="shop-item-owned">所持: ${item.ownedCount}個</span>` : ''}
+          </div>
+          <div class="shop-item-desc">${item.desc}</div>
+          ${item.ratesHtml ? `<div class="xmas-crate-rates">${item.ratesHtml}</div>` : ''}
+          <div class="shop-item-price-row">
+            <span class="shop-item-price">🎁 ${item.cost} P</span>
+            <button type="button" class="arcade-btn shop-buy-btn" data-xmas-buy="${item.id}" data-xmas-cost="${item.cost}">
+              交換する
+            </button>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
 
   xmasShopGrid.querySelectorAll('[data-xmas-buy]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const itemId = btn.dataset.xmasBuy;
       const cost = Number(btn.dataset.xmasCost);
+
+      if (itemId === CHRISTMAS_CRATE_ID) {
+        const res = purchaseChristmasCrate(profile, 1);
+        if (!res.ok) {
+          playErrorSound(profile.volume);
+          if (xmasShopStatusMsg) {
+            xmasShopStatusMsg.textContent = res.message;
+            xmasShopStatusMsg.classList.remove('hidden');
+          }
+          return;
+        }
+        profile = {
+          ...profile,
+          presents: res.presents,
+          crates: res.crates,
+        };
+        saveProfile(profile);
+        renderHud();
+        renderChristmasShopScreen();
+        playSaveSound(profile.volume);
+        if (xmasShopStatusMsg) {
+          xmasShopStatusMsg.textContent = 'クリスマスクレートを1個購入しました！（装備 → アイテム/ブースト から開封できます）';
+          xmasShopStatusMsg.classList.remove('hidden');
+        }
+        return;
+      }
+
       if ((profile.presents || 0) < cost) {
         playErrorSound(profile.volume);
         if (xmasShopStatusMsg) {
@@ -1733,21 +1912,16 @@ function renderChristmasShopScreen() {
           ...profile.boostInventory,
           normal_present_boost: (profile.boostInventory.normal_present_boost || 0) + 1,
         };
-      } else if (itemId === 'eve_ticket') {
-        profile.ownedItems = normalizeOwnedItems({
-          ...profile.ownedItems,
-          eve_ticket: (profile.ownedItems.eve_ticket || 0) + 1,
-        });
-      } else if (itemId === 'present_elf_ball') {
-        if (!profile.ownedBalls.includes('present_elf_ball')) {
-          profile.ownedBalls = [...profile.ownedBalls, 'present_elf_ball'];
+      } else if (itemId === 'santa_ball') {
+        if (!profile.ownedBalls.includes('santa_ball')) {
+          profile.ownedBalls = [...profile.ownedBalls, 'santa_ball'];
         }
         profile.ballCounts = {
           ...profile.ballCounts,
-          present_elf_ball: (profile.ballCounts.present_elf_ball || 0) + 1,
+          santa_ball: (profile.ballCounts.santa_ball || 0) + 1,
         };
-        if (!profile.ballLevels['present_elf_ball']) {
-          profile.ballLevels['present_elf_ball'] = 1;
+        if (!profile.ballLevels['santa_ball']) {
+          profile.ballLevels['santa_ball'] = 1;
         }
       }
       saveProfile(profile);
@@ -1840,177 +2014,305 @@ function renderShopScreen() {
   }
 }
 
-function renderEquipItemsPanel() {
-  if (!equipItemsPanel || !equipBoostGrid) return;
-  const activeCoin = normalizeActiveCoinBoost(profile.activeCoinBoost);
-  const activePresent = normalizeActivePresentBoost(profile.activePresentBoost);
-  if (equipActiveBoostBanner) {
-    const bannerHtml = [];
-    if (activeCoin) {
-      bannerHtml.push(`<span>🔥 発動中(コイン): <strong>${activeCoin.name}</strong>（×${activeCoin.multiplier} / 残り ${formatBoostRemainingTime(activeCoin.remainingMs)}）</span>`);
-    }
-    if (activePresent) {
-      bannerHtml.push(`<span>🎄 発動中(プレゼント): <strong>${activePresent.name}</strong>（×${activePresent.multiplier} / 残り ${formatBoostRemainingTime(activePresent.remainingMs)}）</span>`);
-    }
-    if (bannerHtml.length > 0) {
-      equipActiveBoostBanner.classList.remove('hidden');
-      equipActiveBoostBanner.innerHTML = bannerHtml.join('<br>');
+function setEquipItemDetailFeedback(message) {
+  if (!equipItemDetailFeedback) return;
+  if (!message) {
+    equipItemDetailFeedback.textContent = '';
+    equipItemDetailFeedback.classList.add('hidden');
+    return;
+  }
+  equipItemDetailFeedback.textContent = message;
+  equipItemDetailFeedback.classList.remove('hidden');
+}
+
+function closeEquipItemDetailModal({ playSound = true } = {}) {
+  if (!equipItemDetailModal || equipItemDetailModal.classList.contains('hidden')) return;
+  if (playSound) playClickSound(profile.volume);
+  activeEquipItemDetailId = null;
+  setEquipItemDetailFeedback('');
+  equipItemDetailModal.classList.add('hidden');
+}
+
+function openEquipItemDetailModal(entry) {
+  if (!equipItemDetailModal || !entry) return;
+  playOpenSound(profile.volume);
+  activeEquipItemDetailId = entry.id;
+  setEquipItemDetailFeedback('');
+  if (equipItemDetailName) equipItemDetailName.textContent = entry.name;
+  if (equipItemDetailIcon) equipItemDetailIcon.textContent = entry.icon;
+  if (equipItemDetailOwned) equipItemDetailOwned.textContent = `所持: ${entry.count}個`;
+  if (equipItemDetailDesc) equipItemDetailDesc.textContent = entry.description;
+  if (equipItemDetailSub) equipItemDetailSub.textContent = entry.subLabel || '';
+
+  if (equipItemDetailBadges) {
+    equipItemDetailBadges.innerHTML = '';
+    (entry.badges || []).forEach((badgeText, idx) => {
+      const span = document.createElement('span');
+      span.className = 'shop-item-badge';
+      if (entry.kind === 'boost' && idx === 1) {
+        span.classList.add('shop-item-badge-mult');
+      }
+      if (entry.kind === 'item' && entry.isEquipped && idx === 1) {
+        span.classList.add('equip-badge-active');
+      }
+      span.textContent = badgeText;
+      equipItemDetailBadges.appendChild(span);
+    });
+  }
+
+  if (equipItemDetailActionBtn) {
+    equipItemDetailActionBtn.textContent = entry.actionLabel;
+    equipItemDetailActionBtn.classList.remove('btn-green', 'btn-gold');
+    if (entry.kind === 'item') {
+      equipItemDetailActionBtn.classList.add(entry.isEquipped ? 'btn-gold' : 'btn-green');
     } else {
-      equipActiveBoostBanner.classList.add('hidden');
-      equipActiveBoostBanner.innerHTML = '';
+      equipItemDetailActionBtn.classList.add(entry.category === 'present' ? 'btn-green' : 'btn-gold');
     }
   }
 
-  const inventory = normalizeBoostInventory(profile.boostInventory);
-  equipBoostGrid.innerHTML = '';
-  SHOP_BOOST_LIST.forEach((item) => {
-    const ownedCount = inventory[item.id] || 0;
-    const card = document.createElement('div');
-    card.className = `shop-item-card ${item.id === 'normal_coin_boost' ? 'shop-item-card-normal' : ''}`.trim();
-    card.innerHTML = `
-      <div class="shop-item-head">
-        <div class="shop-item-title-group">
-          <span class="shop-item-icon" aria-hidden="true">🪙</span>
-          <div>
-            <h3 class="shop-item-name">${item.name}</h3>
-            <div class="shop-item-badges">
-              <span class="shop-item-badge">${item.durationLabel}</span>
-              <span class="shop-item-badge shop-item-badge-mult">コイン${item.multiplierLabel}</span>
-            </div>
-          </div>
-        </div>
-        <span class="shop-item-owned">所持: ${ownedCount}個</span>
-      </div>
-      <p class="shop-item-desc">${item.description}</p>
-      <div class="shop-item-footer">
-        <span class="shop-item-owned">ショップ価格: ${item.price.toLocaleString()} 🪙</span>
-        <button type="button" class="arcade-btn-sm btn-gold shop-buy-btn"${ownedCount <= 0 ? ' disabled' : ''}>使う</button>
-      </div>
-    `;
-    const useBtn = card.querySelector('.shop-buy-btn');
-    useBtn.addEventListener('click', () => {
-      const res = activateBoostItem(profile, item.id);
-      if (!res.ok) {
-        playErrorSound(profile.volume);
-        triggerShake(card);
-        showEquipFeedback(res.message);
-        return;
-      }
-      profile = {
-        ...profile,
-        boostInventory: res.boostInventory,
-        activeCoinBoost: res.activeCoinBoost,
-      };
-      saveProfile(profile);
-      playOpenSound(profile.volume);
-      renderHud();
-      renderEquipItemsPanel();
-      showEquipFeedback(
-        res.extended
-          ? `「${item.name}」の効果時間を延長しました！（残り ${formatBoostRemainingTime(res.activeCoinBoost.remainingMs)}）`
-          : `「${item.name}」を発動しました！試合中にコインが${item.multiplierLabel}になります`
-      );
-    });
-    equipBoostGrid.appendChild(card);
-  });
+  equipItemDetailModal.classList.remove('hidden');
+}
 
-  const presentItem = PRESENT_BOOST_ITEMS.normal_present_boost;
-  const presentCount = inventory[presentItem.id] || 0;
-  const presentCard = document.createElement('div');
-  presentCard.className = 'shop-item-card shop-item-card-normal';
-  presentCard.innerHTML = `
-    <div class="shop-item-head">
-      <div class="shop-item-title-group">
-        <span class="shop-item-icon" aria-hidden="true">🎄</span>
-        <div>
-          <h3 class="shop-item-name">${presentItem.name}</h3>
-          <div class="shop-item-badges">
-            <span class="shop-item-badge">${presentItem.durationLabel}</span>
-            <span class="shop-item-badge shop-item-badge-mult">プレゼント${presentItem.multiplierLabel}</span>
-          </div>
-        </div>
-      </div>
-      <span class="shop-item-owned">所持: ${presentCount}個</span>
-    </div>
-    <p class="shop-item-desc">${presentItem.description}</p>
-    <div class="shop-item-footer">
-      <span class="shop-item-owned">アドベント / クリスマスショップ</span>
-      <button type="button" class="arcade-btn-sm btn-green shop-buy-btn"${presentCount <= 0 ? ' disabled' : ''}>使う</button>
-    </div>
-  `;
-  const usePresentBtn = presentCard.querySelector('.shop-buy-btn');
-  usePresentBtn.addEventListener('click', () => {
-    const res = activatePresentBoostItem(profile, presentItem.id);
+function setCrateOpenFeedback(message) {
+  if (!crateOpenFeedback) return;
+  if (!message) {
+    crateOpenFeedback.textContent = '';
+    crateOpenFeedback.classList.add('hidden');
+    return;
+  }
+  crateOpenFeedback.textContent = message;
+  crateOpenFeedback.classList.remove('hidden');
+}
+
+function refreshCrateOpenModalUI() {
+  const owned = normalizeCrates(profile.crates)[CHRISTMAS_CRATE_ID] || 0;
+  if (crateOpenOwnedPill) {
+    crateOpenOwnedPill.textContent = `所持: ${owned}個`;
+  }
+  if (crateOpen1Btn) crateOpen1Btn.disabled = owned < 1;
+  if (crateOpen3Btn) crateOpen3Btn.disabled = owned < 3;
+  if (crateOpenAllBtn) crateOpenAllBtn.disabled = owned < 1;
+}
+
+function closeCrateOpenModal({ playSound = true } = {}) {
+  if (!crateOpenModal || crateOpenModal.classList.contains('hidden')) return;
+  if (playSound) playClickSound(profile.volume);
+  setCrateOpenFeedback('');
+  crateOpenModal.classList.add('hidden');
+}
+
+function openCrateOpenModal() {
+  if (!crateOpenModal) return;
+  playOpenSound(profile.volume);
+  setCrateOpenFeedback('');
+  if (crateResultSection) crateResultSection.classList.add('hidden');
+  if (crateResultGrid) crateResultGrid.innerHTML = '';
+  refreshCrateOpenModalUI();
+  crateOpenModal.classList.remove('hidden');
+}
+
+function handleOpenCrates(openRequest) {
+  const res = openChristmasCrates(profile, openRequest);
+  if (!res.ok) {
+    playErrorSound(profile.volume);
+    triggerShake(crateOpenModal?.querySelector('.modal-dialog'));
+    setCrateOpenFeedback(res.message);
+    refreshCrateOpenModalUI();
+    return;
+  }
+  profile = res.nextProfile;
+  saveProfile(profile);
+  playVictoryFanfare(profile.volume);
+  renderHud();
+  renderEquipScreen();
+  refreshCrateOpenModalUI();
+  setCrateOpenFeedback(res.message);
+
+  if (crateResultSection && crateResultGrid) {
+    crateResultSection.classList.remove('hidden');
+    crateResultGrid.innerHTML = '';
+
+    const entries =
+      res.pulledBallIds.length <= 10
+        ? res.pulledBallIds.map((ballId) => ({ ballId, count: 1 }))
+        : Object.entries(res.summaryCounts).map(([ballId, count]) => ({ ballId, count }));
+
+    entries.forEach(({ ballId, count }) => {
+      const rawBall = resolveBallSpec(ballId, BALL_CATALOG);
+      if (!rawBall) return;
+      const ball = getBallWithCurrentLevel(rawBall);
+      const footer = count > 1 ? `${ball.name} ×${count}` : ball.name;
+      const cardBtn = document.createElement('button');
+      const card = createBallCardHTML(ball, footer, { isCloned: false, showOriginalBadge: true });
+      cardBtn.type = 'button';
+      cardBtn.className = `ball-card ${ball.rarity === 'mythic' ? 'ball-card-mythic' : ''}`.trim();
+      cardBtn.style.background = card.bg;
+      cardBtn.setAttribute('aria-label', `${footer}（詳細を見る）`);
+      cardBtn.innerHTML = card.html;
+      cardBtn.addEventListener('click', () => openBallDetailModal(ball));
+      crateResultGrid.appendChild(cardBtn);
+    });
+  }
+}
+
+function handleEquipItemDetailAction() {
+  if (!activeEquipItemDetailId) return;
+  const entries = getOwnedEquipItemEntries(profile);
+  const entry = entries.find((item) => item.id === activeEquipItemDetailId);
+  if (!entry) {
+    closeEquipItemDetailModal({ playSound: false });
+    renderEquipItemsPanel();
+    return;
+  }
+
+  if (entry.kind === 'crate') {
+    closeEquipItemDetailModal({ playSound: false });
+    openCrateOpenModal();
+    return;
+  }
+
+  if (entry.kind === 'boost') {
+    const isPresent = entry.category === 'present';
+    const res = isPresent
+      ? activatePresentBoostItem(profile, entry.id)
+      : activateBoostItem(profile, entry.id);
     if (!res.ok) {
       playErrorSound(profile.volume);
-      triggerShake(presentCard);
-      showEquipFeedback(res.message);
+      triggerShake(equipItemDetailModal?.querySelector('.modal-dialog'));
+      setEquipItemDetailFeedback(res.message);
       return;
     }
     profile = {
       ...profile,
       boostInventory: res.boostInventory,
-      activePresentBoost: res.activePresentBoost,
+      ...(isPresent ? { activePresentBoost: res.activePresentBoost } : { activeCoinBoost: res.activeCoinBoost }),
     };
     saveProfile(profile);
     playOpenSound(profile.volume);
+    closeEquipItemDetailModal({ playSound: false });
     renderHud();
     renderEquipItemsPanel();
+    const activeState = isPresent ? res.activePresentBoost : res.activeCoinBoost;
+    const rewardTarget = isPresent ? 'プレゼント' : 'コイン';
+    const multText = entry.badges?.[1]?.replace(rewardTarget, '') || '';
     showEquipFeedback(
       res.extended
-        ? `「${presentItem.name}」の効果時間を延長しました！（残り ${formatBoostRemainingTime(res.activePresentBoost.remainingMs)}）`
-        : `「${presentItem.name}」を発動しました！試合中にプレゼントが${presentItem.multiplierLabel}になります`
+        ? `「${entry.name}」の効果時間を延長しました！（残り ${formatBoostRemainingTime(activeState.remainingMs)}）`
+        : `「${entry.name}」を発動しました！試合中に${rewardTarget}が${multText}になります`
     );
-  });
-  equipBoostGrid.appendChild(presentCard);
+    return;
+  }
 
-  const ownedItems = normalizeOwnedItems(profile.ownedItems);
-  const eveTicketCount = ownedItems.eve_ticket || 0;
-  const isEveTicketEquipped = hasEquippedItem(profile, 'eve_ticket');
-  const ticketCard = document.createElement('div');
-  ticketCard.className = 'shop-item-card';
-  ticketCard.innerHTML = `
-    <div class="shop-item-head">
-      <div class="shop-item-title-group">
-        <span class="shop-item-icon" aria-hidden="true">🎫</span>
-        <div>
-          <h3 class="shop-item-name">イブチケット</h3>
-          <div class="shop-item-badges">
-            <span class="shop-item-badge">限定アイテム</span>
-            <span class="shop-item-badge">${isEveTicketEquipped ? '装備中' : '未装備'}</span>
-          </div>
-        </div>
-      </div>
-      <span class="shop-item-owned">所持: ${eveTicketCount}個</span>
-    </div>
-    <p class="shop-item-desc">装備すると名前がクリスマスカラー（赤・緑）になります！</p>
-    <div class="shop-item-footer">
-      <span class="shop-item-owned">ネームカラーエフェクト</span>
-      <button type="button" class="arcade-btn-sm ${isEveTicketEquipped ? 'btn-gold' : 'btn-green'} shop-buy-btn"${eveTicketCount <= 0 ? ' disabled' : ''}>
-        ${isEveTicketEquipped ? '外す' : '装備する'}
-      </button>
-    </div>
-  `;
-  const toggleTicketBtn = ticketCard.querySelector('.shop-buy-btn');
-  toggleTicketBtn.addEventListener('click', () => {
-    const res = toggleEquipItem(profile, 'eve_ticket');
-    if (!res.ok) {
-      playErrorSound(profile.volume);
-      triggerShake(ticketCard);
-      showEquipFeedback(res.message);
-      return;
+  const res = toggleEquipItem(profile, entry.id);
+  if (!res.ok) {
+    playErrorSound(profile.volume);
+    triggerShake(equipItemDetailModal?.querySelector('.modal-dialog'));
+    setEquipItemDetailFeedback(res.message);
+    return;
+  }
+  profile = {
+    ...profile,
+    equippedItems: res.equippedItems,
+  };
+  saveProfile(profile);
+  playOpenSound(profile.volume);
+  closeEquipItemDetailModal({ playSound: false });
+  renderHud();
+  renderEquipItemsPanel();
+  showEquipFeedback(res.message);
+}
+
+function renderEquipItemsPanel() {
+  if (!equipItemsPanel || !equipBoostGrid) return;
+  const activeCoin = normalizeActiveCoinBoost(profile.activeCoinBoost);
+  const activePresent = normalizeActivePresentBoost(profile.activePresentBoost);
+  if (equipActiveBoostBanner) {
+    equipActiveBoostBanner.innerHTML = '';
+    const rows = [];
+    if (activeCoin) {
+      rows.push(`🔥 発動中(コイン): ${activeCoin.name}（×${activeCoin.multiplier} / 残り ${formatBoostRemainingTime(activeCoin.remainingMs)}）`);
     }
-    profile = {
-      ...profile,
-      equippedItems: res.equippedItems,
-    };
-    saveProfile(profile);
-    playOpenSound(profile.volume);
-    renderHud();
-    renderEquipItemsPanel();
-    showEquipFeedback(res.message);
+    if (activePresent) {
+      rows.push(`🎄 発動中(プレゼント): ${activePresent.name}（×${activePresent.multiplier} / 残り ${formatBoostRemainingTime(activePresent.remainingMs)}）`);
+    }
+    if (rows.length > 0) {
+      equipActiveBoostBanner.classList.remove('hidden');
+      rows.forEach((line, idx) => {
+        if (idx > 0) equipActiveBoostBanner.appendChild(document.createElement('br'));
+        const span = document.createElement('span');
+        span.textContent = line;
+        equipActiveBoostBanner.appendChild(span);
+      });
+    } else {
+      equipActiveBoostBanner.classList.add('hidden');
+    }
+  }
+
+  const ownedEntries = getOwnedEquipItemEntries(profile);
+  equipBoostGrid.innerHTML = '';
+
+  if (ownedEntries.length === 0) {
+    const emptyEl = document.createElement('div');
+    emptyEl.className = 'equip-owned-empty';
+    emptyEl.textContent = '現在所持しているアイテム・ブーストはありません。ショップやクリスマスイベントで手に入れよう！';
+    equipBoostGrid.appendChild(emptyEl);
+    return;
+  }
+
+  ownedEntries.forEach((entry) => {
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = [
+      'equip-owned-tile',
+      entry.kind === 'crate' ? 'is-crate' : '',
+      entry.category === 'present' ? 'is-present' : '',
+      entry.isEquipped ? 'is-equipped' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    tile.dataset.equipItemId = entry.id;
+
+    const iconEl = document.createElement('span');
+    iconEl.className = 'equip-owned-tile-icon';
+    iconEl.setAttribute('aria-hidden', 'true');
+    iconEl.textContent = entry.icon;
+
+    const infoEl = document.createElement('div');
+    infoEl.className = 'equip-owned-tile-info';
+
+    const nameEl = document.createElement('span');
+    nameEl.className = 'equip-owned-tile-name';
+    nameEl.textContent = entry.name;
+
+    const metaEl = document.createElement('div');
+    metaEl.className = 'equip-owned-tile-meta';
+
+    const countTag = document.createElement('span');
+    countTag.className = 'equip-owned-tile-count';
+    countTag.textContent = `所持 ${entry.count}個`;
+    metaEl.appendChild(countTag);
+
+    if (entry.isEquipped) {
+      const equippedTag = document.createElement('span');
+      equippedTag.className = 'equip-owned-tile-status';
+      equippedTag.textContent = '装備中';
+      metaEl.appendChild(equippedTag);
+    }
+
+    infoEl.appendChild(nameEl);
+    infoEl.appendChild(metaEl);
+    tile.appendChild(iconEl);
+    tile.appendChild(infoEl);
+
+    tile.addEventListener('click', () => {
+      if (entry.kind === 'crate') {
+        openCrateOpenModal();
+      } else {
+        openEquipItemDetailModal(entry);
+      }
+    });
+    equipBoostGrid.appendChild(tile);
   });
-  equipBoostGrid.appendChild(ticketCard);
 }
 
 function renderEquipScreen() {
@@ -2070,7 +2372,7 @@ function renderEquipScreen() {
         isCloned: Boolean(ball.isCloned || isClonedBallId(ball.id)),
       });
       slotBtn.type = 'button';
-      slotBtn.className = 'ball-card';
+      slotBtn.className = `ball-card ${ball.rarity === 'mythic' ? 'ball-card-mythic' : ''}`.trim();
       slotBtn.style.background = card.bg;
       slotBtn.setAttribute(
         'aria-label',
@@ -2139,7 +2441,7 @@ function renderEquipScreen() {
         isCloned: Boolean(ball.isCloned || isClonedBallId(ballId)),
       });
       cardBtn.type = 'button';
-      cardBtn.className = `ball-card ${isEquipped && !isLevelupMode ? 'ball-card-equipped-highlight' : ''}`;
+      cardBtn.className = `ball-card ${ball.rarity === 'mythic' ? 'ball-card-mythic' : ''} ${isEquipped && !isLevelupMode ? 'ball-card-equipped-highlight' : ''}`.trim();
       cardBtn.style.background = card.bg;
       cardBtn.setAttribute('aria-pressed', String(isEquipped));
       cardBtn.setAttribute(
@@ -2209,6 +2511,8 @@ function createUnitInstance(ball, uid) {
     hp: scaled.hp,
     baseAtk: scaled.atk,
     atk: scaled.atk,
+    multiHitCount: getAttackMultiHitCount(ball),
+    weaponType: typeof ball.weaponType === 'string' ? ball.weaponType : '',
     attributes: Array.isArray(ball.attributes) ? [...ball.attributes] : [],
     piercing: Boolean(ball.piercing),
     isPhysical: ball.isPhysical !== false,
@@ -2219,6 +2523,11 @@ function createUnitInstance(ball, uid) {
     spearTriggered: false,
     isWall: false,
     isFlower: false,
+    isPresentStack: false,
+    presentQueue: [],
+    presentFrontTurnCounter: 0,
+    spawnedByUid: '',
+    blizzardCharge: 0,
     growthStage: 'none',
     flowerSpawned: false,
     attacksMade: 0,
@@ -2230,6 +2539,8 @@ function createUnitInstance(ball, uid) {
     shieldHp: 0,
     atkBuffTurns: 0,
     atkBuffMultiplier: 1,
+    presentAtkBuff: false,
+    presentMaxHpBoosted: false,
     chillGauge: 0,
     frostFreezeTurns: 0,
     yellowSynergyActive: Boolean(ball.yellowSynergyActive),
@@ -2397,7 +2708,7 @@ function loadActiveBattleSnapshot() {
 function applyYellowLaserSynergyToTeam(team) {
   if (!Array.isArray(team) || !hasRedLaserSynergyInTeam(team)) return;
   for (const unit of team) {
-    if (!unit || unit.isWall || unit.isFlower) continue;
+    if (!unit || unit.isWall || unit.isFlower || unit.isPresentStack) continue;
     if (getBaseBallId(unit.ballId) === 'yellow_laser_ball' && !unit.yellowSynergyActive) {
       unit.maxHp = roundStat(unit.maxHp * 1.5);
       unit.hp = unit.maxHp;
@@ -2426,11 +2737,36 @@ function initBattleState(mode = 'vs', startWave = 1) {
   });
   applyYellowLaserSynergyToTeam(playerTeam);
 
+  const isChristmasEasy = mode === 'xmas_easy';
+  const isChristmasNormal = mode === 'xmas_normal';
+  const isChristmasHard = mode === 'xmas_hard';
+  const isChristmasBattle = isChristmasEasy || isChristmasNormal || isChristmasHard;
   let enemyTeam;
   if (isEndless) {
     const waveSpecs = buildEndlessEnemySpecs(resolvedStartWave, BALL_CATALOG, { partySize: 1 });
     enemyTeam = waveSpecs.map((spec, idx) =>
       createUnitInstance(spec, `e_w${resolvedStartWave}_${idx}`)
+    );
+  } else if (isChristmasEasy) {
+    const easySpecs = [
+      ...Array(4).fill(BALL_CATALOG.snow_ball),
+      ...Array(4).fill(BALL_CATALOG.snow_sponge_ball),
+    ];
+    enemyTeam = easySpecs.map((spec, idx) =>
+      createUnitInstance({ ...spec, level: 1 }, `e_xmas_e_${idx}`)
+    );
+  } else if (isChristmasNormal) {
+    const normalSpecs = [
+      ...Array(6).fill({ ...BALL_CATALOG.snow_sponge_ball, level: 25 }),
+      ...Array(2).fill({ ...BALL_CATALOG.icicle_ball, level: 15 }),
+    ];
+    enemyTeam = normalSpecs.map((spec, idx) =>
+      createUnitInstance(spec, `e_xmas_n_${idx}`)
+    );
+  } else if (isChristmasHard) {
+    const hardSpecs = Array(8).fill({ ...BALL_CATALOG.blizzard_ball, level: 10 });
+    enemyTeam = hardSpecs.map((spec, idx) =>
+      createUnitInstance(spec, `e_xmas_h_${idx}`)
     );
   } else {
     enemyTeam = playerTeam.map((playerUnit, idx) => {
@@ -2454,7 +2790,9 @@ function initBattleState(mode = 'vs', startWave = 1) {
 
   battleState = {
     sessionId: battleSessionCounter,
+    battleMode: mode,
     isEndless,
+    isChristmasBattle,
     wave: resolvedStartWave,
     startWave: resolvedStartWave,
     initialPlayerRoster: isEndless ? initialPlayerRoster : [],
@@ -2464,6 +2802,7 @@ function initBattleState(mode = 'vs', startWave = 1) {
     typedIndex: 0,
     ...createInitialTypingComboState(),
     turn: 'player',
+    blizzardActionMode: 'attack',
     isResolvingTurn: false,
     rewardClaimed: false,
   };
@@ -2594,6 +2933,52 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
           : `<span class="battle-unit-status-chip battle-chip-titan">捕食 ${eatCharge}/5</span>`
       );
     }
+    if (baseId === 'icicle_ball') {
+      const icicleStep = unit.turnCounter % 3;
+      chips.push(
+        icicleStep === 2
+          ? '<span class="battle-unit-status-chip battle-chip-icicle">次 つらら!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-icicle">つらら ${icicleStep}/3</span>`
+      );
+    }
+    if (baseId === 'blizzard_ball') {
+      const bCharge = Math.max(0, Number(unit.blizzardCharge) || 0);
+      chips.push(
+        bCharge >= BLIZZARD_CHARGE_MAX
+          ? '<span class="battle-unit-status-chip battle-chip-blizzard-ready">次 ふぶき!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-blizzard">吹雪 ${bCharge}/${BLIZZARD_CHARGE_MAX}</span>`
+      );
+    }
+    if (baseId === 'christmas_tree_ball') {
+      const pStep = unit.turnCounter % 2;
+      chips.push(
+        pStep === 1
+          ? '<span class="battle-unit-status-chip battle-chip-tree-present">次 🎁出現!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-tree-present">🎁出現 ${pStep}/2</span>`
+      );
+    }
+    if (baseId === 'present_elf_ball') {
+      const gStep = unit.turnCounter % 3;
+      chips.push(
+        gStep === 2
+          ? '<span class="battle-unit-status-chip battle-chip-tree-present">次 🎁!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-tree-present">🎁 ${gStep}/3</span>`
+      );
+    }
+    if (unit.presentAtkBuff) {
+      chips.push('<span class="battle-unit-status-chip battle-chip-atk-buff">🎁攻×1.35</span>');
+    }
+    if (unit.isPresentStack && Array.isArray(unit.presentQueue) && unit.presentQueue.length > 0) {
+      const frontColor = unit.presentQueue[0];
+      const fTurn = Math.max(0, Number(unit.presentFrontTurnCounter) || 0);
+      if (frontColor === 'red') {
+        chips.push(`<span class="battle-unit-status-chip battle-chip-burn">赤 火 ${fTurn % 3}/3</span>`);
+      } else if (frontColor === 'blue') {
+        chips.push(`<span class="battle-unit-status-chip battle-chip-ice">青 凍 ${fTurn % 3}/3</span>`);
+      } else if (frontColor === 'yellow') {
+        chips.push(`<span class="battle-unit-status-chip battle-chip-stun">黄 痺 ${fTurn % 4}/4</span>`);
+      }
+    }
     if (unit.isHardened) {
       chips.push('<span class="battle-unit-status-chip battle-chip-shield">固まる</span>');
     }
@@ -2697,12 +3082,26 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
   }
 
   const effectiveAtk = getEffectiveUnitAtk(unit);
+  const presentQueueHtml =
+    !unit.dead && unit.isPresentStack && Array.isArray(unit.presentQueue) && unit.presentQueue.length > 0
+      ? `<div class="present-stack-queue-bar" aria-label="プレゼント塊 ${unit.presentQueue.length}個">${unit.presentQueue
+          .map(
+            (color, idx) =>
+              `<span class="present-color-pip present-color-pip-${color} ${idx === 0 ? 'is-front' : ''}"></span>`
+          )
+          .join('')}<span class="present-stack-count">×${unit.presentQueue.length}</span></div>`
+      : '';
+  const unitSvgHtml =
+    unit.isPresentStack && Array.isArray(unit.presentQueue)
+      ? getPresentBoxSvg(unit.presentQueue[0] || 'red')
+      : unit.svg;
 
   wrapper.innerHTML = `
     ${statusTag ? `<span class="battle-unit-front-tag">${statusTag}</span>` : ''}
     ${chips.length > 0 ? `<div class="battle-unit-status-row">${chips.join('')}</div>` : ''}
+    ${presentQueueHtml}
     <div class="battle-unit-sprite-wrap" role="img" aria-label="${unit.name}">
-      ${unit.svg}
+      ${unitSvgHtml}
       ${persistentOverlays.join('')}
     </div>
     <div class="battle-stat-plate">
@@ -2946,6 +3345,44 @@ function renderBattleHudStrip() {
       'typing-shield-emblem-critical',
       isActive && shieldNum === 1
     );
+  }
+
+  if (blizzardModePanel) {
+    const frontAttacker = findFrontAttacker(battleState.playerTeam);
+    const showBlizzard =
+      currentScreen === 'battle' &&
+      battleState.turn !== 'finished' &&
+      isFrontBlizzardBall(battleState.playerTeam);
+    blizzardModePanel.classList.toggle('hidden', !showBlizzard);
+    if (showBlizzard && frontAttacker) {
+      const charge = Math.max(0, Math.min(BLIZZARD_CHARGE_MAX, Number(frontAttacker.blizzardCharge) || 0));
+      const isReady = charge >= BLIZZARD_CHARGE_MAX;
+      if (battleState.blizzardActionMode !== 'charge') {
+        battleState.blizzardActionMode = 'attack';
+      }
+      const mode = battleState.blizzardActionMode;
+      blizzardModePanel.classList.toggle('is-storm-ready', isReady);
+      if (blizzardChargePill) {
+        blizzardChargePill.textContent = `${charge}/${BLIZZARD_CHARGE_MAX}`;
+        blizzardChargePill.classList.toggle('is-ready', isReady);
+      }
+      if (blizzardModeBtns) {
+        blizzardModeBtns.classList.toggle('hidden', isReady);
+      }
+      if (blizzardStormReadyNote) {
+        blizzardStormReadyNote.classList.toggle('hidden', !isReady);
+      }
+      if (blizzardModeAttackBtn) {
+        blizzardModeAttackBtn.classList.toggle('is-active-attack', mode === 'attack');
+        blizzardModeAttackBtn.setAttribute('aria-pressed', String(mode === 'attack'));
+        blizzardModeAttackBtn.disabled = isReady;
+      }
+      if (blizzardModeChargeBtn) {
+        blizzardModeChargeBtn.classList.toggle('is-active-charge', mode === 'charge');
+        blizzardModeChargeBtn.setAttribute('aria-pressed', String(mode === 'charge'));
+        blizzardModeChargeBtn.disabled = isReady;
+      }
+    }
   }
 }
 
@@ -3581,6 +4018,8 @@ function openBattleResultModal(didWin) {
     openPartyBattleResultModal(didWin);
     return;
   }
+  const xmasDiff = battleState.battleMode || 'xmas_easy';
+  const isChristmasBattle = Boolean(battleState.isChristmasBattle || xmasDiff.startsWith('xmas_'));
   const isEndless = Boolean(battleState.isEndless);
   const achievedWave = isEndless ? Math.max(1, Number(battleState.wave) || 1) : 1;
   battleState.turn = 'finished';
@@ -3597,10 +4036,32 @@ function openBattleResultModal(didWin) {
 
   let earnedCoins = 0;
   let boostMultiplierUsed = 1;
+  let earnedPresents = 0;
+  let presentBoostMultUsed = 1;
   if (isEndless) {
     recordAndSubmitEndlessWave(achievedWave);
     saveProfile(profile);
     playKnockoutSound(profile.volume);
+  } else if (isChristmasBattle) {
+    if (didWin) {
+      let basePresents = XMAS_EASY_CLEAR_PRESENTS;
+      if (xmasDiff === 'xmas_normal') basePresents = XMAS_NORMAL_CLEAR_PRESENTS;
+      if (xmasDiff === 'xmas_hard') basePresents = XMAS_HARD_CLEAR_PRESENTS;
+
+      const boosted = applyPresentBoostMultiplier(basePresents, profile.activePresentBoost);
+      earnedPresents = boosted.totalPresents;
+      presentBoostMultUsed = boosted.multiplier;
+      if (hasSantaBallInTeam(profile.equippedBalls)) {
+        earnedPresents = Math.round(earnedPresents * 1.2);
+      }
+      profile.presents = (profile.presents || 0) + earnedPresents;
+      saveProfile(profile);
+      renderHud();
+      playVictoryFanfare(profile.volume);
+    } else {
+      saveProfile(profile);
+      playKnockoutSound(profile.volume);
+    }
   } else if (didWin) {
     profile = {
       ...profile,
@@ -3611,6 +4072,9 @@ function openBattleResultModal(didWin) {
       const boosted = applyCoinBoostMultiplier(baseCoins, profile.activeCoinBoost);
       earnedCoins = boosted.totalCoins;
       boostMultiplierUsed = boosted.multiplier;
+      if (hasSantaBallInTeam(profile.equippedBalls)) {
+        earnedCoins = Math.round(earnedCoins * 1.2);
+      }
       profile.coins = (profile.coins || 0) + earnedCoins;
     }
     saveProfile(profile);
@@ -3621,12 +4085,17 @@ function openBattleResultModal(didWin) {
     playKnockoutSound(profile.volume);
   }
 
+  const diffLabel = xmasDiff === 'xmas_hard' ? 'ハード' : xmasDiff === 'xmas_normal' ? 'ノーマル' : 'イージー';
   battleResultSummary.textContent = isEndless
     ? `到達Wave: Wave ${achievedWave} / 自己ベスト: Wave ${profile.endlessBestWave || achievedWave} / 入力単語数: ${battleState.wordsCompleted}語`
-    : `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${battleState.maxMultiplierReached.toFixed(1)}${didWin && earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙${boostMultiplierUsed > 1 ? ` (×${boostMultiplierUsed})` : ''}` : ''}`;
+    : isChristmasBattle
+      ? didWin
+        ? `クリスマスバトル（${diffLabel}）勝利！ / 獲得プレゼント: +${earnedPresents.toLocaleString()} 🎁${presentBoostMultUsed > 1 ? ` (×${presentBoostMultUsed})` : ''} / 入力単語数: ${battleState.wordsCompleted}語`
+        : `クリスマスバトル（${diffLabel}）敗北... もう一度挑戦してみよう！ / 入力単語数: ${battleState.wordsCompleted}語`
+      : `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${battleState.maxMultiplierReached.toFixed(1)}${didWin && earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙${boostMultiplierUsed > 1 ? ` (×${boostMultiplierUsed})` : ''}` : ''}`;
   renderBoostTimerWidget();
 
-  if (!isEndless && didWin) {
+  if (!isEndless && !isChristmasBattle && didWin) {
     battleRewardSection.classList.remove('hidden');
     battleRewardClaimedMsg.classList.add('hidden');
     battleRetryBtn.classList.add('hidden');
@@ -3640,7 +4109,7 @@ function openBattleResultModal(didWin) {
       const btn = document.createElement('button');
       const card = createBallCardHTML(ball, ball.name, { isCloned: false, showOriginalBadge: true });
       btn.type = 'button';
-      btn.className = 'ball-card';
+      btn.className = `ball-card ${ball.rarity === 'mythic' ? 'ball-card-mythic' : ''}`.trim();
       btn.style.background = card.bg;
       btn.setAttribute('aria-label', `${ball.name}を受け取る`);
       btn.innerHTML = card.html;
@@ -3682,7 +4151,7 @@ function openBattleResultModal(didWin) {
     battleRewardSection.classList.add('hidden');
     battleRewardGrid.innerHTML = '';
     battleRewardClaimedMsg.classList.add('hidden');
-    battleRetryBtn.textContent = isEndless ? 'もう一度挑戦' : 'もう一度戦う';
+    battleRetryBtn.textContent = (isEndless || isChristmasBattle) ? 'もう一度挑戦' : 'もう一度戦う';
     battleRetryBtn.classList.remove('hidden');
     battleResultEquipBtn.classList.add('hidden');
     battleResultHomeBtn.classList.remove('hidden');
@@ -3709,7 +4178,11 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
   unit.eatenByUid = '';
   unit.eatenDigestDmg = 0;
 
-  if (unit.isWall) return;
+  if (unit.isPresentStack) {
+    syncPresentStackAfterDamage(unit);
+  }
+
+  if (unit.isWall || unit.isPresentStack) return;
 
   const baseId = getBaseBallId(unit.ballId);
 
@@ -3732,6 +4205,20 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
     unit.revived = true;
     unit.dead = false;
     unit.hp = roundStat(unit.maxHp / 2);
+    renderBattleUnits();
+    playHealSound(profile.volume);
+    spawnUnitFxOverlay(unit.uid, 'heal');
+    showUnitImpactAndPopup(unit.uid, `復活! HP ${formatStat(unit.hp)}`, 'battle-float-heal', false);
+    return;
+  }
+
+  // Snow Sponge Ball once-per-battle revive at 25% max HP
+  if (baseId === 'snow_sponge_ball' && !unit.revived) {
+    await battleDelay(260);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    unit.revived = true;
+    unit.dead = false;
+    unit.hp = computeSnowSpongeReviveHp(unit.maxHp);
     renderBattleUnits();
     playHealSound(profile.volume);
     spawnUnitFxOverlay(unit.uid, 'heal');
@@ -3765,6 +4252,9 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
       for (const strike of strikes) {
         const target = strike.target;
         const dmgRes = applyDamageWithShield(target, strike.damage);
+        if (target.isPresentStack && !target.dead && Array.isArray(target.presentQueue) && target.presentQueue.length > 0) {
+          target.svg = getPresentBoxSvg(target.presentQueue[0]);
+        }
         if (dmgRes.died) {
           anyKilled = true;
           defeatedTargets.push(target);
@@ -3818,6 +4308,9 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
         isPiercing: false,
       });
       const blastRes = applyDamageWithShield(blastTarget, boomDmg);
+      if (blastTarget.isPresentStack && !blastTarget.dead && Array.isArray(blastTarget.presentQueue) && blastTarget.presentQueue.length > 0) {
+        blastTarget.svg = getPresentBoxSvg(blastTarget.presentQueue[0]);
+      }
       if (blastRes.died) {
         playKnockoutSound(profile.volume);
       } else {
@@ -3909,7 +4402,15 @@ function promptMagicianSpellChoice(sessionId) {
   });
 }
 
-async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker, typingMultiplier, sessionId) {
+async function executeUnitTurn(
+  attacker,
+  ownTeam,
+  defenderTeam,
+  isPlayerAttacker,
+  typingMultiplier,
+  sessionId,
+  { actionMode = 'attack' } = {}
+) {
   attacker.isHardened = false;
 
   // Start-of-turn Burn / Ice / Frost Freeze / Stun status ticks
@@ -4052,6 +4553,20 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
     }
   }
 
+  // Snow Sponge Ball: every 5 turns freezes the enemy for 1 turn
+  if (shouldTriggerSnowSpongeFreeze(attacker)) {
+    const freezeTarget = findFrontTarget(defenderTeam);
+    if (freezeTarget && !freezeTarget.dead) {
+      applySnowSpongeFreeze(freezeTarget, 1);
+      renderBattleUnits();
+      playOpenSound(profile.volume);
+      spawnUnitFxOverlay(freezeTarget.uid, 'ice-freeze');
+      showUnitImpactAndPopup(freezeTarget.uid, '凍結 (1ターン)!', 'battle-float-ice', false);
+      await battleDelay(320);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    }
+  }
+
   // Axe Ball: every 4th turn grants 1.75x damage buff for 2 turns
   if (baseId === 'axe_ball') {
     const axeRes = resolveAxeBuffOnTurn(attacker);
@@ -4111,6 +4626,11 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
       await battleDelay(230);
       if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
 
+      for (const hit of spikeRes.targetHits) {
+        if (hit.target?.isPresentStack && !hit.died && hit.target.presentQueue?.length > 0) {
+          hit.target.svg = getPresentBoxSvg(hit.target.presentQueue[0]);
+        }
+      }
       const anyDied = spikeRes.targetHits.some((h) => h.died);
       if (anyDied) {
         playKnockoutSound(profile.volume);
@@ -4139,8 +4659,98 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
     }
   }
 
-  const defender = findFrontTarget(defenderTeam);
-  if (!defender) return;
+  // Present Elf Ball: every 3 turns gives a random present gift
+  if (shouldTriggerPresentBox(attacker)) {
+    const giftRes = resolvePresentBoxGift(attacker, ownTeam, { isPlayerAttacker });
+    renderBattleUnits();
+    playHealSound(profile.volume);
+    spawnUnitFxOverlay(attacker.uid, 'heal');
+    showUnitImpactAndPopup(attacker.uid, giftRes.label || 'プレゼント箱!', 'battle-float-heal', false);
+    await battleDelay(280);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+  }
+
+  // Christmas Tree Ball: every 2 turns spawns/stacks a random colored Present chunk behind itself
+  if (shouldTriggerChristmasTreePresent(attacker)) {
+    const color = pickRandomPresentColor();
+    const spawnRes = addOrStackPresentBehindTree(attacker, ownTeam, color);
+    if (spawnRes.stackUnit) {
+      spawnRes.stackUnit.svg = getPresentBoxSvg(spawnRes.stackUnit.presentQueue?.[0] || color);
+      const colorJa = color === 'red' ? '赤' : color === 'blue' ? '青' : '黄';
+      renderBattleUnits();
+      playHealSound(profile.volume);
+      spawnUnitFxOverlay(spawnRes.stackUnit.uid, 'heal');
+      showUnitImpactAndPopup(
+        attacker.uid,
+        spawnRes.stacked ? `プレゼント塊+${colorJa}!` : `🎁プレゼント塊(${colorJa})出現!`,
+        'battle-float-heal',
+        false
+      );
+      await battleDelay(300);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    }
+  }
+
+  // Present Stack chunk: front color skill activates on turn interval
+  if (attacker.isPresentStack) {
+    attacker.presentFrontTurnCounter = (Number(attacker.presentFrontTurnCounter) || 0) + 1;
+    const presentSkill = shouldTriggerPresentColorSkill(attacker);
+    if (presentSkill.triggered) {
+      const skillTarget = findFrontTarget(defenderTeam);
+      if (skillTarget && !skillTarget.dead) {
+        applyPresentColorSkillToTarget(presentSkill, skillTarget);
+        renderBattleUnits();
+        playOpenSound(profile.volume);
+        if (presentSkill.effect === 'burn') {
+          spawnUnitFxOverlay(skillTarget.uid, 'burn-burst');
+        } else if (presentSkill.effect === 'freeze') {
+          spawnUnitFxOverlay(skillTarget.uid, 'ice-freeze');
+        } else if (presentSkill.effect === 'stun') {
+          spawnThunderBoltFx(skillTarget.uid);
+          spawnUnitFxOverlay(skillTarget.uid, 'thunder-burst');
+        }
+        showUnitImpactAndPopup(
+          skillTarget.uid,
+          presentSkill.label,
+          presentSkill.effect === 'burn'
+            ? 'battle-float-fire'
+            : presentSkill.effect === 'freeze'
+              ? 'battle-float-ice'
+              : 'battle-float-thunder',
+          false
+        );
+        await battleDelay(280);
+        if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+      }
+    }
+  }
+
+  const initialDefender = findFrontTarget(defenderTeam);
+  if (!initialDefender) return;
+
+  // Blizzard Ball: Charge mode adds +1 charge and skips normal attack
+  if (
+    baseId === 'blizzard_ball' &&
+    isPlayerAttacker &&
+    actionMode === 'charge' &&
+    (Number(attacker.blizzardCharge) || 0) < BLIZZARD_CHARGE_MAX
+  ) {
+    attacker.blizzardCharge = Math.min(BLIZZARD_CHARGE_MAX, (Number(attacker.blizzardCharge) || 0) + 1);
+    renderBattleUnits();
+    renderBattleHudStrip();
+    playOpenSound(profile.volume);
+    spawnUnitFxOverlay(attacker.uid, 'charge-flare', 'blue');
+    showUnitImpactAndPopup(
+      attacker.uid,
+      attacker.blizzardCharge >= BLIZZARD_CHARGE_MAX
+        ? `ふぶき準備OK! (${attacker.blizzardCharge}/${BLIZZARD_CHARGE_MAX})`
+        : `チャージ ${attacker.blizzardCharge}/${BLIZZARD_CHARGE_MAX}`,
+      'battle-float-ice',
+      false
+    );
+    await battleDelay(320);
+    return;
+  }
 
   // Grass Ball miss debuff check
   if (attacker.missDebuffTurns > 0) {
@@ -4154,6 +4764,7 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
         attacker.atkBuffTurns -= 1;
         if (attacker.atkBuffTurns === 0) attacker.atkBuffMultiplier = 1;
       }
+      consumePresentAtkBuff(attacker);
       const attEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${attacker.uid}"]`);
       if (attEl) {
         attEl.classList.add(isPlayerAttacker ? 'battle-unit-lunge-left' : 'battle-unit-lunge-right');
@@ -4162,9 +4773,107 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
       if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
       renderBattleUnits();
       playErrorSound(profile.volume);
-      showUnitImpactAndPopup(defender.uid, 'MISS!', 'battle-float-miss', false);
+      showUnitImpactAndPopup(initialDefender.uid, 'MISS!', 'battle-float-miss', false);
       return;
     }
+  }
+
+  // Blizzard Ball: when charge >= 4, next completed word triggers 2-target AoE "ふぶき" and resets charge to 0
+  if (baseId === 'blizzard_ball' && (Number(attacker.blizzardCharge) || 0) >= BLIZZARD_CHARGE_MAX) {
+    attacker.blizzardCharge = 0;
+    if (isPlayerAttacker && battleState) {
+      battleState.blizzardActionMode = 'attack';
+    }
+    attacker.attacksMade += 1;
+    const eatenMult = (attacker.eatenTurns || 0) > 0 ? 0.5 : 1;
+    const hadAtkDebuff = attacker.atkDebuffTurns > 0;
+    const turnAtkDebuffMult = hadAtkDebuff ? attacker.atkMultiplier : 1;
+    const hadAtkBuff = (attacker.atkBuffTurns || 0) > 0;
+    const turnAtkBuffMult = hadAtkBuff ? Number(attacker.atkBuffMultiplier) || AXE_BUFF_MULTIPLIER : 1;
+    const hadPresentAtkBuff = Boolean(attacker.presentAtkBuff);
+    const turnPresentAtkMult = hadPresentAtkBuff ? PRESENT_ATK_BUFF_MULTIPLIER : 1;
+
+    if (hadAtkDebuff) {
+      attacker.atkDebuffTurns -= 1;
+      if (attacker.atkDebuffTurns === 0) attacker.atkMultiplier = 1;
+    }
+    if (hadAtkBuff) {
+      attacker.atkBuffTurns -= 1;
+      if (attacker.atkBuffTurns === 0) attacker.atkBuffMultiplier = 1;
+    }
+    if (hadPresentAtkBuff) {
+      consumePresentAtkBuff(attacker);
+    }
+
+    const stormTargets = findFrontTwoTargets(defenderTeam);
+    const attEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${attacker.uid}"]`);
+    if (attEl) {
+      attEl.classList.add(isPlayerAttacker ? 'battle-unit-lunge-left' : 'battle-unit-lunge-right');
+    }
+    for (const t of stormTargets) {
+      spawnProjectileFx(isPlayerAttacker, 'ice', attacker.uid, t.uid);
+    }
+    await battleDelay(260);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+
+    const stormOutcomes = [];
+    const defeatedTargets = [];
+    for (let tIdx = 0; tIdx < stormTargets.length; tIdx += 1) {
+      const target = stormTargets[tIdx];
+      let dmg =
+        attacker.atk *
+        (isPlayerAttacker ? typingMultiplier : 1) *
+        eatenMult *
+        turnAtkDebuffMult *
+        turnAtkBuffMult *
+        turnPresentAtkMult *
+        BLIZZARD_AOE_MULTIPLIER;
+      let wasHalved = false;
+      if (target.isHardened) {
+        dmg *= 0.5;
+        wasHalved = true;
+      }
+      dmg = roundStat(dmg);
+      resolveParryOnDefender(target, dmg, { isPhysical: false, isPiercing: false });
+      const hitRes = applyDamageWithShield(target, dmg);
+      if (target.isPresentStack && !hitRes.died && target.presentQueue?.length > 0) {
+        target.svg = getPresentBoxSvg(target.presentQueue[0]);
+      }
+      let freezeApplied = false;
+      if (tIdx === 0 && !hitRes.died) {
+        target.frostFreezeTurns = Math.max(Number(target.frostFreezeTurns) || 0, BLIZZARD_FREEZE_TURNS);
+        freezeApplied = true;
+      }
+      if (hitRes.died) defeatedTargets.push(target);
+      stormOutcomes.push({ target, hitRes, wasHalved, freezeApplied });
+    }
+
+    playAttackHitSound(profile.volume, true);
+    if (defeatedTargets.length > 0) {
+      playKnockoutSound(profile.volume);
+    }
+    renderBattleUnits();
+    renderBattleHudStrip();
+    showUnitImpactAndPopup(attacker.uid, '❄️ ふぶき発動!', 'battle-float-ice', false);
+    for (const { target, hitRes, wasHalved, freezeApplied } of stormOutcomes) {
+      showUnitImpactAndPopup(
+        target.uid,
+        `-${formatStat(hitRes.totalDamage)} (ふぶき!)${wasHalved ? ' (半減)' : ''}`,
+        'battle-float-ice',
+        true,
+        'blizzard-storm'
+      );
+      if (freezeApplied && !target.dead) {
+        spawnUnitFxOverlay(target.uid, 'ice-freeze');
+        showUnitImpactAndPopup(target.uid, `凍結 (${BLIZZARD_FREEZE_TURNS}ターン)!`, 'battle-float-ice', false);
+      }
+    }
+    for (const deadTarget of defeatedTargets) {
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+      await handleUnitDefeat(deadTarget, ownTeam, defenderTeam, sessionId);
+    }
+    await battleDelay(240);
+    return;
   }
 
   const willCastMagicianSpell = shouldTriggerMagicianSpell(attacker);
@@ -4185,56 +4894,52 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
   }
 
   const willTitanEat = shouldTriggerTitanEat(attacker);
+  const isIcicleAttack = shouldTriggerIcicleAttack(attacker);
   attacker.attacksMade += 1;
   const eatenMult = (attacker.eatenTurns || 0) > 0 ? 0.5 : 1;
-  let dmg = attacker.atk * eatenMult * (isPlayerAttacker ? typingMultiplier : 1);
+  const hadAtkDebuff = attacker.atkDebuffTurns > 0;
+  const turnAtkDebuffMult = hadAtkDebuff ? attacker.atkMultiplier : 1;
+  const hadAtkBuff = (attacker.atkBuffTurns || 0) > 0;
+  const turnAtkBuffMult = hadAtkBuff ? Number(attacker.atkBuffMultiplier) || AXE_BUFF_MULTIPLIER : 1;
+  const hadPresentAtkBuff = Boolean(attacker.presentAtkBuff);
+  const turnPresentAtkMult = hadPresentAtkBuff ? PRESENT_ATK_BUFF_MULTIPLIER : 1;
 
-  if (attacker.atkDebuffTurns > 0) {
-    dmg *= attacker.atkMultiplier;
+  let isLaserShot = false;
+  if (baseId === 'laser_ball' && attacker.laserCharged) {
+    attacker.laserCharged = false;
+    isLaserShot = true;
+  }
+  const laserMult = isLaserShot ? 2.5 : 1;
+  const isRedLaserShot = baseId === 'red_laser_ball';
+  const isYellowLaserShot = baseId === 'yellow_laser_ball';
+  const isYellowThunderLaser = shouldTriggerYellowLaserStun(attacker);
+  const isFrostShot = baseId === 'frost_ball';
+  const isAssaultRifle = baseId === 'present_elf_ball' || attacker.weaponType === 'assault_rifle';
+
+  let isRubberCrit = false;
+  if (baseId === 'rubber_ball' && attacker.attacksMade % 2 === 0) {
+    isRubberCrit = true;
+  }
+  const rubberMult = isRubberCrit ? 1.5 : 1;
+  const spellMult = chosenSpell ? chosenSpell.atkMultiplier : 1;
+  const isSuperJump = baseId === 'super_ball' && attacker.attacksMade % 3 === 0;
+  const isBushAttack = baseId === 'grass_ball' && attacker.turnCounter % 4 === 0;
+
+  if (hadAtkDebuff) {
     attacker.atkDebuffTurns -= 1;
     if (attacker.atkDebuffTurns === 0) {
       attacker.atkMultiplier = 1;
     }
   }
-
-  if ((attacker.atkBuffTurns || 0) > 0) {
-    dmg *= Number(attacker.atkBuffMultiplier) || AXE_BUFF_MULTIPLIER;
+  if (hadAtkBuff) {
     attacker.atkBuffTurns -= 1;
     if (attacker.atkBuffTurns === 0) {
       attacker.atkBuffMultiplier = 1;
     }
   }
-
-  let isLaserShot = false;
-  if (baseId === 'laser_ball' && attacker.laserCharged) {
-    attacker.laserCharged = false;
-    dmg *= 2.5;
-    isLaserShot = true;
+  if (hadPresentAtkBuff) {
+    consumePresentAtkBuff(attacker);
   }
-  const isRedLaserShot = baseId === 'red_laser_ball';
-  const isYellowLaserShot = baseId === 'yellow_laser_ball';
-  const isYellowThunderLaser = shouldTriggerYellowLaserStun(attacker);
-  const isFrostShot = baseId === 'frost_ball';
-
-  let isRubberCrit = false;
-  if (baseId === 'rubber_ball' && attacker.attacksMade % 2 === 0) {
-    dmg *= 1.5;
-    isRubberCrit = true;
-  }
-
-  if (chosenSpell) {
-    dmg *= chosenSpell.atkMultiplier;
-  }
-
-  const isSuperJump = baseId === 'super_ball' && attacker.attacksMade % 3 === 0;
-  const isBushAttack = baseId === 'grass_ball' && attacker.turnCounter % 4 === 0;
-
-  let wasHalved = false;
-  if (defender.isHardened) {
-    dmg *= 0.5;
-    wasHalved = true;
-  }
-  dmg = roundStat(dmg);
 
   const fxSpec = getAttackFxSpec({
     ballId: attacker.ballId,
@@ -4243,203 +4948,270 @@ async function executeUnitTurn(attacker, ownTeam, defenderTeam, isPlayerAttacker
     isYellowLaserShot,
     isYellowThunderLaser,
     isFrostShot,
+    isIcicleAttack,
     chosenSpell,
     isSuperJump,
     isTitanEat: willTitanEat,
   });
 
-  if (fxSpec.kind === 'titan_eat') {
-    await playTitanDrillEatFx(attacker.uid, defender.uid, isPlayerAttacker, sessionId);
-  } else {
-    const attackerEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${attacker.uid}"]`);
-    if (attackerEl) {
-      if (fxSpec.kind === 'laser_beam') {
-        attackerEl.classList.add(
-          isPlayerAttacker ? 'battle-unit-laser-recoil-left' : 'battle-unit-laser-recoil-right'
-        );
-      } else if (isSuperJump) {
-        attackerEl.classList.add(
-          isPlayerAttacker ? 'battle-unit-super-jump-left' : 'battle-unit-super-jump-right'
-        );
-      } else {
-        attackerEl.classList.add(
-          isPlayerAttacker ? 'battle-unit-lunge-left' : 'battle-unit-lunge-right'
-        );
-      }
-    }
-
-    if (fxSpec.kind === 'laser_beam') {
-      spawnLaserBeamFx(attacker.uid, defender.uid, fxSpec.beamVariant);
-      if (fxSpec.useThunderBolt) {
-        spawnThunderBoltFx(defender.uid);
-      }
-    } else if (fxSpec.useThunderBolt) {
-      spawnThunderBoltFx(defender.uid);
-    } else {
-      spawnProjectileFx(isPlayerAttacker, fxSpec.projectileVariant || 'normal', attacker.uid, defender.uid);
-    }
-
-    await battleDelay(fxSpec.castDelayMs);
-  }
-  if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-
-  // Sword Ball 4th-incoming-attack Parry check (invalid against piercing or non-physical attacks like Laser / Magician spells)
   const attackIsPhysical = chosenSpell ? false : attacker.isPhysical !== false;
-  const parryResult = resolveParryOnDefender(defender, dmg, {
-    isPhysical: attackIsPhysical,
-    isPiercing: Boolean(attacker.piercing),
-  });
+  const multiHitCount = getAttackMultiHitCount(attacker);
 
-  if (parryResult.parried) {
-    const reflectedDmg = parryResult.reflectedDamage;
-    const reflectRes = applyDamageWithShield(attacker, reflectedDmg);
-    if (reflectRes.died) {
-      playKnockoutSound(profile.volume);
-    } else {
-      playOpenSound(profile.volume);
+  for (let shotIndex = 0; shotIndex < multiHitCount; shotIndex += 1) {
+    if (attacker.dead) break;
+    const defender = findFrontTarget(defenderTeam);
+    if (!defender) break;
+
+    let dmg =
+      attacker.atk *
+      (isPlayerAttacker ? typingMultiplier : 1) *
+      eatenMult *
+      turnAtkDebuffMult *
+      turnAtkBuffMult *
+      turnPresentAtkMult *
+      laserMult *
+      rubberMult *
+      spellMult;
+
+    let wasHalved = false;
+    if (defender.isHardened) {
+      dmg *= 0.5;
+      wasHalved = true;
     }
+    dmg = roundStat(dmg);
+
+    if (fxSpec.kind === 'titan_eat') {
+      await playTitanDrillEatFx(attacker.uid, defender.uid, isPlayerAttacker, sessionId);
+    } else {
+      const attackerEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${attacker.uid}"]`);
+      if (attackerEl) {
+        if (fxSpec.kind === 'laser_beam') {
+          attackerEl.classList.add(
+            isPlayerAttacker ? 'battle-unit-laser-recoil-left' : 'battle-unit-laser-recoil-right'
+          );
+        } else if (isSuperJump) {
+          attackerEl.classList.add(
+            isPlayerAttacker ? 'battle-unit-super-jump-left' : 'battle-unit-super-jump-right'
+          );
+        } else {
+          attackerEl.classList.add(
+            isPlayerAttacker ? 'battle-unit-lunge-left' : 'battle-unit-lunge-right'
+          );
+        }
+      }
+
+      if (fxSpec.kind === 'laser_beam') {
+        spawnLaserBeamFx(attacker.uid, defender.uid, fxSpec.beamVariant);
+        if (fxSpec.useThunderBolt) {
+          spawnThunderBoltFx(defender.uid);
+        }
+      } else if (fxSpec.useThunderBolt) {
+        spawnThunderBoltFx(defender.uid);
+      } else {
+        spawnProjectileFx(isPlayerAttacker, fxSpec.projectileVariant || 'normal', attacker.uid, defender.uid);
+      }
+
+      await battleDelay(fxSpec.castDelayMs);
+    }
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+
+    const parryResult = resolveParryOnDefender(defender, dmg, {
+      isPhysical: attackIsPhysical,
+      isPiercing: Boolean(attacker.piercing),
+    });
+
+    if (parryResult.parried) {
+      const reflectedDmg = parryResult.reflectedDamage;
+      const reflectRes = applyDamageWithShield(attacker, reflectedDmg);
+      if (attacker.isPresentStack && !attacker.dead && attacker.presentQueue?.length > 0) {
+        attacker.svg = getPresentBoxSvg(attacker.presentQueue[0]);
+      }
+      if (reflectRes.died) {
+        playKnockoutSound(profile.volume);
+      } else {
+        playOpenSound(profile.volume);
+      }
+      renderBattleUnits();
+      spawnUnitFxOverlay(defender.uid, 'parry-slash');
+      spawnProjectileFx(!isPlayerAttacker, 'parry', defender.uid, attacker.uid);
+      showUnitImpactAndPopup(defender.uid, 'パリィ!', 'battle-float-parry', false);
+      showUnitImpactAndPopup(
+        attacker.uid,
+        `-${formatStat(reflectRes.totalDamage)} (パリィ返し!)`,
+        'battle-float-dmg',
+        true,
+        'parry'
+      );
+      if (attacker.dead) {
+        await handleUnitDefeat(attacker, defenderTeam, ownTeam, sessionId);
+        break;
+      }
+      continue;
+    }
+
+    const hitDmgRes = applyDamageWithShield(defender, dmg);
+    if (defender.isPresentStack && !hitDmgRes.died && defender.presentQueue?.length > 0) {
+      defender.svg = getPresentBoxSvg(defender.presentQueue[0]);
+    }
+    let chillRes = null;
+    if (!hitDmgRes.died) {
+      if (isSuperJump) {
+        defender.atkDebuffTurns = 2;
+        defender.atkMultiplier = 0.75;
+      }
+      if (isIcicleAttack) {
+        applyIcicleAttackDebuffs(defender);
+      }
+      if (isBushAttack) {
+        defender.missDebuffTurns = 2;
+      }
+      if (chosenSpell) {
+        if (chosenSpell.burnTurns > 0) defender.burnTurns = chosenSpell.burnTurns;
+        if (chosenSpell.iceTurns > 0) defender.iceTurns = chosenSpell.iceTurns;
+        if (chosenSpell.stunTurns > 0) defender.stunTurns = chosenSpell.stunTurns;
+      }
+      if (isYellowThunderLaser) {
+        defender.stunTurns = Math.max(defender.stunTurns || 0, 1);
+      }
+      if (isFrostShot) {
+        chillRes = applyFrostChillOnHit(defender);
+      }
+    }
+
+    const isStrongHit =
+      (isPlayerAttacker && typingMultiplier > 1) ||
+      isLaserShot ||
+      isRedLaserShot ||
+      isYellowLaserShot ||
+      isYellowThunderLaser ||
+      isIcicleAttack ||
+      Boolean(chillRes?.frozeTriggered) ||
+      Boolean(chosenSpell) ||
+      isRubberCrit ||
+      isSuperJump ||
+      isBushAttack;
+    playAttackHitSound(profile.volume, isStrongHit);
+
+    if (defender.dead) {
+      playKnockoutSound(profile.volume);
+    }
+
     renderBattleUnits();
-    spawnUnitFxOverlay(defender.uid, 'parry-slash');
-    spawnProjectileFx(!isPlayerAttacker, 'parry', defender.uid, attacker.uid);
-    showUnitImpactAndPopup(defender.uid, 'パリィ!', 'battle-float-parry', false);
+
+    if (chosenSpell && !defender.dead) {
+      if (chosenSpell.id === 'fire') spawnUnitFxOverlay(defender.uid, 'burn-burst');
+      else if (chosenSpell.id === 'ice') spawnUnitFxOverlay(defender.uid, 'ice-burst');
+      else if (chosenSpell.id === 'thunder') spawnUnitFxOverlay(defender.uid, 'thunder-burst');
+    } else if (isYellowThunderLaser && !defender.dead) {
+      spawnUnitFxOverlay(defender.uid, 'thunder-burst');
+    } else if (isIcicleAttack && !defender.dead) {
+      spawnUnitFxOverlay(defender.uid, 'ice-burst');
+    }
+
+    let dmgLabel = `-${formatStat(hitDmgRes.totalDamage)}`;
+    if (isLaserShot) dmgLabel += ' (レーザー2.5倍!)';
+    else if (isRedLaserShot) dmgLabel += ' (赤レーザー!)';
+    else if (isYellowThunderLaser) dmgLabel += ' (雷レーザー!)';
+    else if (isYellowLaserShot) dmgLabel += ' (黄レーザー!)';
+    else if (isIcicleAttack) dmgLabel += ' (つららアタック!)';
+    else if (isAssaultRifle) dmgLabel += ` (${shotIndex + 1}/${multiHitCount})`;
+    else if (chosenSpell) dmgLabel += ` (${chosenSpell.label}!)`;
+    else if (isRubberCrit) dmgLabel += ' (1.5倍!)';
+    else if (isPlayerAttacker && typingMultiplier > 1) dmgLabel += ` (×${typingMultiplier.toFixed(1)})`;
+    if (wasHalved) dmgLabel += ' (半減)';
+
+    const dmgPopupClass = isLaserShot
+      ? 'battle-float-laser'
+      : isRedLaserShot
+        ? 'battle-float-red-laser'
+        : isYellowLaserShot || isYellowThunderLaser
+          ? 'battle-float-thunder'
+          : isFrostShot || isIcicleAttack
+            ? 'battle-float-ice'
+            : chosenSpell
+              ? chosenSpell.id === 'fire'
+                ? 'battle-float-fire'
+                : chosenSpell.id === 'ice'
+                  ? 'battle-float-ice'
+                  : 'battle-float-thunder'
+              : isStrongHit
+                ? 'battle-float-crit'
+                : 'battle-float-dmg';
+
+    showUnitImpactAndPopup(defender.uid, dmgLabel, dmgPopupClass, true, fxSpec.burstVariant);
+
+    if (parryResult.bypassedByPierce) {
+      spawnUnitFxOverlay(defender.uid, 'parry-pierce');
+      showUnitImpactAndPopup(defender.uid, '貫通! パリィ無効', 'battle-float-laser', false);
+    } else if (!defender.dead && isIcicleAttack) {
+      showUnitImpactAndPopup(defender.uid, 'スタン(1T) & 攻75%(2T)!', 'battle-float-ice', false);
+    } else if (!defender.dead && isYellowThunderLaser) {
+      showUnitImpactAndPopup(defender.uid, 'スタン (1ターン)!', 'battle-float-thunder', false);
+    } else if (!defender.dead && chosenSpell) {
+      if (chosenSpell.id === 'fire') {
+        showUnitImpactAndPopup(defender.uid, '火状態 (2ターン)!', 'battle-float-fire', false);
+      } else if (chosenSpell.id === 'ice') {
+        showUnitImpactAndPopup(defender.uid, '氷状態 (3ターン)!', 'battle-float-ice', false);
+      } else if (chosenSpell.id === 'thunder') {
+        showUnitImpactAndPopup(defender.uid, 'スタン (1ターン)!', 'battle-float-thunder', false);
+      }
+    } else if (!defender.dead && isFrostShot && chillRes) {
+      if (chillRes.frozeTriggered) {
+        spawnUnitFxOverlay(defender.uid, 'ice-freeze');
+        showUnitImpactAndPopup(defender.uid, '寒気MAX! 凍結(2T)!', 'battle-float-ice', false);
+      } else if (chillRes.applied) {
+        spawnUnitFxOverlay(defender.uid, 'frost-chill');
+        showUnitImpactAndPopup(defender.uid, `寒気 ${Math.round(chillRes.chillGauge * 100)}%`, 'battle-float-ice', false);
+      } else if (chillRes.blockedByFreeze) {
+        showUnitImpactAndPopup(defender.uid, '凍結中(寒気無効)', 'battle-float-ice', false);
+      }
+    } else if (!defender.dead && isSuperJump) {
+      showUnitImpactAndPopup(defender.uid, '特大ジャンプ! 攻75%', 'battle-float-debuff', false);
+    } else if (!defender.dead && isBushAttack) {
+      showUnitImpactAndPopup(defender.uid, 'しげみ! 命中50%', 'battle-float-heal', false);
+    }
+
+    if (defender.isPresentStack && hitDmgRes.poppedPresentColors?.length > 0 && !defender.dead) {
+      showUnitImpactAndPopup(defender.uid, 'プレゼント交代!', 'battle-float-shield', false);
+    }
+
+    if (defender.dead) {
+      await handleUnitDefeat(defender, ownTeam, defenderTeam, sessionId);
+    } else if (willTitanEat) {
+      const swallowRes = applySwallowToUnit(defender, attacker, 2);
+      if (swallowRes.applied) {
+        renderBattleUnits();
+        playTitanEatSound(profile.volume);
+        showUnitImpactAndPopup(attacker.uid, 'ドリル捕食!', 'battle-float-titan', false);
+        showUnitImpactAndPopup(
+          defender.uid,
+          `食べた! (${swallowRes.turns}T捕食・攻50%)`,
+          'battle-float-titan',
+          true,
+          'titan-eat'
+        );
+        await battleDelay(280);
+      }
+    }
+  }
+
+  // Snow Ball: each attack costs 25% of max HP
+  if (baseId === 'snow_ball' && !attacker.dead) {
+    const recoilDmg = computeSnowBallRecoilDamage(attacker.maxHp);
+    const recoilRes = applyDamageWithShield(attacker, recoilDmg);
+    renderBattleUnits();
+    playAttackHitSound(profile.volume, false);
     showUnitImpactAndPopup(
       attacker.uid,
-      `-${formatStat(reflectRes.totalDamage)} (パリィ返し!)`,
+      `-${formatStat(recoilRes.totalDamage)} (反動25%)`,
       'battle-float-dmg',
-      true,
-      'parry'
+      true
     );
+    await battleDelay(280);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
     if (attacker.dead) {
+      playKnockoutSound(profile.volume);
       await handleUnitDefeat(attacker, defenderTeam, ownTeam, sessionId);
-    }
-    return;
-  }
-
-  const hitDmgRes = applyDamageWithShield(defender, dmg);
-  let chillRes = null;
-  if (!hitDmgRes.died) {
-    if (isSuperJump) {
-      defender.atkDebuffTurns = 2;
-      defender.atkMultiplier = 0.75;
-    }
-    if (isBushAttack) {
-      defender.missDebuffTurns = 2;
-    }
-    if (chosenSpell) {
-      if (chosenSpell.burnTurns > 0) defender.burnTurns = chosenSpell.burnTurns;
-      if (chosenSpell.iceTurns > 0) defender.iceTurns = chosenSpell.iceTurns;
-      if (chosenSpell.stunTurns > 0) defender.stunTurns = chosenSpell.stunTurns;
-    }
-    if (isYellowThunderLaser) {
-      defender.stunTurns = Math.max(defender.stunTurns || 0, 1);
-    }
-    if (isFrostShot) {
-      chillRes = applyFrostChillOnHit(defender);
-    }
-  }
-
-  const isStrongHit =
-    (isPlayerAttacker && typingMultiplier > 1) ||
-    isLaserShot ||
-    isRedLaserShot ||
-    isYellowLaserShot ||
-    isYellowThunderLaser ||
-    Boolean(chillRes?.frozeTriggered) ||
-    Boolean(chosenSpell) ||
-    isRubberCrit ||
-    isSuperJump ||
-    isBushAttack;
-  playAttackHitSound(profile.volume, isStrongHit);
-
-  if (defender.dead) {
-    playKnockoutSound(profile.volume);
-  }
-
-  renderBattleUnits();
-
-  if (chosenSpell && !defender.dead) {
-    if (chosenSpell.id === 'fire') spawnUnitFxOverlay(defender.uid, 'burn-burst');
-    else if (chosenSpell.id === 'ice') spawnUnitFxOverlay(defender.uid, 'ice-burst');
-    else if (chosenSpell.id === 'thunder') spawnUnitFxOverlay(defender.uid, 'thunder-burst');
-  } else if (isYellowThunderLaser && !defender.dead) {
-    spawnUnitFxOverlay(defender.uid, 'thunder-burst');
-  }
-
-  let dmgLabel = `-${formatStat(hitDmgRes.totalDamage)}`;
-  if (isLaserShot) dmgLabel += ' (レーザー2.5倍!)';
-  else if (isRedLaserShot) dmgLabel += ' (赤レーザー!)';
-  else if (isYellowThunderLaser) dmgLabel += ' (雷レーザー!)';
-  else if (isYellowLaserShot) dmgLabel += ' (黄レーザー!)';
-  else if (chosenSpell) dmgLabel += ` (${chosenSpell.label}!)`;
-  else if (isRubberCrit) dmgLabel += ' (1.5倍!)';
-  else if (isPlayerAttacker && typingMultiplier > 1) dmgLabel += ` (×${typingMultiplier.toFixed(1)})`;
-  if (wasHalved) dmgLabel += ' (半減)';
-
-  const dmgPopupClass = isLaserShot
-    ? 'battle-float-laser'
-    : isRedLaserShot
-      ? 'battle-float-red-laser'
-      : isYellowLaserShot || isYellowThunderLaser
-        ? 'battle-float-thunder'
-        : isFrostShot
-          ? 'battle-float-ice'
-          : chosenSpell
-            ? chosenSpell.id === 'fire'
-              ? 'battle-float-fire'
-              : chosenSpell.id === 'ice'
-                ? 'battle-float-ice'
-                : 'battle-float-thunder'
-            : isStrongHit
-              ? 'battle-float-crit'
-              : 'battle-float-dmg';
-
-  showUnitImpactAndPopup(defender.uid, dmgLabel, dmgPopupClass, true, fxSpec.burstVariant);
-
-  if (parryResult.bypassedByPierce) {
-    spawnUnitFxOverlay(defender.uid, 'parry-pierce');
-    showUnitImpactAndPopup(defender.uid, '貫通! パリィ無効', 'battle-float-laser', false);
-  } else if (!defender.dead && isYellowThunderLaser) {
-    showUnitImpactAndPopup(defender.uid, 'スタン (1ターン)!', 'battle-float-thunder', false);
-  } else if (!defender.dead && chosenSpell) {
-    if (chosenSpell.id === 'fire') {
-      showUnitImpactAndPopup(defender.uid, '火状態 (2ターン)!', 'battle-float-fire', false);
-    } else if (chosenSpell.id === 'ice') {
-      showUnitImpactAndPopup(defender.uid, '氷状態 (3ターン)!', 'battle-float-ice', false);
-    } else if (chosenSpell.id === 'thunder') {
-      showUnitImpactAndPopup(defender.uid, 'スタン (1ターン)!', 'battle-float-thunder', false);
-    }
-  } else if (!defender.dead && isFrostShot && chillRes) {
-    if (chillRes.frozeTriggered) {
-      spawnUnitFxOverlay(defender.uid, 'ice-freeze');
-      showUnitImpactAndPopup(defender.uid, '寒気MAX! 凍結(2T)!', 'battle-float-ice', false);
-    } else if (chillRes.applied) {
-      spawnUnitFxOverlay(defender.uid, 'frost-chill');
-      showUnitImpactAndPopup(defender.uid, `寒気 ${Math.round(chillRes.chillGauge * 100)}%`, 'battle-float-ice', false);
-    } else if (chillRes.blockedByFreeze) {
-      showUnitImpactAndPopup(defender.uid, '凍結中(寒気無効)', 'battle-float-ice', false);
-    }
-  } else if (!defender.dead && isSuperJump) {
-    showUnitImpactAndPopup(defender.uid, '特大ジャンプ! 攻75%', 'battle-float-debuff', false);
-  } else if (!defender.dead && isBushAttack) {
-    showUnitImpactAndPopup(defender.uid, 'しげみ! 命中50%', 'battle-float-heal', false);
-  }
-
-  if (defender.dead) {
-    await handleUnitDefeat(defender, ownTeam, defenderTeam, sessionId);
-  } else if (willTitanEat) {
-    const swallowRes = applySwallowToUnit(defender, attacker, 2);
-    if (swallowRes.applied) {
-      renderBattleUnits();
-      playTitanEatSound(profile.volume);
-      showUnitImpactAndPopup(attacker.uid, 'ドリル捕食!', 'battle-float-titan', false);
-      showUnitImpactAndPopup(
-        defender.uid,
-        `食べた! (${swallowRes.turns}T捕食・攻50%)`,
-        'battle-float-titan',
-        true,
-        'titan-eat'
-      );
-      await battleDelay(280);
     }
   }
 }
@@ -4483,7 +5255,7 @@ async function advanceSoloEndlessWave(sessionId) {
     });
   } else {
     battleState.playerTeam = battleState.playerTeam
-      .filter((u) => u && !u.isWall && !u.isFlower)
+      .filter((u) => u && !u.isWall && !u.isFlower && !u.isPresentStack)
       .map((u) => createUnitInstance({ ...(resolveBallSpec(u.ballId, BALL_CATALOG) || BALL_CATALOG[DEFAULT_BALL_ID]), level: u.level }, u.uid));
   }
   applyYellowLaserSynergyToTeam(battleState.playerTeam);
@@ -4492,6 +5264,7 @@ async function advanceSoloEndlessWave(sessionId) {
   battleState.enemyTeam = waveSpecs.map((spec, idx) => createUnitInstance(spec, `e_w${nextWave}_${idx}`));
   applyYellowLaserSynergyToTeam(battleState.enemyTeam);
   battleState.turn = 'player';
+  battleState.blizzardActionMode = 'attack';
   battleState.currentWord = pickNextWord(battleState.currentWord?.romaji || null);
   battleState.typedIndex = 0;
   Object.assign(battleState, resetTypingComboForNewWave(battleState));
@@ -4513,13 +5286,15 @@ async function resolveCombatRound(typingMultiplier) {
   // 1. Player Front Non-Wall Ball Turn (ally front unit can still move/attack past a summoned wall or swallowed unit)
   const playerFront = findFrontAttacker(battleState.playerTeam);
   if (playerFront && battleState.enemyTeam.some((u) => !u.dead)) {
+    const actionMode = battleState.blizzardActionMode === 'charge' ? 'charge' : 'attack';
     await executeUnitTurn(
       playerFront,
       battleState.playerTeam,
       battleState.enemyTeam,
       true,
       typingMultiplier,
-      sessionId
+      sessionId,
+      { actionMode }
     );
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
     await runBenchBandageHealing(battleState.playerTeam, playerFront, sessionId);
@@ -4633,6 +5408,10 @@ async function resolveOneShotMistakeDefeat(unit, sessionId) {
 
 function hydratePartyUnitSvg(unit) {
   if (!unit) return unit;
+  if (unit.isPresentStack) {
+    const frontColor = Array.isArray(unit.presentQueue) && unit.presentQueue.length > 0 ? unit.presentQueue[0] : 'red';
+    return { ...unit, svg: getPresentBoxSvg(frontColor) };
+  }
   const resolved = resolveBallSpec(unit.ballId, BALL_CATALOG);
   const svg = unit.isWall
     ? WOOD_WALL_SVG
@@ -4887,6 +5666,14 @@ async function animatePartyRoundEvents(payload) {
           target.hp = hit.hp;
           target.shieldHp = hit.remainingShield ?? 0;
           target.dead = Boolean(hit.died);
+          if (Array.isArray(hit.targetPresentQueue)) {
+            target.presentQueue = [...hit.targetPresentQueue];
+            target.atk = hit.targetAtk ?? target.atk;
+            target.presentFrontTurnCounter = hit.targetPresentFrontTurnCounter ?? 0;
+            if (!target.dead && target.presentQueue.length > 0) {
+              target.svg = getPresentBoxSvg(target.presentQueue[0]);
+            }
+          }
           if (hit.died) anyKilled = true;
         }
       }
@@ -4902,6 +5689,177 @@ async function animatePartyRoundEvents(payload) {
           'battle-float-crit',
           true
         );
+      }
+      await battleDelay(240);
+      continue;
+    }
+
+    if (ev.type === 'snow_sponge_freeze') {
+      const target = findPartyLocalUnit(ev.defenderUid);
+      if (target) {
+        target.frostFreezeTurns = Math.max(Number(target.frostFreezeTurns) || 0, ev.turns || 1);
+      }
+      renderBattleUnits();
+      playOpenSound(profile.volume);
+      spawnUnitFxOverlay(ev.defenderUid, 'ice-freeze');
+      showUnitImpactAndPopup(ev.defenderUid, `凍結 (${ev.turns || 1}ターン)!`, 'battle-float-ice', false);
+      await battleDelay(280);
+      continue;
+    }
+
+    if (ev.type === 'present_box_gift') {
+      for (const upd of ev.updatedAllies || []) {
+        const ally = findPartyLocalUnit(upd.uid);
+        if (ally) {
+          if (typeof upd.shieldHp === 'number') ally.shieldHp = upd.shieldHp;
+          if (typeof upd.maxHp === 'number') ally.maxHp = upd.maxHp;
+          if (typeof upd.hp === 'number') ally.hp = upd.hp;
+          if (typeof upd.presentAtkBuff === 'boolean') ally.presentAtkBuff = upd.presentAtkBuff;
+          if (typeof upd.presentMaxHpBoosted === 'boolean') ally.presentMaxHpBoosted = upd.presentMaxHpBoosted;
+        }
+      }
+      renderBattleUnits();
+      playHealSound(profile.volume);
+      spawnUnitFxOverlay(ev.attackerUid, 'heal');
+      showUnitImpactAndPopup(ev.attackerUid, ev.label || 'プレゼント箱!', 'battle-float-heal', false);
+      await battleDelay(260);
+      continue;
+    }
+
+    if (ev.type === 'christmas_present_spawn' && ev.stackUnit) {
+      const treeUnit = findPartyLocalUnit(ev.treeUid);
+      const hydratedStack = hydratePartyUnitSvg(ev.stackUnit);
+      if (treeUnit) {
+        const team = battleState.playerTeam.includes(treeUnit)
+          ? battleState.playerTeam
+          : battleState.enemyTeam;
+        const existingIdx = team.findIndex((u) => u.uid === hydratedStack.uid);
+        if (existingIdx >= 0) {
+          team[existingIdx] = { ...team[existingIdx], ...hydratedStack };
+        } else {
+          const treeIdx = team.indexOf(treeUnit);
+          team.splice(treeIdx >= 0 ? treeIdx + 1 : team.length, 0, hydratedStack);
+        }
+      }
+      const colorJa = ev.color === 'red' ? '赤' : ev.color === 'blue' ? '青' : '黄';
+      renderBattleUnits();
+      playHealSound(profile.volume);
+      spawnUnitFxOverlay(hydratedStack.uid, 'heal');
+      showUnitImpactAndPopup(
+        ev.treeUid,
+        ev.stacked ? `プレゼント塊+${colorJa}!` : `🎁プレゼント塊(${colorJa})出現!`,
+        'battle-float-heal',
+        false
+      );
+      await battleDelay(280);
+      continue;
+    }
+
+    if (ev.type === 'present_stack_skill') {
+      const stackUnit = findPartyLocalUnit(ev.unitUid);
+      if (stackUnit) {
+        stackUnit.presentFrontTurnCounter = ev.frontTurnCounter ?? stackUnit.presentFrontTurnCounter ?? 0;
+      }
+      const target = findPartyLocalUnit(ev.targetUid);
+      if (target) {
+        if (typeof ev.targetBurnTurns === 'number') target.burnTurns = ev.targetBurnTurns;
+        if (typeof ev.targetFrostFreezeTurns === 'number') target.frostFreezeTurns = ev.targetFrostFreezeTurns;
+        if (typeof ev.targetStunTurns === 'number') target.stunTurns = ev.targetStunTurns;
+      }
+      renderBattleUnits();
+      playOpenSound(profile.volume);
+      if (ev.effect === 'burn') spawnUnitFxOverlay(ev.targetUid, 'burn-burst');
+      else if (ev.effect === 'freeze') spawnUnitFxOverlay(ev.targetUid, 'ice-freeze');
+      else if (ev.effect === 'stun') {
+        spawnThunderBoltFx(ev.targetUid);
+        spawnUnitFxOverlay(ev.targetUid, 'thunder-burst');
+      }
+      showUnitImpactAndPopup(
+        ev.targetUid,
+        ev.label || 'プレゼント効果!',
+        ev.effect === 'burn' ? 'battle-float-fire' : ev.effect === 'freeze' ? 'battle-float-ice' : 'battle-float-thunder',
+        false
+      );
+      await battleDelay(260);
+      continue;
+    }
+
+    if (ev.type === 'blizzard_charge') {
+      const unit = findPartyLocalUnit(ev.unitUid);
+      if (unit) {
+        unit.blizzardCharge = ev.charge ?? Math.min(BLIZZARD_CHARGE_MAX, (Number(unit.blizzardCharge) || 0) + 1);
+      }
+      renderBattleUnits();
+      renderBattleHudStrip();
+      playOpenSound(profile.volume);
+      spawnUnitFxOverlay(ev.unitUid, 'charge-flare', 'blue');
+      showUnitImpactAndPopup(
+        ev.unitUid,
+        (ev.charge || 0) >= (ev.maxCharge || BLIZZARD_CHARGE_MAX)
+          ? `ふぶき準備OK! (${ev.charge}/${ev.maxCharge || BLIZZARD_CHARGE_MAX})`
+          : `チャージ ${ev.charge}/${ev.maxCharge || BLIZZARD_CHARGE_MAX}`,
+        'battle-float-ice',
+        false
+      );
+      await battleDelay(300);
+      continue;
+    }
+
+    if (ev.type === 'blizzard_storm') {
+      const attacker = findPartyLocalUnit(ev.attackerUid);
+      if (attacker) {
+        attacker.blizzardCharge = 0;
+        attacker.attacksMade = (attacker.attacksMade || 0) + 1;
+      }
+      if (ev.isPlayerAttacker && battleState) {
+        battleState.blizzardActionMode = 'attack';
+      }
+      const attEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${ev.attackerUid}"]`);
+      if (attEl) {
+        attEl.classList.add(ev.isPlayerAttacker ? 'battle-unit-lunge-left' : 'battle-unit-lunge-right');
+      }
+      for (const hit of ev.hits || []) {
+        spawnProjectileFx(ev.isPlayerAttacker, 'ice', ev.attackerUid, hit.targetUid);
+      }
+      await battleDelay(ev.fxSpec?.castDelayMs || 250);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+
+      let anyKilled = false;
+      for (const hit of ev.hits || []) {
+        const target = findPartyLocalUnit(hit.targetUid);
+        if (target) {
+          target.hp = hit.defenderHp;
+          target.shieldHp = hit.defenderShieldHp ?? 0;
+          target.frostFreezeTurns = hit.defenderFrostFreezeTurns ?? target.frostFreezeTurns ?? 0;
+          target.dead = Boolean(hit.defenderDead);
+          if (Array.isArray(hit.defenderPresentQueue)) {
+            target.presentQueue = [...hit.defenderPresentQueue];
+            target.atk = hit.defenderAtk ?? target.atk;
+            target.presentFrontTurnCounter = hit.defenderPresentFrontTurnCounter ?? 0;
+            if (!target.dead && target.presentQueue.length > 0) {
+              target.svg = getPresentBoxSvg(target.presentQueue[0]);
+            }
+          }
+          if (hit.defenderDead) anyKilled = true;
+        }
+      }
+      playAttackHitSound(profile.volume, true);
+      if (anyKilled) playKnockoutSound(profile.volume);
+      renderBattleUnits();
+      renderBattleHudStrip();
+      showUnitImpactAndPopup(ev.attackerUid, '❄️ ふぶき発動!', 'battle-float-ice', false);
+      for (const hit of ev.hits || []) {
+        showUnitImpactAndPopup(
+          hit.targetUid,
+          `-${formatStat(hit.dmg)} (ふぶき!)${hit.wasHalved ? ' (半減)' : ''}`,
+          'battle-float-ice',
+          true,
+          'blizzard-storm'
+        );
+        if (hit.freezeApplied && !hit.defenderDead) {
+          spawnUnitFxOverlay(hit.targetUid, 'ice-freeze');
+          showUnitImpactAndPopup(hit.targetUid, `凍結 (${BLIZZARD_FREEZE_TURNS}ターン)!`, 'battle-float-ice', false);
+        }
       }
       await battleDelay(240);
       continue;
@@ -5027,6 +5985,14 @@ async function animatePartyRoundEvents(payload) {
           attacker.hp = ev.attackerHp;
           attacker.shieldHp = ev.attackerShieldHp ?? attacker.shieldHp ?? 0;
           attacker.dead = ev.attackerDead;
+          if (Array.isArray(ev.attackerPresentQueue)) {
+            attacker.presentQueue = [...ev.attackerPresentQueue];
+            attacker.atk = ev.attackerAtk ?? attacker.atk;
+            attacker.presentFrontTurnCounter = ev.attackerPresentFrontTurnCounter ?? 0;
+            if (!attacker.dead && attacker.presentQueue.length > 0) {
+              attacker.svg = getPresentBoxSvg(attacker.presentQueue[0]);
+            }
+          }
           if ((attacker.atkBuffTurns || 0) > 0) {
             attacker.atkBuffTurns -= 1;
             if (attacker.atkBuffTurns === 0) attacker.atkBuffMultiplier = 1;
@@ -5056,6 +6022,7 @@ async function animatePartyRoundEvents(payload) {
             attacker.atkBuffTurns -= 1;
             if (attacker.atkBuffTurns === 0) attacker.atkBuffMultiplier = 1;
           }
+          consumePresentAtkBuff(attacker);
         }
         if (defender) {
           defender.hp = ev.defenderHp;
@@ -5063,6 +6030,14 @@ async function animatePartyRoundEvents(payload) {
           defender.chillGauge = ev.defenderChillGauge ?? 0;
           defender.frostFreezeTurns = ev.defenderFrostFreezeTurns ?? 0;
           defender.dead = ev.defenderDead;
+          if (Array.isArray(ev.defenderPresentQueue)) {
+            defender.presentQueue = [...ev.defenderPresentQueue];
+            defender.atk = ev.defenderAtk ?? defender.atk;
+            defender.presentFrontTurnCounter = ev.defenderPresentFrontTurnCounter ?? 0;
+            if (!defender.dead && defender.presentQueue.length > 0) {
+              defender.svg = getPresentBoxSvg(defender.presentQueue[0]);
+            }
+          }
           if (!ev.defenderDead && ev.chosenSpell) {
             if (ev.chosenSpell.burnTurns > 0) defender.burnTurns = ev.chosenSpell.burnTurns;
             if (ev.chosenSpell.iceTurns > 0) defender.iceTurns = ev.chosenSpell.iceTurns;
@@ -5071,6 +6046,9 @@ async function animatePartyRoundEvents(payload) {
           if (!ev.defenderDead && ev.isYellowThunderLaser) {
             defender.stunTurns = Math.max(defender.stunTurns || 0, 1);
           }
+          if (!ev.defenderDead && ev.isIcicleAttack) {
+            applyIcicleAttackDebuffs(defender);
+          }
         }
         const isStrongHit =
           (ev.isPlayerAttacker && (ev.typingMultiplier || 1) > 1) ||
@@ -5078,6 +6056,7 @@ async function animatePartyRoundEvents(payload) {
           ev.isRedLaserShot ||
           ev.isYellowLaserShot ||
           ev.isYellowThunderLaser ||
+          ev.isIcicleAttack ||
           Boolean(ev.chillRes?.frozeTriggered) ||
           Boolean(ev.chosenSpell) ||
           ev.isRubberCrit ||
@@ -5093,6 +6072,8 @@ async function animatePartyRoundEvents(payload) {
           else if (ev.chosenSpell.id === 'thunder') spawnUnitFxOverlay(ev.defenderUid, 'thunder-burst');
         } else if (ev.isYellowThunderLaser && !ev.defenderDead) {
           spawnUnitFxOverlay(ev.defenderUid, 'thunder-burst');
+        } else if (ev.isIcicleAttack && !ev.defenderDead) {
+          spawnUnitFxOverlay(ev.defenderUid, 'ice-burst');
         }
 
         let dmgLabel = `-${formatStat(ev.dmg)}`;
@@ -5100,6 +6081,7 @@ async function animatePartyRoundEvents(payload) {
         else if (ev.isRedLaserShot) dmgLabel += ' (赤レーザー!)';
         else if (ev.isYellowThunderLaser) dmgLabel += ' (雷レーザー!)';
         else if (ev.isYellowLaserShot) dmgLabel += ' (黄レーザー!)';
+        else if (ev.isIcicleAttack) dmgLabel += ' (つららアタック!)';
         else if (ev.chosenSpell) dmgLabel += ` (${ev.chosenSpell.label}!)`;
         else if (ev.isRubberCrit) dmgLabel += ' (1.5倍!)';
         else if (ev.isPlayerAttacker && (ev.typingMultiplier || 1) > 1) {
@@ -5113,7 +6095,7 @@ async function animatePartyRoundEvents(payload) {
             ? 'battle-float-red-laser'
             : ev.isYellowLaserShot || ev.isYellowThunderLaser
               ? 'battle-float-thunder'
-              : ev.isFrostShot
+              : ev.isFrostShot || ev.isIcicleAttack
                 ? 'battle-float-ice'
                 : ev.chosenSpell
                   ? ev.chosenSpell.id === 'fire'
@@ -5129,6 +6111,8 @@ async function animatePartyRoundEvents(payload) {
         if (ev.bypassedByPierce) {
           spawnUnitFxOverlay(ev.defenderUid, 'parry-pierce');
           showUnitImpactAndPopup(ev.defenderUid, '貫通! パリィ無効', 'battle-float-laser', false);
+        } else if (!ev.defenderDead && ev.isIcicleAttack) {
+          showUnitImpactAndPopup(ev.defenderUid, 'スタン(1T) & 攻75%(2T)!', 'battle-float-ice', false);
         } else if (!ev.defenderDead && ev.isYellowThunderLaser) {
           showUnitImpactAndPopup(ev.defenderUid, 'スタン (1ターン)!', 'battle-float-thunder', false);
         } else if (!ev.defenderDead && ev.chosenSpell) {
@@ -5155,6 +6139,9 @@ async function animatePartyRoundEvents(payload) {
             showUnitImpactAndPopup(ev.defenderUid, '凍結中(寒気無効)', 'battle-float-ice', false);
           }
         }
+        if (ev.poppedPresentColors?.length > 0 && !ev.defenderDead) {
+          showUnitImpactAndPopup(ev.defenderUid, 'プレゼント交代!', 'battle-float-shield', false);
+        }
       }
       continue;
     }
@@ -5171,6 +6158,42 @@ async function animatePartyRoundEvents(payload) {
           false
         );
       }
+      continue;
+    }
+
+    if (ev.type === 'snow_sponge_revive') {
+      await battleDelay(220);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+      const unit = findPartyLocalUnit(ev.unitUid);
+      if (unit) {
+        unit.revived = true;
+        unit.dead = false;
+        unit.hp = ev.hp;
+        renderBattleUnits();
+        playHealSound(profile.volume);
+        spawnUnitFxOverlay(unit.uid, 'heal');
+        showUnitImpactAndPopup(unit.uid, `復活! HP ${formatStat(unit.hp)}`, 'battle-float-heal', false);
+      }
+      continue;
+    }
+
+    if (ev.type === 'snow_ball_recoil') {
+      const unit = findPartyLocalUnit(ev.unitUid);
+      if (unit) {
+        unit.hp = ev.hp;
+        unit.shieldHp = ev.remainingShield ?? unit.shieldHp ?? 0;
+        unit.dead = Boolean(ev.dead);
+      }
+      renderBattleUnits();
+      playAttackHitSound(profile.volume, false);
+      showUnitImpactAndPopup(
+        ev.unitUid,
+        `-${formatStat(ev.damage)} (反動25%)`,
+        'battle-float-dmg',
+        true
+      );
+      if (ev.dead) playKnockoutSound(profile.volume);
+      await battleDelay(220);
       continue;
     }
 
@@ -5220,6 +6243,14 @@ async function animatePartyRoundEvents(payload) {
           target.hp = s.targetHp;
           target.shieldHp = s.remainingShield ?? 0;
           target.dead = s.targetDead;
+          if (Array.isArray(s.targetPresentQueue)) {
+            target.presentQueue = [...s.targetPresentQueue];
+            target.atk = s.targetAtk ?? target.atk;
+            target.presentFrontTurnCounter = s.targetPresentFrontTurnCounter ?? 0;
+            if (!target.dead && target.presentQueue.length > 0) {
+              target.svg = getPresentBoxSvg(target.presentQueue[0]);
+            }
+          }
           if (s.targetDead) anyKilled = true;
         }
       }
@@ -5249,6 +6280,14 @@ async function animatePartyRoundEvents(payload) {
         target.hp = ev.targetHp;
         target.shieldHp = ev.remainingShield ?? 0;
         target.dead = ev.targetDead;
+        if (Array.isArray(ev.targetPresentQueue)) {
+          target.presentQueue = [...ev.targetPresentQueue];
+          target.atk = ev.targetAtk ?? target.atk;
+          target.presentFrontTurnCounter = ev.targetPresentFrontTurnCounter ?? 0;
+          if (!target.dead && target.presentQueue.length > 0) {
+            target.svg = getPresentBoxSvg(target.presentQueue[0]);
+          }
+        }
       }
       if (ev.targetDead) playKnockoutSound(profile.volume);
       else playAttackHitSound(profile.volume, true);
@@ -5469,6 +6508,8 @@ function handleTypingChar(rawChar) {
     !adminCrownModal.classList.contains('hidden') ||
     !adminCommandModal.classList.contains('hidden') ||
     !presenceModal.classList.contains('hidden') ||
+    (crateOpenModal && !crateOpenModal.classList.contains('hidden')) ||
+    (equipItemDetailModal && !equipItemDetailModal.classList.contains('hidden')) ||
     (giftModal && !giftModal.classList.contains('hidden'))
   ) {
     return;
@@ -5576,6 +6617,7 @@ function handleTypingChar(rawChar) {
           roundIndex: pendingRoundIndex,
           typingMultiplier: completed.multiplier,
           hadMistake: completed.hadMistake,
+          actionMode: battleState.blizzardActionMode === 'charge' ? 'charge' : 'attack',
         })
           .then((res) => {
             if (!battleState || battleState.sessionId !== pendingSessionId || battleState.turn === 'finished') {
@@ -5774,9 +6816,9 @@ let pendingBattleStartWave = 1;
 
 function startVsMatchmaking(mode = 'vs', startWave = 1) {
   if (isMatchmaking) return;
-  pendingBattleMode = mode === 'endless' ? 'endless' : 'vs';
+  pendingBattleMode = mode;
   pendingBattleStartWave =
-    pendingBattleMode === 'endless'
+    mode === 'endless'
       ? normalizeEndlessStartWave(startWave, profile.endlessBestWave)
       : 1;
   isMatchmaking = true;
@@ -5789,7 +6831,13 @@ function startVsMatchmaking(mode = 'vs', startWave = 1) {
         ? pendingBattleStartWave > 1
           ? `Wave ${pendingBattleStartWave} から挑戦！`
           : 'エンドレスモード開始！'
-        : '相手を探しています';
+        : pendingBattleMode === 'xmas_hard'
+          ? 'クリスマスバトル（ハード）開始！'
+          : pendingBattleMode === 'xmas_normal'
+            ? 'クリスマスバトル（ノーマル）開始！'
+            : pendingBattleMode === 'xmas_easy'
+              ? 'クリスマスバトル（イージー）開始！'
+              : '相手を探しています';
   }
   playOpenSound(profile.volume);
 
@@ -5872,6 +6920,7 @@ function resumeSavedBattle(restored) {
 
 function getCurrentPartyProfilePayload() {
   return {
+    visitorId: getSelfVisitorId(),
     username: profile.username,
     pixels: profile.pixels,
     ownedBalls: profile.ownedBalls,
@@ -6069,6 +7118,11 @@ function renderPartyRoomView() {
     partyStartEndlessBtn.classList.toggle('hidden', !isLeader);
     partyStartEndlessBtn.disabled = isPartyActionBusy || members.length === 0;
   }
+  if (partyInviteOpenBtn) {
+    const isFull = members.length >= (currentPartyRoom.maxMembers || 4);
+    const isBusyRoom = currentPartyRoom.status !== 'waiting';
+    partyInviteOpenBtn.disabled = isPartyActionBusy || isFull || isBusyRoom;
+  }
   partyWaitingLeaderMsg.classList.toggle('hidden', isLeader);
 }
 
@@ -6220,6 +7274,7 @@ async function refreshPartyRoomsFromServer() {
 async function leaveCurrentPartyRoomIfJoined() {
   const room = currentPartyRoom;
   currentPartyRoom = null;
+  renderPartyInviteToasts();
   if (!room) return;
   try {
     await leavePartyRoom(room.roomId);
@@ -6248,6 +7303,7 @@ async function handleCreatePartyRoom() {
     playSaveSound(profile.volume);
     if (partyRoomNameInput) partyRoomNameInput.value = '';
     currentPartyRoom = res.data.room;
+    renderPartyInviteToasts();
     renderPartyScreen();
   } catch {
     playErrorSound(profile.volume);
@@ -6277,6 +7333,7 @@ async function handleJoinPartyRoom(roomId) {
     }
     playOpenSound(profile.volume);
     currentPartyRoom = res.data.room;
+    renderPartyInviteToasts();
     renderPartyScreen();
   } catch {
     playErrorSound(profile.volume);
@@ -6373,6 +7430,292 @@ function syncCurrentPartyMemberProfile() {
       }
     })
     .catch(() => {});
+}
+
+// Party Invite Modal & Top-Left Incoming Invite Toast Notifications
+let incomingPartyInvites = [];
+let unsubscribePartyInvites = null;
+const handledPartyInviteIds = new Set();
+const recentlySentInviteVisitorIds = new Map();
+let partyInviteFeedbackTimer = null;
+
+function setPartyInviteFeedback(message, isError = false) {
+  if (!partyInviteFeedback) return;
+  if (partyInviteFeedbackTimer) {
+    clearTimeout(partyInviteFeedbackTimer);
+    partyInviteFeedbackTimer = null;
+  }
+  if (!message) {
+    partyInviteFeedback.textContent = '';
+    partyInviteFeedback.classList.add('hidden');
+    partyInviteFeedback.classList.remove('survey-feedback-error');
+    return;
+  }
+  partyInviteFeedback.textContent = message;
+  partyInviteFeedback.classList.toggle('survey-feedback-error', Boolean(isError));
+  partyInviteFeedback.classList.remove('hidden');
+  partyInviteFeedbackTimer = setTimeout(() => {
+    if (partyInviteFeedback) partyInviteFeedback.classList.add('hidden');
+  }, 3200);
+}
+
+function renderPartyInviteUserList() {
+  if (!partyInviteUserList) return;
+  partyInviteUserList.innerHTML = '';
+
+  if (!currentPartyRoom) {
+    const emptyEl = document.createElement('li');
+    emptyEl.className = 'presence-empty';
+    emptyEl.textContent = 'パーティーの部屋に参加していません。';
+    partyInviteUserList.appendChild(emptyEl);
+    return;
+  }
+
+  const split = splitPresenceRecords(latestPresenceRecords, getSyncedNowMs(), getSelfVisitorId());
+  const invitable = filterInvitableOnlineUsers(
+    split.onlineUsers,
+    currentPartyRoom.members,
+    getSelfVisitorId()
+  );
+
+  if (invitable.length === 0) {
+    const emptyEl = document.createElement('li');
+    emptyEl.className = 'presence-empty';
+    emptyEl.textContent = '現在招待できるオンラインプレイヤーはいません。';
+    partyInviteUserList.appendChild(emptyEl);
+    return;
+  }
+
+  const now = Date.now();
+  invitable.forEach((user) => {
+    const li = document.createElement('li');
+    li.className = 'presence-item party-invite-user-row';
+
+    const main = document.createElement('div');
+    main.className = 'presence-item-main';
+    const dot = document.createElement('span');
+    dot.className = 'presence-dot-online';
+    dot.setAttribute('aria-hidden', 'true');
+    main.appendChild(dot);
+
+    const nameEl = document.createElement('span');
+    nameEl.className = 'presence-item-name';
+    nameEl.textContent = user.username || 'プレイヤー';
+    main.appendChild(nameEl);
+
+    if (user.isAdminVerified) {
+      main.appendChild(createVerifiedBadgeElement());
+    }
+
+    const sendBtn = document.createElement('button');
+    sendBtn.type = 'button';
+    sendBtn.className = 'arcade-btn-sm btn-green party-invite-send-btn';
+    const sentUntil = recentlySentInviteVisitorIds.get(user.visitorId) || 0;
+    const isRecentlySent = sentUntil > now;
+    sendBtn.disabled = isRecentlySent;
+    sendBtn.textContent = isRecentlySent ? '送信済み' : '招待する';
+
+    sendBtn.addEventListener('click', async () => {
+      if (!currentPartyRoom || sendBtn.disabled) return;
+      sendBtn.disabled = true;
+      sendBtn.textContent = '送信中...';
+      try {
+        const res = await sendPartyInvite({
+          roomId: currentPartyRoom.roomId,
+          roomName: currentPartyRoom.roomName,
+          targetVisitorId: user.visitorId,
+          targetName: user.username || 'プレイヤー',
+          inviterName: profile.username,
+        });
+        if (!res.ok || !res.data?.ok) {
+          playErrorSound(profile.volume);
+          sendBtn.disabled = false;
+          sendBtn.textContent = '招待する';
+          setPartyInviteFeedback(res.data?.error || '招待を送信できませんでした。', true);
+          return;
+        }
+        playSaveSound(profile.volume);
+        recentlySentInviteVisitorIds.set(user.visitorId, Date.now() + 15000);
+        setPartyInviteFeedback(`${user.username || 'プレイヤー'}さんに招待を送りました！`);
+        renderPartyInviteUserList();
+      } catch {
+        playErrorSound(profile.volume);
+        sendBtn.disabled = false;
+        sendBtn.textContent = '招待する';
+        setPartyInviteFeedback('招待の送信に失敗しました。', true);
+      }
+    });
+
+    li.appendChild(main);
+    li.appendChild(sendBtn);
+    partyInviteUserList.appendChild(li);
+  });
+}
+
+function openPartyInviteModal() {
+  if (!partyInviteModal || !currentPartyRoom) return;
+  if ((currentPartyRoom.members || []).length >= (currentPartyRoom.maxMembers || 4)) {
+    playErrorSound(profile.volume);
+    showPartyFeedback('部屋が満員のため招待できません。', true);
+    return;
+  }
+  playOpenSound(profile.volume);
+  setPartyInviteFeedback('');
+  partyInviteModal.classList.remove('hidden');
+  renderPartyInviteUserList();
+  triggerPresenceHeartbeat().catch(() => {});
+  refreshPresenceFromServer().then(() => {
+    if (partyInviteModal && !partyInviteModal.classList.contains('hidden')) {
+      renderPartyInviteUserList();
+    }
+  });
+  ensurePresenceSubscription().catch(() => {});
+}
+
+function closePartyInviteModal({ playSound = true } = {}) {
+  if (!partyInviteModal || partyInviteModal.classList.contains('hidden')) return;
+  if (playSound) playClickSound(profile.volume);
+  setPartyInviteFeedback('');
+  partyInviteModal.classList.add('hidden');
+  if (
+    (!presenceModal || presenceModal.classList.contains('hidden')) &&
+    (!adminCommandModal || adminCommandModal.classList.contains('hidden'))
+  ) {
+    stopPresenceSubscription();
+  }
+}
+
+function dismissPartyInviteToast(inviteId, nextStatus = 'declined') {
+  if (!inviteId) return;
+  handledPartyInviteIds.add(inviteId);
+  incomingPartyInvites = incomingPartyInvites.filter((inv) => inv.inviteId !== inviteId);
+  renderPartyInviteToasts();
+  respondPartyInvite(inviteId, nextStatus).catch(() => {});
+}
+
+async function acceptPartyInviteToast(invite) {
+  if (!invite || !invite.inviteId || !invite.roomId) return;
+  handledPartyInviteIds.add(invite.inviteId);
+  incomingPartyInvites = incomingPartyInvites.filter((inv) => inv.inviteId !== invite.inviteId);
+  renderPartyInviteToasts();
+  playOpenSound(profile.volume);
+  respondPartyInvite(invite.inviteId, 'accepted').catch(() => {});
+
+  // Close open overlays so the user lands cleanly in the party room
+  closePartyInviteModal({ playSound: false });
+  closeEquipItemDetailModal({ playSound: false });
+  if (presenceModal && !presenceModal.classList.contains('hidden')) {
+    closePresenceModal();
+  }
+  if (giftModal && !giftModal.classList.contains('hidden')) {
+    giftModal.classList.add('hidden');
+  }
+  if (xmasDifficultyModal && !xmasDifficultyModal.classList.contains('hidden')) {
+    xmasDifficultyModal.classList.add('hidden');
+  }
+  if (settingsModal && !settingsModal.classList.contains('hidden')) {
+    settingsModal.classList.add('hidden');
+  }
+
+  if (currentPartyRoom && currentPartyRoom.roomId !== invite.roomId) {
+    await leaveCurrentPartyRoomIfJoined();
+  }
+  if (currentScreen !== 'party') {
+    setScreen('party');
+  }
+  if (!currentPartyRoom || currentPartyRoom.roomId !== invite.roomId) {
+    await handleJoinPartyRoom(invite.roomId);
+  }
+}
+
+function renderPartyInviteToasts() {
+  if (!partyInviteToastStack) return;
+  const visible = incomingPartyInvites.filter((inv) => {
+    if (!inv || !inv.inviteId || !inv.roomId) return false;
+    if (handledPartyInviteIds.has(inv.inviteId)) return false;
+    if (currentPartyRoom && currentPartyRoom.roomId === inv.roomId) return false;
+    return true;
+  });
+
+  partyInviteToastStack.innerHTML = '';
+  if (visible.length === 0) {
+    partyInviteToastStack.classList.add('hidden');
+    return;
+  }
+
+  partyInviteToastStack.classList.remove('hidden');
+  visible.slice(0, 3).forEach((invite) => {
+    const card = document.createElement('div');
+    card.className = 'party-invite-toast';
+
+    const head = document.createElement('div');
+    head.className = 'party-invite-toast-header';
+
+    const title = document.createElement('div');
+    title.className = 'party-invite-toast-title';
+    title.textContent = '📩 パーティー招待';
+
+    const dismissBtn = document.createElement('button');
+    dismissBtn.type = 'button';
+    dismissBtn.className = 'party-invite-toast-x';
+    dismissBtn.setAttribute('aria-label', '招待を閉じる');
+    dismissBtn.textContent = '✕';
+    dismissBtn.addEventListener('click', () => {
+      playClickSound(profile.volume);
+      dismissPartyInviteToast(invite.inviteId, 'declined');
+    });
+
+    head.appendChild(title);
+    head.appendChild(dismissBtn);
+
+    const body = document.createElement('div');
+    body.className = 'party-invite-toast-body';
+    body.textContent = `${invite.inviterName || 'プレイヤー'}さんが「${invite.roomName || '部屋'}」に招待しています`;
+
+    const actions = document.createElement('div');
+    actions.className = 'party-invite-toast-actions';
+
+    const joinBtn = document.createElement('button');
+    joinBtn.type = 'button';
+    joinBtn.className = 'arcade-btn-sm btn-green party-invite-toast-join-btn';
+    joinBtn.textContent = '参加';
+    joinBtn.addEventListener('click', () => {
+      acceptPartyInviteToast(invite);
+    });
+
+    const laterBtn = document.createElement('button');
+    laterBtn.type = 'button';
+    laterBtn.className = 'arcade-btn-sm mini-btn party-invite-toast-dismiss-btn';
+    laterBtn.textContent = 'あとで';
+    laterBtn.addEventListener('click', () => {
+      playClickSound(profile.volume);
+      dismissPartyInviteToast(invite.inviteId, 'declined');
+    });
+
+    actions.appendChild(joinBtn);
+    actions.appendChild(laterBtn);
+
+    card.appendChild(head);
+    card.appendChild(body);
+    card.appendChild(actions);
+    partyInviteToastStack.appendChild(card);
+  });
+}
+
+async function startPartyInvitesLifecycle() {
+  if (typeof unsubscribePartyInvites === 'function') return;
+  const selfVisitorId = getSelfVisitorId();
+  if (!selfVisitorId) return;
+  unsubscribePartyInvites = await subscribePartyInvites(
+    selfVisitorId,
+    (invites) => {
+      incomingPartyInvites = Array.isArray(invites) ? invites : [];
+      renderPartyInviteToasts();
+    },
+    () => {
+      // Keep toast listener resilient
+    }
+  );
 }
 
 // Endless Hub, Weekly Leaderboard (Saturday JST) & Gift Box (🎁)
@@ -6656,6 +7999,13 @@ function setScreen(screen) {
   const isAdventCalendar = currentScreen === 'advent_calendar';
   const isChristmasShop = currentScreen === 'christmas_shop';
 
+  if (!isParty) {
+    closePartyInviteModal({ playSound: false });
+  }
+  if (!isEquip) {
+    closeEquipItemDetailModal({ playSound: false });
+    closeCrateOpenModal({ playSound: false });
+  }
   if (!isBattle && !isParty && currentPartyRoom) {
     leaveCurrentPartyRoomIfJoined();
   }
@@ -6784,7 +8134,7 @@ function renderUsernameValidation() {
   const trimmed = draftUsername.trim();
   const valid = isValidUsername(draftUsername);
 
-  previewUsernameEl.textContent = trimmed || 'プレイヤー';
+  applyFormattedUsername(previewUsernameEl, trimmed || 'プレイヤー');
   usernameCounter.textContent = `${trimmed.length} / ${MAX_USERNAME_LENGTH}文字`;
   usernameCounter.classList.toggle('field-counter-error', !valid);
   usernameInput.classList.toggle('text-input-error', !valid);
@@ -7008,13 +8358,34 @@ if (openChristmasEventBtn) {
 if (xmasPlayBtn) {
   xmasPlayBtn.addEventListener('click', () => {
     playOpenSound(profile.volume);
-    if (xmasComingSoonModal) xmasComingSoonModal.classList.remove('hidden');
+    if (xmasDifficultyModal) xmasDifficultyModal.classList.remove('hidden');
   });
 }
-if (xmasComingSoonCloseBtn) {
-  xmasComingSoonCloseBtn.addEventListener('click', () => {
+if (xmasDifficultyCloseBtn) {
+  xmasDifficultyCloseBtn.addEventListener('click', () => {
     playClickSound(profile.volume);
-    if (xmasComingSoonModal) xmasComingSoonModal.classList.add('hidden');
+    if (xmasDifficultyModal) xmasDifficultyModal.classList.add('hidden');
+  });
+}
+if (xmasDiffEasyBtn) {
+  xmasDiffEasyBtn.addEventListener('click', () => {
+    playClickSound(profile.volume);
+    if (xmasDifficultyModal) xmasDifficultyModal.classList.add('hidden');
+    startVsMatchmaking('xmas_easy');
+  });
+}
+if (xmasDiffNormalBtn) {
+  xmasDiffNormalBtn.addEventListener('click', () => {
+    playClickSound(profile.volume);
+    if (xmasDifficultyModal) xmasDifficultyModal.classList.add('hidden');
+    startVsMatchmaking('xmas_normal');
+  });
+}
+if (xmasDiffHardBtn) {
+  xmasDiffHardBtn.addEventListener('click', () => {
+    playClickSound(profile.volume);
+    if (xmasDifficultyModal) xmasDifficultyModal.classList.add('hidden');
+    startVsMatchmaking('xmas_hard');
   });
 }
 if (xmasAdventBtn) {
@@ -7152,11 +8523,69 @@ if (partyRefreshRoomsBtn) {
 if (partyLeaveRoomBtn) {
   partyLeaveRoomBtn.addEventListener('click', async () => {
     playClickSound(profile.volume);
+    closePartyInviteModal({ playSound: false });
     await leaveCurrentPartyRoomIfJoined();
     showPartyFeedback('');
     renderPartyScreen();
     refreshPartyRoomsFromServer();
   });
+}
+if (partyInviteOpenBtn) {
+  partyInviteOpenBtn.addEventListener('click', openPartyInviteModal);
+}
+if (partyInviteXBtn) {
+  partyInviteXBtn.addEventListener('click', () => closePartyInviteModal());
+}
+if (partyInviteCloseBtn) {
+  partyInviteCloseBtn.addEventListener('click', () => closePartyInviteModal());
+}
+if (partyInviteRefreshBtn) {
+  partyInviteRefreshBtn.addEventListener('click', () => {
+    playClickSound(profile.volume);
+    triggerPresenceHeartbeat().catch(() => {});
+    refreshPresenceFromServer().then(() => {
+      renderPartyInviteUserList();
+    });
+  });
+}
+if (partyInviteModal) {
+  partyInviteModal.addEventListener('click', (e) => {
+    if (e.target === partyInviteModal) closePartyInviteModal();
+  });
+}
+if (equipItemDetailXBtn) {
+  equipItemDetailXBtn.addEventListener('click', () => closeEquipItemDetailModal());
+}
+if (equipItemDetailCloseBtn) {
+  equipItemDetailCloseBtn.addEventListener('click', () => closeEquipItemDetailModal());
+}
+if (equipItemDetailActionBtn) {
+  equipItemDetailActionBtn.addEventListener('click', handleEquipItemDetailAction);
+}
+if (equipItemDetailModal) {
+  equipItemDetailModal.addEventListener('click', (e) => {
+    if (e.target === equipItemDetailModal) closeEquipItemDetailModal();
+  });
+}
+if (crateOpenXBtn) {
+  crateOpenXBtn.addEventListener('click', () => closeCrateOpenModal());
+}
+if (crateOpenCloseBtn) {
+  crateOpenCloseBtn.addEventListener('click', () => closeCrateOpenModal());
+}
+if (crateOpenModal) {
+  crateOpenModal.addEventListener('click', (e) => {
+    if (e.target === crateOpenModal) closeCrateOpenModal();
+  });
+}
+if (crateOpen1Btn) {
+  crateOpen1Btn.addEventListener('click', () => handleOpenCrates(1));
+}
+if (crateOpen3Btn) {
+  crateOpen3Btn.addEventListener('click', () => handleOpenCrates(3));
+}
+if (crateOpenAllBtn) {
+  crateOpenAllBtn.addEventListener('click', () => handleOpenCrates('all'));
 }
 if (partyStartVsBtn) {
   partyStartVsBtn.addEventListener('click', () => handleStartPartyBattleClick('vs'));
@@ -7177,6 +8606,28 @@ battleSpeedBtn.addEventListener('click', () => {
   renderBattleSpeed();
   saveActiveBattleSnapshot();
 });
+
+if (blizzardModeAttackBtn) {
+  blizzardModeAttackBtn.addEventListener('click', () => {
+    if (!battleState || battleState.turn === 'finished') return;
+    playClickSound(profile.volume);
+    battleState.blizzardActionMode = 'attack';
+    renderBattleHudStrip();
+    if (!battleState.isParty) saveActiveBattleSnapshot();
+    if (!profile.buttonKeyboard && mobileTypingInput) mobileTypingInput.focus();
+  });
+}
+
+if (blizzardModeChargeBtn) {
+  blizzardModeChargeBtn.addEventListener('click', () => {
+    if (!battleState || battleState.turn === 'finished') return;
+    playClickSound(profile.volume);
+    battleState.blizzardActionMode = 'charge';
+    renderBattleHudStrip();
+    if (!battleState.isParty) saveActiveBattleSnapshot();
+    if (!profile.buttonKeyboard && mobileTypingInput) mobileTypingInput.focus();
+  });
+}
 
 battleTypingBox.addEventListener('click', () => {
   if (!profile.buttonKeyboard) {
@@ -7218,6 +8669,18 @@ window.addEventListener('keydown', (e) => {
     }
     if (!adminCrownModal.classList.contains('hidden')) {
       closeAdminCrownModal();
+      return;
+    }
+    if (crateOpenModal && !crateOpenModal.classList.contains('hidden')) {
+      closeCrateOpenModal();
+      return;
+    }
+    if (equipItemDetailModal && !equipItemDetailModal.classList.contains('hidden')) {
+      closeEquipItemDetailModal();
+      return;
+    }
+    if (partyInviteModal && !partyInviteModal.classList.contains('hidden')) {
+      closePartyInviteModal();
       return;
     }
     if (giftModal && !giftModal.classList.contains('hidden')) {
@@ -7365,10 +8828,11 @@ magicianSpellButtons.forEach((btn) => {
 });
 
 battleRetryBtn.addEventListener('click', () => {
-  const wasEndless = Boolean(battleState?.isEndless);
+  const mode = battleState?.battleMode || (battleState?.isEndless ? 'endless' : 'vs');
+  const wasEndless = mode === 'endless';
   const retryStartWave = wasEndless ? (battleState?.startWave || 1) : 1;
   battleResultModal.classList.add('hidden');
-  startVsMatchmaking(wasEndless ? 'endless' : 'vs', retryStartWave);
+  startVsMatchmaking(mode, retryStartWave);
 });
 
 if (battleResultPartyRoomBtn) {
@@ -8302,7 +9766,10 @@ function closeAdminCommandModal() {
   playClickSound(profile.volume);
   setAdminCmdFeedback('');
   adminCommandModal.classList.add('hidden');
-  if (presenceModal.classList.contains('hidden')) {
+  if (
+    presenceModal.classList.contains('hidden') &&
+    (!partyInviteModal || partyInviteModal.classList.contains('hidden'))
+  ) {
     stopPresenceSubscription();
   }
 }
@@ -9277,6 +10744,9 @@ function applyPresenceSnapshotRecords(records) {
   if (adminCmdPlayerPicker && !adminCmdPlayerPicker.classList.contains('hidden')) {
     renderAdminCmdPlayerPicker();
   }
+  if (partyInviteModal && !partyInviteModal.classList.contains('hidden')) {
+    renderPartyInviteUserList();
+  }
 }
 
 function stopPresenceModalSync() {
@@ -9309,6 +10779,9 @@ async function ensurePresenceSubscription() {
       }
       if (adminCmdPlayerPicker && !adminCmdPlayerPicker.classList.contains('hidden')) {
         renderAdminCmdPlayerPicker();
+      }
+      if (partyInviteModal && !partyInviteModal.classList.contains('hidden')) {
+        renderPartyInviteUserList();
       }
     },
     () => {
@@ -9378,7 +10851,10 @@ function closePresenceModal() {
   playClickSound(profile.volume);
   stopPresenceModalSync();
   presenceModal.classList.add('hidden');
-  if (!adminCommandModal || adminCommandModal.classList.contains('hidden')) {
+  if (
+    (!adminCommandModal || adminCommandModal.classList.contains('hidden')) &&
+    (!partyInviteModal || partyInviteModal.classList.contains('hidden'))
+  ) {
     stopPresenceSubscription();
   }
 }
@@ -9471,25 +10947,48 @@ function tickBoostTimer() {
   const dt = Math.max(0, Math.min(1000, now - lastBoostTickAt));
   lastBoostTickAt = now;
   const running = isMatchBoostRunning();
-  if (!profile.activeCoinBoost) {
+
+  if (!profile.activeCoinBoost && !profile.activePresentBoost) {
     renderBoostTimerWidget();
     return;
   }
-  const tickRes = tickActiveCoinBoost(profile.activeCoinBoost, dt, running);
-  if (tickRes.changed) {
-    profile = {
-      ...profile,
-      activeCoinBoost: tickRes.activeCoinBoost,
-    };
-    if (tickRes.expired || now - lastBoostSaveAt >= 2000) {
+
+  let nextProfile = profile;
+  let anyChanged = false;
+  let anyExpired = false;
+
+  if (profile.activeCoinBoost) {
+    const coinRes = tickActiveCoinBoost(profile.activeCoinBoost, dt, running);
+    if (coinRes.changed) {
+      nextProfile = { ...nextProfile, activeCoinBoost: coinRes.activeCoinBoost };
+      anyChanged = true;
+      if (coinRes.expired) {
+        anyExpired = true;
+        showAdminGrantToast('コインブーストの効果時間が終了しました');
+      }
+    }
+  }
+
+  if (profile.activePresentBoost) {
+    const presentRes = tickActivePresentBoost(profile.activePresentBoost, dt, running);
+    if (presentRes.changed) {
+      nextProfile = { ...nextProfile, activePresentBoost: presentRes.activePresentBoost };
+      anyChanged = true;
+      if (presentRes.expired) {
+        anyExpired = true;
+        showAdminGrantToast('プレゼントブーストの効果時間が終了しました');
+      }
+    }
+  }
+
+  if (anyChanged) {
+    profile = nextProfile;
+    if (anyExpired || now - lastBoostSaveAt >= 2000) {
       saveProfile(profile);
       lastBoostSaveAt = now;
     }
-    if (tickRes.expired) {
-      showAdminGrantToast('コインブーストの効果時間が終了しました');
-      if (currentScreen === 'equip' && equipMode === 'items') {
-        renderEquipItemsPanel();
-      }
+    if (anyExpired && currentScreen === 'equip' && equipMode === 'items') {
+      renderEquipItemsPanel();
     }
   }
   renderBoostTimerWidget();
@@ -9528,6 +11027,7 @@ cleanupStaleStaticPartyOnBoot().catch(() => {});
 startAdminCommandsSubscription().catch(() => {});
 refreshEndlessLeaderboardFromServer().catch(() => {});
 startPresenceLifecycle();
+startPartyInvitesLifecycle().catch(() => {});
 const initialStatusSeq = ++adminStatusReqSeq;
 fetchAdminStatus()
   .then((authed) => {

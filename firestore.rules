@@ -322,6 +322,33 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
+    function isValidPartyInvite(data, inviteId) {
+      return data.keys().hasAll(['inviteId', 'roomId', 'roomName', 'inviterVisitorId', 'inviterName', 'targetVisitorId', 'targetName', 'status', 'inviteScope', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['inviteId', 'roomId', 'roomName', 'inviterVisitorId', 'inviterName', 'targetVisitorId', 'targetName', 'status', 'inviteScope', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        isValidId(data.inviteId) &&
+        data.inviteId == inviteId &&
+        isValidId(data.roomId) &&
+        data.roomName is string &&
+        data.roomName.size() >= 1 &&
+        data.roomName.size() <= 24 &&
+        isValidId(data.inviterVisitorId) &&
+        data.inviterName is string &&
+        data.inviterName.size() >= 1 &&
+        data.inviterName.size() <= 20 &&
+        isValidId(data.targetVisitorId) &&
+        data.inviterVisitorId != data.targetVisitorId &&
+        data.targetName is string &&
+        data.targetName.size() >= 1 &&
+        data.targetName.size() <= 20 &&
+        data.status in ['pending', 'accepted', 'declined'] &&
+        data.inviteScope is string &&
+        data.inviteScope == 'public_invite' &&
+        isServerAuth(data.serverAuth) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
     // Connection validation probe (get only for exact 'connection' doc)
     match /test/{docId} {
       allow get: if isValidId(docId) && docId == 'connection';
@@ -489,6 +516,36 @@ service cloud.firestore {
            exists(/databases/$(database)/documents/admins/$(incoming().deletedByAdminId)) &&
            get(/databases/$(database)/documents/admins/$(incoming().deletedByAdminId)).data.verified == true)
         );
+      allow delete: if false;
+    }
+
+    // Real-time party invitations delivered to online players
+    match /partyInvites/{inviteId} {
+      allow get: if isValidId(inviteId) &&
+        (resource == null || resource.data.inviteScope == 'public_invite');
+      allow list: if resource.data.inviteScope == 'public_invite' &&
+        resource.data.status == 'pending';
+      allow create: if isValidId(inviteId) &&
+        isValidPartyInvite(incoming(), inviteId) &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/partyRooms/$(incoming().roomId)) &&
+        get(/databases/$(database)/documents/partyRooms/$(incoming().roomId)).data.status == 'waiting';
+      allow update: if isValidId(inviteId) &&
+        isValidPartyInvite(incoming(), inviteId) &&
+        existing().status == 'pending' &&
+        incoming().status in ['accepted', 'declined'] &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+        incoming().inviteId == existing().inviteId &&
+        incoming().roomId == existing().roomId &&
+        incoming().roomName == existing().roomName &&
+        incoming().inviterVisitorId == existing().inviterVisitorId &&
+        incoming().inviterName == existing().inviterName &&
+        incoming().targetVisitorId == existing().targetVisitorId &&
+        incoming().targetName == existing().targetName &&
+        incoming().inviteScope == existing().inviteScope &&
+        incoming().serverAuth == existing().serverAuth &&
+        incoming().createdAt == existing().createdAt;
       allow delete: if false;
     }
   }

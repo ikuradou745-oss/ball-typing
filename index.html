@@ -302,12 +302,8 @@
             </div>
           </div>
 
-          <div class="shop-coming-soon">
-            <p class="shop-coming-soon-title">🎁 クリスマスショップは今後オープン予定です！</p>
-            <p class="shop-coming-soon-desc">
-              アドベントカレンダーで集めた「プレゼント (P)」をここで使えるようになります。お楽しみに！
-            </p>
-          </div>
+          <p id="xmas-shop-status-msg" class="equip-feedback hidden" role="status" aria-live="polite"></p>
+          <div id="xmas-shop-grid" class="christmas-shop-grid"></div>
         </div>
       </main>
 
@@ -529,9 +525,14 @@
                   <span id="party-highest-rarity-badge" class="party-rarity-badge">敵レアリティ: コモン</span>
                 </div>
               </div>
-              <button id="party-leave-room-btn" type="button" class="arcade-btn-sm mini-btn mini-btn-danger">
-                退出する
-              </button>
+              <div class="party-room-banner-actions">
+                <button id="party-invite-open-btn" type="button" class="arcade-btn-sm mini-btn party-invite-open-btn">
+                  招待
+                </button>
+                <button id="party-leave-room-btn" type="button" class="arcade-btn-sm mini-btn mini-btn-danger">
+                  退出する
+                </button>
+              </div>
             </div>
 
             <div class="party-rule-banner">
@@ -718,53 +719,84 @@
         <div class="battle-top-bar">
           <div class="battle-top-left" aria-hidden="true"></div>
 
-          <div id="battle-typing-box" class="battle-typing-box" role="region" aria-label="タイピング単語">
-            <div class="battle-hud-strip">
-              <span id="battle-wave-badge" class="battle-wave-badge hidden">Wave 1</span>
-              <span id="battle-turn-badge" class="battle-turn-badge">あなたのターン</span>
-              <span id="typing-combo-badge" class="typing-combo-badge">攻撃倍率 ×1.0</span>
-            </div>
-            <div class="typing-word-with-shield">
-              <div class="typing-word-stack">
-                <div id="typing-kana" class="typing-kana"></div>
-                <div id="typing-romaji" class="typing-romaji" aria-live="polite"></div>
+          <div class="battle-typing-center">
+            <div id="battle-typing-box" class="battle-typing-box" role="region" aria-label="タイピング単語">
+              <div class="battle-hud-strip">
+                <span id="battle-wave-badge" class="battle-wave-badge hidden">Wave 1</span>
+                <span id="battle-turn-badge" class="battle-turn-badge">あなたのターン</span>
+                <span id="typing-combo-badge" class="typing-combo-badge">攻撃倍率 ×1.0</span>
               </div>
-              <div
-                id="typing-shield-emblem"
-                class="typing-shield-emblem typing-shield-emblem-inactive"
-                role="status"
-                aria-label="コンボシールド耐久 0"
-                title="コンボシールド耐久"
-              >
-                <svg viewBox="0 0 64 74" class="typing-shield-svg" aria-hidden="true">
-                  <path
-                    class="typing-shield-outer"
-                    d="M32 4 L58 14 V34 C58 51 46 63 32 70 C18 63 6 51 6 34 V14 Z"
-                  />
-                  <path
-                    class="typing-shield-inner"
-                    d="M32 9 L53 17.5 V34 C53 48 42.5 58 32 64.5 V9 Z"
-                  />
-                  <text
-                    id="typing-shield-value"
-                    x="32"
-                    y="46"
-                    text-anchor="middle"
-                    class="typing-shield-number"
-                  >0</text>
-                </svg>
+              <div class="typing-word-with-shield">
+                <div class="typing-word-stack">
+                  <div id="typing-kana" class="typing-kana"></div>
+                  <div id="typing-romaji" class="typing-romaji" aria-live="polite"></div>
+                </div>
+                <div
+                  id="typing-shield-emblem"
+                  class="typing-shield-emblem typing-shield-emblem-inactive"
+                  role="status"
+                  aria-label="コンボシールド耐久 0"
+                  title="コンボシールド耐久"
+                >
+                  <svg viewBox="0 0 64 74" class="typing-shield-svg" aria-hidden="true">
+                    <path
+                      class="typing-shield-outer"
+                      d="M32 4 L58 14 V34 C58 51 46 63 32 70 C18 63 6 51 6 34 V14 Z"
+                    />
+                    <path
+                      class="typing-shield-inner"
+                      d="M32 9 L53 17.5 V34 C53 48 42.5 58 32 64.5 V9 Z"
+                    />
+                    <text
+                      id="typing-shield-value"
+                      x="32"
+                      y="46"
+                      text-anchor="middle"
+                      class="typing-shield-number"
+                    >0</text>
+                  </svg>
+                </div>
+              </div>
+              <input
+                id="mobile-typing-input"
+                type="text"
+                inputmode="latin"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                aria-label="タイピング入力"
+                class="mobile-typing-input"
+              />
+            </div>
+
+            <!-- Blizzard Ball Action Switcher (Right of Typing Box) -->
+            <div id="blizzard-mode-panel" class="blizzard-mode-panel hidden" role="group" aria-label="ブリザード行動選択">
+              <div class="blizzard-mode-header">
+                <span>❄️ ブリザード</span>
+                <span id="blizzard-charge-pill" class="blizzard-charge-pill">0/4</span>
+              </div>
+              <div id="blizzard-mode-btns" class="blizzard-mode-btns">
+                <button
+                  id="blizzard-mode-attack-btn"
+                  type="button"
+                  class="arcade-btn-sm blizzard-mode-btn is-active-attack"
+                  aria-pressed="true"
+                >
+                  ⚔️ 攻撃
+                </button>
+                <button
+                  id="blizzard-mode-charge-btn"
+                  type="button"
+                  class="arcade-btn-sm blizzard-mode-btn"
+                  aria-pressed="false"
+                >
+                  ❄️ チャージ
+                </button>
+              </div>
+              <div id="blizzard-storm-ready-note" class="blizzard-storm-ready-note hidden">
+                次で「ふぶき」発動！
               </div>
             </div>
-            <input
-              id="mobile-typing-input"
-              type="text"
-              inputmode="latin"
-              autocomplete="off"
-              autocapitalize="off"
-              spellcheck="false"
-              aria-label="タイピング入力"
-              class="mobile-typing-input"
-            />
           </div>
 
           <div class="battle-top-right">
@@ -910,6 +942,42 @@
           <button id="notice-close-btn" type="button" class="arcade-btn btn-gold btn-close-notice">
             閉じる
           </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Christmas Difficulty Modal -->
+    <div id="xmas-difficulty-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="クリスマス難易度選択">
+      <div class="arcade-card notice-dialog">
+        <div class="modal-header">
+          <h2 class="modal-title arcade-outline-white">🎄 クリスマスバトル 難易度選択</h2>
+        </div>
+        <div class="notice-body" style="text-align: center; display: flex; flex-direction: column; gap: 12px;">
+          <p class="notice-highlight">挑戦する難易度を選んでください。勝利するとプレゼントを獲得！</p>
+          <button id="xmas-diff-easy-btn" type="button" class="arcade-btn xmas-diff-btn xmas-diff-btn-easy">
+            <div class="xmas-diff-btn-top">
+              <span class="xmas-diff-name">イージー</span>
+              <span class="xmas-diff-reward">🎁 100 P</span>
+            </div>
+            <div class="xmas-diff-desc">敵: スノーボール ×4 ＆ スノースポンジボール ×4</div>
+          </button>
+          <button id="xmas-diff-normal-btn" type="button" class="arcade-btn xmas-diff-btn xmas-diff-btn-normal">
+            <div class="xmas-diff-btn-top">
+              <span class="xmas-diff-name">ノーマル</span>
+              <span class="xmas-diff-reward">🎁 300 P</span>
+            </div>
+            <div class="xmas-diff-desc">敵: スノースポンジボール (Lv.25) ×6 ＆ ツララボール (Lv.15) ×2</div>
+          </button>
+          <button id="xmas-diff-hard-btn" type="button" class="arcade-btn xmas-diff-btn xmas-diff-btn-hard">
+            <div class="xmas-diff-btn-top">
+              <span class="xmas-diff-name">ハード</span>
+              <span class="xmas-diff-reward">🎁 500 P</span>
+            </div>
+            <div class="xmas-diff-desc">敵: ブリザードボール (Lv.10) ×8</div>
+          </button>
+        </div>
+        <div class="modal-footer modal-footer-center">
+          <button id="xmas-difficulty-close-btn" type="button" class="arcade-btn-sm btn-gold">閉じる</button>
         </div>
       </div>
     </div>
@@ -2137,6 +2205,169 @@
         </div>
         <div class="modal-footer modal-footer-center">
           <button id="xmas-coming-soon-close-btn" type="button" class="arcade-btn btn-gold btn-close-notice">
+            閉じる
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top-Left Real-Time Party Invite Notifications -->
+    <div
+      id="party-invite-toast-stack"
+      class="party-invite-toast-stack hidden"
+      role="region"
+      aria-label="パーティー招待通知"
+      aria-live="polite"
+    ></div>
+
+    <!-- Owned Item / Boost Detail Modal -->
+    <div
+      id="equip-item-detail-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="equip-item-detail-name"
+    >
+      <div class="arcade-card notice-dialog equip-item-detail-dialog">
+        <div class="modal-header modal-header-between">
+          <h2 id="equip-item-detail-name" class="modal-title arcade-outline-white">アイテム詳細</h2>
+          <button
+            id="equip-item-detail-x-btn"
+            type="button"
+            class="arcade-btn-sm btn-close-x"
+            aria-label="閉じる"
+          >
+            <svg viewBox="0 0 24 24" class="icon-svg" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="equip-item-detail-body">
+          <div class="equip-item-detail-hero">
+            <span id="equip-item-detail-icon" class="equip-item-detail-icon" aria-hidden="true">🎁</span>
+            <div class="equip-item-detail-meta">
+              <div id="equip-item-detail-badges" class="equip-item-detail-badges"></div>
+              <span id="equip-item-detail-owned" class="equip-item-detail-owned">所持: 1個</span>
+            </div>
+          </div>
+          <p id="equip-item-detail-desc" class="equip-item-detail-desc"></p>
+          <p id="equip-item-detail-sub" class="equip-item-detail-sub"></p>
+          <p id="equip-item-detail-feedback" class="survey-feedback survey-feedback-error hidden" role="status" aria-live="polite"></p>
+        </div>
+
+        <div class="modal-footer equip-item-detail-footer">
+          <button id="equip-item-detail-action-btn" type="button" class="arcade-btn btn-green">
+            使う
+          </button>
+          <button id="equip-item-detail-close-btn" type="button" class="arcade-btn btn-gold">
+            閉じる
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Party Invite Online Players Modal -->
+    <div
+      id="party-invite-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="party-invite-modal-title"
+    >
+      <div class="arcade-card survey-dialog party-invite-dialog">
+        <div class="modal-header modal-header-between">
+          <h2 id="party-invite-modal-title" class="modal-title arcade-outline-white">プレイヤーを招待</h2>
+          <button
+            id="party-invite-x-btn"
+            type="button"
+            class="arcade-btn-sm btn-close-x"
+            aria-label="閉じる"
+          >
+            <svg viewBox="0 0 24 24" class="icon-svg" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="survey-body">
+          <div class="survey-auth-bar">
+            <span class="survey-auth-status">現在ログイン中のプレイヤーに招待を送れます</span>
+            <button id="party-invite-refresh-btn" type="button" class="arcade-btn-sm mini-btn">
+              更新
+            </button>
+          </div>
+          <p id="party-invite-feedback" class="survey-feedback hidden" role="status" aria-live="polite"></p>
+          <ul id="party-invite-user-list" class="presence-list party-invite-user-list" aria-live="polite"></ul>
+        </div>
+
+        <div class="modal-footer modal-footer-center">
+          <button id="party-invite-close-btn" type="button" class="arcade-btn btn-gold btn-close-notice">
+            閉じる
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Crate Opener Modal -->
+    <div
+      id="crate-open-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="crate-open-title"
+    >
+      <div class="arcade-card notice-dialog crate-open-dialog">
+        <div class="modal-header modal-header-between">
+          <h2 id="crate-open-title" class="modal-title arcade-outline-white">🎁 クリスマスクレート</h2>
+          <button
+            id="crate-open-x-btn"
+            type="button"
+            class="arcade-btn-sm btn-close-x"
+            aria-label="閉じる"
+          >
+            <svg viewBox="0 0 24 24" class="icon-svg" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="crate-open-body">
+          <div class="crate-open-hero">
+            <div class="crate-open-box-visual" aria-hidden="true">🎁</div>
+            <div class="crate-open-hero-info">
+              <span id="crate-open-owned-pill" class="equip-item-detail-owned">所持: 0個</span>
+              <p class="crate-open-hero-desc">
+                スノーボール(75%) / スノースポンジ(20%) / ツララ(4%) / ブリザード(0.9%) / クリスマスツリー(0.1%)
+              </p>
+            </div>
+          </div>
+
+          <div class="crate-open-actions">
+            <button id="crate-open-1-btn" type="button" class="arcade-btn btn-green crate-open-action-btn">
+              1個開ける
+            </button>
+            <button id="crate-open-3-btn" type="button" class="arcade-btn btn-gold crate-open-action-btn">
+              3個開ける
+            </button>
+            <button id="crate-open-all-btn" type="button" class="arcade-btn shop-buy-btn crate-open-action-btn">
+              全部開ける
+            </button>
+          </div>
+
+          <p id="crate-open-feedback" class="survey-feedback hidden" role="status" aria-live="polite"></p>
+
+          <div id="crate-result-section" class="crate-result-section hidden">
+            <h3 class="crate-result-heading">獲得したボール</h3>
+            <div id="crate-result-grid" class="crate-result-grid"></div>
+          </div>
+        </div>
+
+        <div class="modal-footer modal-footer-center">
+          <button id="crate-open-close-btn" type="button" class="arcade-btn btn-gold btn-close-notice">
             閉じる
           </button>
         </div>

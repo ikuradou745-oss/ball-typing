@@ -1308,6 +1308,7 @@ app.post('/api/party/rooms', async (req, res) => {
   removeClientFromAnyParty(clientId, { reason: 'switch_room' });
 
   const username = sanitizePresenceUsername(body.username);
+  const memberVisitorId = resolvePresenceDocId(body.visitorId, visitorId);
   const isAdminVerified = await isAdminRequestAsync(req);
   const equippedBalls = sanitizeEquippedBalls(body.equippedBalls, BALL_CATALOG);
   const highestRarity = resolveMemberHighestRarity(
@@ -1325,7 +1326,7 @@ app.post('/api/party/rooms', async (req, res) => {
   const leaderMember = {
     memberId: clientId,
     tabProfileKey,
-    visitorId,
+    visitorId: memberVisitorId,
     username,
     isAdminVerified,
     pixels: sanitizeAvatarPixels(body.pixels),
@@ -1340,7 +1341,7 @@ app.post('/api/party/rooms', async (req, res) => {
     roomName,
     leaderId: clientId,
     leaderName: username,
-    leaderVisitorId: visitorId,
+    leaderVisitorId: memberVisitorId,
     maxMembers: PARTY_MAX_MEMBERS,
     status: 'waiting',
     members: [leaderMember],
@@ -1376,9 +1377,10 @@ app.post('/api/party/rooms/:roomId/join', async (req, res) => {
     return;
   }
 
+  const memberVisitorId = resolvePresenceDocId(body.visitorId, visitorId);
   if (
     room.bannedTabKeys.has(tabProfileKey) ||
-    (visitorId && room.bannedVisitorIds.has(visitorId))
+    (memberVisitorId && room.bannedVisitorIds.has(memberVisitorId))
   ) {
     res.status(403).json({ ok: false, error: 'この部屋からはバンされているため入れません。' });
     return;
@@ -1417,7 +1419,7 @@ app.post('/api/party/rooms/:roomId/join', async (req, res) => {
   room.members.push({
     memberId: clientId,
     tabProfileKey,
-    visitorId,
+    visitorId: memberVisitorId,
     username,
     isAdminVerified,
     pixels: sanitizeAvatarPixels(body.pixels),
@@ -1439,6 +1441,85 @@ app.post('/api/party/rooms/:roomId/join', async (req, res) => {
   syncPartyRoomToFirestore(room);
 
   res.json({ ok: true, room: serialized, visitorKey });
+});
+
+app.post('/api/party/rooms/:roomId/invite', async (req, res) => {
+  const { visitorId } = getOrIssueVisitor(req, res);
+  const roomId = sanitizeClientTokenId(req.params.roomId);
+  const room = roomId ? partyRooms.get(roomId) : null;
+  if (!room) {
+    res.status(404).json({ ok: false, error: '指定された部屋が見つかりません。' });
+    return;
+  }
+  const body = req.body || {};
+  const clientId = sanitizeClientTokenId(body.clientId);
+  const sender = room.members.find((m) => m.memberId === clientId);
+  if (!sender) {
+    res.status(403).json({ ok: false, error: '部屋のメンバーのみ招待できます。' });
+    return;
+  }
+  if (room.status !== 'waiting') {
+    res.status(409).json({ ok: false, error: 'バトル中は招待できません。' });
+    return;
+  }
+  if (room.members.length >= PARTY_MAX_MEMBERS) {
+    res.status(409).json({ ok: false, error: 'この部屋は満員（最大4人）です。' });
+    return;
+  }
+
+  const inviterVisitorId = resolvePresenceDocId(body.visitorId, sender.visitorId || visitorId);
+  const inviterName = sanitizePresenceUsername(sender.username || body.inviterName);
+  const targetVisitorId = sanitizeClientTokenId(body.targetVisitorId);
+  const targetName = sanitizePresenceUsername(body.targetName);
+  if (!targetVisitorId || targetVisitorId === inviterVisitorId) {
+    res.status(400).json({ ok: false, error: '招待する相手が不正です。' });
+    return;
+  }
+  if (room.members.some((m) => m.visitorId && m.visitorId === targetVisitorId)) {
+    res.status(409).json({ ok: false, error: 'すでに部屋に参加しているプレイヤーです。' });
+    return;
+  }
+
+  const inviteId = `inv_${crypto.randomBytes(6).toString('hex')}`;
+  let firestoreSynced = false;
+  if (firestoreDb) {
+    try {
+      await (room.firestoreSyncChain || syncPartyRoomToFirestore(room));
+      await firestoreDb.setDoc('partyInvites', inviteId, {
+        inviteId,
+        roomId: room.roomId,
+        roomName: room.roomName,
+        inviterVisitorId,
+        inviterName,
+        targetVisitorId,
+        targetName,
+        status: 'pending',
+        inviteScope: 'public_invite',
+        serverAuth: FIRESTORE_SERVER_AUTH,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      firestoreSynced = true;
+    } catch (err) {
+      console.warn('Firestore party invite write warning:', err?.message || err);
+    }
+  }
+
+  res.status(201).json({
+    ok: true,
+    firestoreSynced,
+    invite: {
+      inviteId,
+      roomId: room.roomId,
+      roomName: room.roomName,
+      inviterVisitorId,
+      inviterName,
+      targetVisitorId,
+      targetName,
+      status: 'pending',
+      createdAtMs: Date.now(),
+    },
+  });
 });
 
 app.post('/api/party/rooms/:roomId/leave', (req, res) => {
@@ -1683,6 +1764,7 @@ app.post('/api/party/rooms/:roomId/battle/word', (req, res) => {
   const roundResult = simulatePartyCombatRound(room.battle, {
     typingMultiplier: Number(body.typingMultiplier) || 1,
     hadMistake: Boolean(body.hadMistake),
+    actionMode: body.actionMode === 'charge' ? 'charge' : 'attack',
     actorName: member.username,
   });
 

@@ -19,7 +19,10 @@ import {
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import { BALL_CATALOG } from './assets/ballImages.js';
 import {
+  PARTY_INVITE_SCOPE,
+  PARTY_INVITE_TTL_MS,
   PARTY_LOBBY_SCOPE,
+  PARTY_ROOM_NAME_MAX,
   applyStaticBattleMistake,
   applyStaticBattleWord,
   applyStaticJoinPartyRoom,
@@ -30,6 +33,7 @@ import {
   buildStaticPartyMemberRecord,
   buildStaticPartyUnloadCommitBody,
   createStaticPartyRoomDoc,
+  normalizePartyInviteDoc,
   normalizeStaticPartyRoom,
   sanitizePartyTokenId,
 } from './lib/partyHelpers.js';
@@ -2373,6 +2377,7 @@ export async function submitPartyWordComplete(roomId, payload) {
         roundIndex: payload?.roundIndex,
         typingMultiplier: payload?.typingMultiplier,
         hadMistake: payload?.hadMistake,
+        actionMode: payload?.actionMode === 'charge' ? 'charge' : 'attack',
       });
       if (!res.ok) return res;
       if (res.alreadyResolved) {
@@ -2507,6 +2512,153 @@ export async function submitPartyMistake(roomId, payload) {
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `partyRooms/${cleanRoomId}`);
+  }
+}
+
+export async function sendPartyInvite({
+  roomId,
+  roomName,
+  targetVisitorId,
+  targetName,
+  inviterName,
+} = {}) {
+  const cleanRoomId = sanitizePartyTokenId(roomId);
+  const cleanTargetVisitorId = sanitizePartyTokenId(targetVisitorId);
+  const inviterVisitorId = getOrCreateClientPresenceId();
+  if (!cleanRoomId || !cleanTargetVisitorId) {
+    return { ok: false, status: 400, data: { ok: false, error: '招待先の情報が不正です。' } };
+  }
+  if (cleanTargetVisitorId === inviterVisitorId) {
+    return { ok: false, status: 400, data: { ok: false, error: '自分自身は招待できません。' } };
+  }
+
+  const cleanRoomName =
+    (typeof roomName === 'string' && roomName.trim().slice(0, PARTY_ROOM_NAME_MAX)) || 'パーティー部屋';
+  const cleanTargetName = sanitizePresenceUsername(targetName);
+  const cleanInviterName = sanitizePresenceUsername(inviterName);
+
+  const mode = await ensurePartyBackendMode();
+  if (mode === 'server') {
+    const res = await callPartyApi(`/api/party/rooms/${encodeURIComponent(cleanRoomId)}/invite`, 'POST', {
+      visitorId: inviterVisitorId,
+      targetVisitorId: cleanTargetVisitorId,
+      targetName: cleanTargetName,
+      inviterName: cleanInviterName,
+      roomName: cleanRoomName,
+    });
+    if (res.backendAvailable) {
+      if (!res.ok || res.data?.firestoreSynced) {
+        return res;
+      }
+    }
+  }
+
+  const inviteId = `inv_${generateRandomHexId24().slice(0, 12)}`;
+  try {
+    const { db } = await ensureFirebase();
+    await setDoc(doc(db, 'partyInvites', inviteId), {
+      inviteId,
+      roomId: cleanRoomId,
+      roomName: cleanRoomName,
+      inviterVisitorId,
+      inviterName: cleanInviterName,
+      targetVisitorId: cleanTargetVisitorId,
+      targetName: cleanTargetName,
+      status: 'pending',
+      inviteScope: PARTY_INVITE_SCOPE,
+      serverAuth: FIRESTORE_SERVER_AUTH,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return {
+      ok: true,
+      status: 201,
+      data: {
+        ok: true,
+        invite: normalizePartyInviteDoc(inviteId, {
+          inviteId,
+          roomId: cleanRoomId,
+          roomName: cleanRoomName,
+          inviterVisitorId,
+          inviterName: cleanInviterName,
+          targetVisitorId: cleanTargetVisitorId,
+          targetName: cleanTargetName,
+          status: 'pending',
+          createdAtMs: getSyncedNowMs(),
+        }),
+      },
+    };
+  } catch (error) {
+    console.warn('Direct party invite create failed:', error?.message || error);
+    return {
+      ok: false,
+      status: 500,
+      data: { ok: false, error: '招待の送信に失敗しました。' },
+    };
+  }
+}
+
+export async function subscribePartyInvites(targetVisitorId, onInvites, onError) {
+  const cleanTargetId = sanitizePartyTokenId(targetVisitorId) || getOrCreateClientPresenceId();
+  if (!cleanTargetId) {
+    return () => {};
+  }
+  try {
+    const { db } = await ensureFirebase();
+    const invitesQuery = query(
+      collection(db, 'partyInvites'),
+      where('inviteScope', '==', PARTY_INVITE_SCOPE),
+      where('targetVisitorId', '==', cleanTargetId),
+      where('status', '==', 'pending'),
+      limit(20)
+    );
+    return onSnapshot(
+      invitesQuery,
+      (snapshot) => {
+        const nowMs = getSyncedNowMs();
+        const invites = [];
+        snapshot.forEach((docSnap) => {
+          const normalized = normalizePartyInviteDoc(docSnap.id, docSnap.data());
+          if (!normalized.inviteId || !normalized.roomId) return;
+          if (normalized.status !== 'pending') return;
+          if (normalized.createdAtMs > 0 && nowMs - normalized.createdAtMs > PARTY_INVITE_TTL_MS) {
+            return;
+          }
+          invites.push(normalized);
+        });
+        invites.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+        if (typeof onInvites === 'function') {
+          onInvites(invites);
+        }
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'partyInvites');
+        } catch (wrappedErr) {
+          if (onError) onError(wrappedErr);
+        }
+      }
+    );
+  } catch (err) {
+    if (onError) onError(err);
+    return () => {};
+  }
+}
+
+export async function respondPartyInvite(inviteId, nextStatus = 'declined') {
+  const cleanInviteId = sanitizePartyTokenId(inviteId);
+  const safeStatus = nextStatus === 'accepted' ? 'accepted' : 'declined';
+  if (!cleanInviteId) return { ok: false };
+  try {
+    const { db } = await ensureFirebase();
+    await updateDoc(doc(db, 'partyInvites', cleanInviteId), {
+      status: safeStatus,
+      updatedAt: serverTimestamp(),
+    });
+    return { ok: true };
+  } catch (err) {
+    console.warn('Respond party invite warning:', err?.message || err);
+    return { ok: false };
   }
 }
 

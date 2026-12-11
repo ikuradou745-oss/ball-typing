@@ -1,22 +1,12 @@
 {
-  "2026-12-05_3d3974db66af4527b1add7a9": {
-    "id": "2026-12-05_3d3974db66af4527b1add7a9",
-    "weekId": "2026-12-05",
-    "visitorId": "3d3974db66af4527b1add7a9",
-    "username": "らもビルダー復活ver",
-    "bestWave": 8,
-    "boardScope": "public_endless",
-    "updatedAtMs": 1796729469316,
-    "existsInFirestore": true
-  },
   "2026-12-05_4397f32f0ccfbf8b5f1cac80": {
     "id": "2026-12-05_4397f32f0ccfbf8b5f1cac80",
     "weekId": "2026-12-05",
     "visitorId": "4397f32f0ccfbf8b5f1cac80",
-    "username": "uiuiere314光軌",
-    "bestWave": 25,
+    "username": "uiere314光軌",
+    "bestWave": 38,
     "boardScope": "public_endless",
-    "updatedAtMs": 1796810982437,
+    "updatedAtMs": 1796976391452,
     "existsInFirestore": true
   },
   "2026-12-05_0137c3db1907da778ae88019": {
@@ -27,6 +17,16 @@
     "bestWave": 4,
     "boardScope": "public_endless",
     "updatedAtMs": 1796778798994,
+    "existsInFirestore": true
+  },
+  "2026-12-05_69c601db4b6b8cc7d10e6a8c": {
+    "id": "2026-12-05_69c601db4b6b8cc7d10e6a8c",
+    "weekId": "2026-12-05",
+    "visitorId": "69c601db4b6b8cc7d10e6a8c",
+    "username": "Rioto_管理者",
+    "bestWave": 35,
+    "boardScope": "public_endless",
+    "updatedAtMs": 1796896923909,
     "existsInFirestore": true
   },
   "2026-12-05_cd49fa01a52d632413345dd6": {
@@ -43,20 +43,20 @@
     "id": "2026-12-05_ab8c1c0ccdab1b227bc5910b",
     "weekId": "2026-12-05",
     "visitorId": "ab8c1c0ccdab1b227bc5910b",
-    "username": "Rioto",
-    "bestWave": 10,
+    "username": "Rioto_1007",
+    "bestWave": 39,
     "boardScope": "public_endless",
-    "updatedAtMs": 1796785092921,
+    "updatedAtMs": 1796974633139,
     "existsInFirestore": true
   },
   "2026-12-05_801ebf0c47d97ab8fddc32a5": {
     "id": "2026-12-05_801ebf0c47d97ab8fddc32a5",
     "weekId": "2026-12-05",
     "visitorId": "801ebf0c47d97ab8fddc32a5",
-    "username": "黒鉱フィーバー",
-    "bestWave": 10,
+    "username": "黒鉱フィーバー_管理者",
+    "bestWave": 38,
     "boardScope": "public_endless",
-    "updatedAtMs": 1796779480219,
+    "updatedAtMs": 1796893233176,
     "existsInFirestore": true
   },
   "2026-12-05_1af11dd6ec2e628bc53b2e1b": {

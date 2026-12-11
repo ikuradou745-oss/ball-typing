@@ -3,13 +3,29 @@ import assert from 'node:assert/strict';
 import { BALL_CATALOG } from '../assets/ballImages.js';
 import {
   ADVENT_CALENDAR_REWARDS,
+  CHRISTMAS_CRATE_DROPS,
+  CHRISTMAS_CRATE_ID,
+  CHRISTMAS_CRATE_PRICE,
   claimAdventCalendarDay,
+  formatAdventRewardDisplay,
   getJstCalendarDate,
+  getOwnedEquipItemEntries,
   hasEquippedItem,
   isAdventDayUnlocked,
   normalizeAdventClaimedDays,
+  normalizeCrates,
+  openChristmasCrates,
+  purchaseChristmasCrate,
+  rollChristmasCrateBallId,
   splitChristmasNameChars,
   toggleEquipItem,
+  XMAS_EASY_CLEAR_PRESENTS,
+  XMAS_EASY_ENEMY_BALL_IDS,
+  XMAS_NORMAL_CLEAR_PRESENTS,
+  XMAS_NORMAL_ENEMIES,
+  XMAS_HARD_CLEAR_PRESENTS,
+  XMAS_HARD_ENEMIES,
+  computeChristmasClearPresents,
 } from '../lib/christmasEventHelpers.js';
 import {
   PRESENT_BOOST_ITEMS,
@@ -27,13 +43,34 @@ import {
   grantTypingShield,
 } from '../lib/typingComboHelpers.js';
 import {
+  BLIZZARD_AOE_MULTIPLIER,
+  BLIZZARD_CHARGE_MAX,
+  BLIZZARD_FREEZE_TURNS,
+  PRESENT_UNIT_ATK,
+  PRESENT_UNIT_HP,
+  addOrStackPresentBehindTree,
+  applyDamageWithShield,
+  applyIcicleAttackDebuffs,
+  applyPresentColorSkillToTarget,
+  computeBandageSelfHeal,
+  computeIronSpikeStrikes,
   computeScaledStatsForLevel,
+  computeSnowBallRecoilDamage,
+  computeSnowSpongeReviveHp,
   consumePresentAtkBuff,
   formatAtkDisplay,
   getAttackMultiHitCount,
   getEffectiveUnitAtk,
+  isFrontBlizzardBall,
+  pickRandomPresentColor,
   resolvePresentBoxGift,
+  applySnowSpongeFreeze,
+  shouldTriggerChristmasTreePresent,
+  shouldTriggerIcicleAttack,
   shouldTriggerPresentBox,
+  shouldTriggerPresentColorSkill,
+  shouldTriggerSnowSpongeFreeze,
+  syncPresentStackAfterDamage,
 } from '../lib/ballCombatHelpers.js';
 import { deserializeBattleState, serializeBattleState } from '../lib/ballProgressHelpers.js';
 import { createBattleUnitData, simulatePartyCombatRound } from '../lib/partyHelpers.js';
@@ -335,3 +372,498 @@ test('Party combat executes Present Elf Ball 0.9x3 Assault Rifle burst across re
   assert.equal(playerHits3[2].dmg, 1.35);
   assert.equal(elfUnit.presentAtkBuff, false);
 });
+
+test('Advent Calendar veils rewards until claimed, revealing only on opened days', () => {
+  const dec11 = ADVENT_CALENDAR_REWARDS.find((r) => r.day === 11);
+  const dec24 = ADVENT_CALENDAR_REWARDS.find((r) => r.day === 24);
+  const dec25 = ADVENT_CALENDAR_REWARDS.find((r) => r.day === 25);
+
+  // Unclaimed days show mystery box icon and ？？？
+  const veiled11 = formatAdventRewardDisplay(dec11, false);
+  assert.equal(veiled11.revealed, false);
+  assert.equal(veiled11.icon, '🎁');
+  assert.equal(veiled11.label, '？？？');
+
+  const veiled24 = formatAdventRewardDisplay(dec24, false);
+  assert.equal(veiled24.revealed, false);
+  assert.equal(veiled24.icon, '🎁');
+  assert.equal(veiled24.label, '？？？');
+
+  const veiled25 = formatAdventRewardDisplay(dec25, false);
+  assert.equal(veiled25.revealed, false);
+  assert.equal(veiled25.icon, '🎁');
+  assert.equal(veiled25.label, '？？？');
+
+  // Once claimed, reveals actual icon and label
+  const claimed11 = formatAdventRewardDisplay(dec11, true);
+  assert.equal(claimed11.revealed, true);
+  assert.equal(claimed11.icon, '🪙');
+  assert.equal(claimed11.label, '1,000C');
+
+  const claimed24 = formatAdventRewardDisplay(dec24, true);
+  assert.equal(claimed24.revealed, true);
+  assert.equal(claimed24.icon, '🎫');
+  assert.equal(claimed24.label, 'イブチケット');
+
+  const claimed25 = formatAdventRewardDisplay(dec25, true);
+  assert.equal(claimed25.revealed, true);
+  assert.equal(claimed25.icon, '🎅');
+  assert.equal(claimed25.label, 'プレゼントエルフボール');
+});
+
+test('Snow Ball stats and 25% max HP recoil damage on attack', () => {
+  const snow = BALL_CATALOG.snow_ball;
+  assert.ok(snow);
+  assert.equal(snow.rarity, 'uncommon');
+  assert.equal(snow.hp, 13);
+  assert.equal(snow.atk, 4.5);
+
+  // 25% of 13 HP = 3.25
+  const recoil = computeSnowBallRecoilDamage(snow.hp);
+  assert.equal(recoil, 3.25);
+
+  const snowUnit = createBattleUnitData(snow, 'snow_1');
+  const dummyDefender = createBattleUnitData(BALL_CATALOG.sponge_ball, 'def_1');
+
+  const battle = {
+    status: 'active',
+    playerTeam: [snowUnit],
+    enemyTeam: [dummyDefender],
+  };
+
+  const round = simulatePartyCombatRound(battle, { typingMultiplier: 1, hadMistake: false, rng: () => 0.5 });
+  assert.equal(round.ok, true);
+
+  // Snow Ball attacked and took 3.25 recoil damage
+  const recoilEv = round.events.find((e) => e.type === 'snow_ball_recoil');
+  assert.ok(recoilEv);
+  assert.equal(recoilEv.damage, 3.25);
+  assert.equal(recoilEv.hp, 13 - 3.25);
+  // dummyDefender subsequently counterattacked for 1 ATK
+  assert.equal(snowUnit.hp, 8.75);
+});
+
+test('Snow Sponge Ball stats, 25% revive on defeat, and 1-turn freeze every 5 turns', () => {
+  const snowSponge = BALL_CATALOG.snow_sponge_ball;
+  assert.ok(snowSponge);
+  assert.equal(snowSponge.rarity, 'rare');
+  assert.equal(snowSponge.hp, 16.5);
+  assert.equal(snowSponge.atk, 1.2);
+
+  // 25% of 16.5 HP = 4.125 -> 4.13 rounded
+  const reviveHp = computeSnowSpongeReviveHp(snowSponge.hp);
+  assert.equal(reviveHp, 4.13);
+
+  // Freeze triggers every 5 turns
+  const spongeUnit = createBattleUnitData(snowSponge, 'ss_1');
+  for (let turn = 1; turn <= 4; turn++) {
+    spongeUnit.turnCounter = turn;
+    assert.equal(shouldTriggerSnowSpongeFreeze(spongeUnit), false);
+  }
+  spongeUnit.turnCounter = 5;
+  assert.equal(shouldTriggerSnowSpongeFreeze(spongeUnit), true);
+
+  // Revive in party combat simulation
+  const dummyEnemy = createBattleUnitData(BALL_CATALOG.stone_ball, 'e_1');
+  spongeUnit.hp = 1; // lethal blow next
+  spongeUnit.revived = false;
+
+  const battle = {
+    status: 'active',
+    playerTeam: [spongeUnit],
+    enemyTeam: [dummyEnemy],
+  };
+
+  // Turn 5: snow sponge freezes dummyEnemy
+  spongeUnit.turnCounter = 4; // next will become turn 5
+  const round = simulatePartyCombatRound(battle, { typingMultiplier: 1, hadMistake: false, rng: () => 0.5 });
+  const freezeEv = round.events.find((e) => e.type === 'snow_sponge_freeze');
+  assert.ok(freezeEv);
+  assert.equal(freezeEv.turns, 1);
+  // Enemy's turn was frozen and incapacitated (frostFreezeTurns ticked 1 -> 0)
+  const enemyStatusTick = round.events.find((e) => e.type === 'status_tick' && e.unitUid === dummyEnemy.uid);
+  assert.ok(enemyStatusTick);
+  assert.equal(enemyStatusTick.statusOutcome.frostFrozen, true);
+  assert.equal(enemyStatusTick.statusOutcome.incapacitated, true);
+});
+
+test('Christmas Easy battle configuration and reward values', () => {
+  assert.deepEqual(XMAS_EASY_ENEMY_BALL_IDS, [
+    'snow_ball',
+    'snow_ball',
+    'snow_ball',
+    'snow_ball',
+    'snow_sponge_ball',
+    'snow_sponge_ball',
+    'snow_sponge_ball',
+    'snow_sponge_ball',
+  ]);
+  assert.equal(XMAS_EASY_CLEAR_PRESENTS, 100);
+  assert.equal(computeChristmasClearPresents(100, 1), 100);
+  assert.equal(computeChristmasClearPresents(100, 2), 200);
+});
+
+test('Christmas Normal and Hard battle configurations and rewards', () => {
+  assert.equal(XMAS_NORMAL_CLEAR_PRESENTS, 300);
+  assert.deepEqual(XMAS_NORMAL_ENEMIES, {
+    ballId: 'snow_sponge_ball',
+    level: 25,
+    count: 6,
+    secondaryBallId: 'icicle_ball',
+    secondaryLevel: 15,
+    secondaryCount: 2,
+  });
+  assert.equal(computeChristmasClearPresents(300, 1), 300);
+  assert.equal(computeChristmasClearPresents(300, 2), 600);
+
+  assert.equal(XMAS_HARD_CLEAR_PRESENTS, 500);
+  assert.deepEqual(XMAS_HARD_ENEMIES, {
+    ballId: 'blizzard_ball',
+    level: 10,
+    count: 8,
+  });
+  assert.equal(computeChristmasClearPresents(500, 1), 500);
+  assert.equal(computeChristmasClearPresents(500, 2), 1000);
+});
+
+test('getOwnedEquipItemEntries excludes 0-count items/boosts and returns metadata + equipped state for owned entries', () => {
+  // Nothing owned -> empty list
+  assert.deepEqual(
+    getOwnedEquipItemEntries({
+      boostInventory: { mini_coin_boost: 0, normal_coin_boost: 0, normal_present_boost: 0 },
+      ownedItems: { eve_ticket: 0 },
+      equippedItems: [],
+    }),
+    []
+  );
+
+  // Owned boosts + equipped eve_ticket
+  const entries = getOwnedEquipItemEntries({
+    boostInventory: { mini_coin_boost: 0, normal_coin_boost: 2, normal_present_boost: 3 },
+    ownedItems: { eve_ticket: 1 },
+    equippedItems: ['eve_ticket'],
+  });
+  assert.deepEqual(
+    entries.map((e) => [e.id, e.kind, e.count, e.actionLabel, e.isEquipped]),
+    [
+      ['normal_coin_boost', 'boost', 2, '使う', false],
+      ['normal_present_boost', 'boost', 3, '使う', false],
+      ['eve_ticket', 'item', 1, '外す', true],
+    ]
+  );
+
+  // Unequipped eve_ticket shows actionLabel '装備する'
+  const unequipped = getOwnedEquipItemEntries({
+    boostInventory: {},
+    ownedItems: { eve_ticket: 1 },
+    equippedItems: [],
+  });
+  assert.equal(unequipped.length, 1);
+  assert.equal(unequipped[0].actionLabel, '装備する');
+  assert.equal(unequipped[0].isEquipped, false);
+});
+
+test('Christmas Crate purchase (100P), exact drop table boundaries, 1/3/all opening, and Equip visibility', () => {
+  assert.equal(CHRISTMAS_CRATE_ID, 'christmas_crate');
+  assert.equal(CHRISTMAS_CRATE_PRICE, 100);
+  const totalRate = CHRISTMAS_CRATE_DROPS.reduce((acc, d) => acc + d.rate, 0);
+  assert.ok(Math.abs(totalRate - 1) < 1e-9);
+
+  // Drop boundary checks: 75% snow, 20% snow_sponge, 4% icicle, 0.9% blizzard, 0.1% christmas_tree
+  assert.equal(rollChristmasCrateBallId(() => 0.0), 'snow_ball');
+  assert.equal(rollChristmasCrateBallId(() => 0.7499), 'snow_ball');
+  assert.equal(rollChristmasCrateBallId(() => 0.75), 'snow_sponge_ball');
+  assert.equal(rollChristmasCrateBallId(() => 0.9499), 'snow_sponge_ball');
+  assert.equal(rollChristmasCrateBallId(() => 0.95), 'icicle_ball');
+  assert.equal(rollChristmasCrateBallId(() => 0.9899), 'icicle_ball');
+  assert.equal(rollChristmasCrateBallId(() => 0.99), 'blizzard_ball');
+  assert.equal(rollChristmasCrateBallId(() => 0.9989), 'blizzard_ball');
+  assert.equal(rollChristmasCrateBallId(() => 0.999), 'christmas_tree_ball');
+  assert.equal(rollChristmasCrateBallId(() => 0.99999), 'christmas_tree_ball');
+
+  // Cannot buy if < 100P
+  const brokeBuy = purchaseChristmasCrate({ presents: 99, crates: {} }, 1);
+  assert.equal(brokeBuy.ok, false);
+
+  // Buy 5 crates for 500P
+  const buy5 = purchaseChristmasCrate({ presents: 550, crates: normalizeCrates({}) }, 5);
+  assert.equal(buy5.ok, true);
+  assert.equal(buy5.presents, 50);
+  assert.equal(buy5.crates.christmas_crate, 5);
+
+  let profile = {
+    presents: buy5.presents,
+    crates: buy5.crates,
+    boostInventory: {},
+    ownedItems: {},
+    equippedItems: [],
+    ownedBalls: ['sponge_ball'],
+    ballCounts: { sponge_ball: 1 },
+    ballLevels: { sponge_ball: 1 },
+  };
+
+  // Equip entries show christmas_crate with count 5 when > 0
+  const equipEntries = getOwnedEquipItemEntries(profile);
+  const crateEntry = equipEntries.find((e) => e.id === CHRISTMAS_CRATE_ID);
+  assert.ok(crateEntry);
+  assert.equal(crateEntry.kind, 'crate');
+  assert.equal(crateEntry.count, 5);
+  assert.equal(crateEntry.actionLabel, '開ける');
+
+  // Open 1 crate
+  const seq1 = [0.9995]; // christmas_tree_ball
+  let idx1 = 0;
+  const open1 = openChristmasCrates(profile, 1, () => seq1[idx1++]);
+  assert.equal(open1.ok, true);
+  assert.equal(open1.openedCount, 1);
+  assert.equal(open1.remainingCrates, 4);
+  assert.deepEqual(open1.pulledBallIds, ['christmas_tree_ball']);
+  profile = open1.nextProfile;
+
+  // Open 3 crates
+  const seq3 = [0.1, 0.8, 0.96];
+  let idx3 = 0;
+  const open3 = openChristmasCrates(profile, 3, () => seq3[idx3++]);
+  assert.equal(open3.ok, true);
+  assert.equal(open3.openedCount, 3);
+  assert.equal(open3.remainingCrates, 1);
+  assert.deepEqual(open3.pulledBallIds, ['snow_ball', 'snow_sponge_ball', 'icicle_ball']);
+  profile = open3.nextProfile;
+
+  // Attempting to open 3 with only 1 remaining fails cleanly
+  const openTooMany = openChristmasCrates(profile, 3);
+  assert.equal(openTooMany.ok, false);
+
+  // Open 'all' opens remaining 1
+  const openAll = openChristmasCrates(profile, 'all', () => 0.995);
+  assert.equal(openAll.ok, true);
+  assert.equal(openAll.openedCount, 1);
+  assert.equal(openAll.remainingCrates, 0);
+  assert.deepEqual(openAll.pulledBallIds, ['blizzard_ball']);
+  profile = openAll.nextProfile;
+
+  // Owned 0 crates -> excluded from getOwnedEquipItemEntries
+  assert.equal(
+    getOwnedEquipItemEntries(profile).some((e) => e.id === CHRISTMAS_CRATE_ID),
+    false
+  );
+  assert.equal(profile.ownedBalls.includes('christmas_tree_ball'), true);
+  assert.equal(profile.ownedBalls.includes('blizzard_ball'), true);
+  assert.equal(profile.ownedBalls.includes('icicle_ball'), true);
+});
+
+test('Icicle Ball triggers つららアタック every 3 turns with 1T Stun and 2T 75% ATK debuff', () => {
+  const icicle = createBattleUnitData(BALL_CATALOG.icicle_ball, 'p_icicle');
+  const enemy = createBattleUnitData(BALL_CATALOG.sponge_ball, 'e_sponge');
+  enemy.maxHp = 200;
+  enemy.hp = 200;
+  enemy.atk = 4;
+  enemy.baseAtk = 4;
+
+  const battle = {
+    status: 'active',
+    playerTeam: [icicle],
+    enemyTeam: [enemy],
+  };
+
+  // Turns 1 & 2: normal attack
+  for (let i = 1; i <= 2; i++) {
+    icicle.turnCounter = i;
+    assert.equal(shouldTriggerIcicleAttack(icicle), false);
+  }
+  icicle.turnCounter = 0;
+
+  simulatePartyCombatRound(battle, { typingMultiplier: 1, hadMistake: false, rng: () => 0.5 });
+  assert.equal(enemy.stunTurns, 0);
+  assert.equal(enemy.atkDebuffTurns, 0);
+
+  simulatePartyCombatRound(battle, { typingMultiplier: 1, hadMistake: false, rng: () => 0.5 });
+  assert.equal(enemy.stunTurns, 0);
+
+  // Turn 3: Icicle Attack! Enemy is stunned for its turn in Round 3 and ATK is reduced to 75% (3.0) for 2 turns
+  const round3 = simulatePartyCombatRound(battle, { typingMultiplier: 1, hadMistake: false, rng: () => 0.5 });
+  const icicleHit = round3.events.find((e) => e.type === 'attack_hit' && e.isPlayerAttacker && e.isIcicleAttack);
+  assert.ok(icicleHit);
+  // Enemy skipped attack due to stun (so no enemy attack_hit in round 3)
+  assert.equal(
+    round3.events.some((e) => e.type === 'attack_hit' && !e.isPlayerAttacker),
+    false
+  );
+  assert.equal(enemy.atkDebuffTurns, 2);
+  assert.equal(enemy.atkMultiplier, 0.75);
+  assert.equal(getEffectiveUnitAtk(enemy), 3);
+
+  // applyIcicleAttackDebuffs direct unit test
+  const dummy = { dead: false, stunTurns: 0, atkDebuffTurns: 0, atkMultiplier: 1 };
+  const deb = applyIcicleAttackDebuffs(dummy);
+  assert.equal(deb.applied, true);
+  assert.equal(dummy.stunTurns, 1);
+  assert.equal(dummy.atkDebuffTurns, 2);
+  assert.equal(dummy.atkMultiplier, 0.75);
+});
+
+test('Blizzard Ball Charge mode stacks to 4 (no attack) and next word auto-fires ふぶき (2 targets 1.5x + 2T freeze + reset 0)', () => {
+  assert.equal(BLIZZARD_CHARGE_MAX, 4);
+  assert.equal(BLIZZARD_AOE_MULTIPLIER, 1.5);
+  assert.equal(BLIZZARD_FREEZE_TURNS, 2);
+
+  const blizzard = createBattleUnitData(BALL_CATALOG.blizzard_ball, 'p_bliz');
+  const enemy1 = createBattleUnitData(BALL_CATALOG.sword_ball, 'e_1'); // Parry shouldn't block non-physical storm
+  enemy1.maxHp = 100;
+  enemy1.hp = 100;
+  enemy1.atk = 1;
+  const enemy2 = createBattleUnitData(BALL_CATALOG.sponge_ball, 'e_2');
+  enemy2.maxHp = 100;
+  enemy2.hp = 100;
+  enemy2.atk = 1;
+  const enemy3 = createBattleUnitData(BALL_CATALOG.sponge_ball, 'e_3');
+  enemy3.maxHp = 100;
+  enemy3.hp = 100;
+
+  assert.equal(isFrontBlizzardBall([blizzard]), true);
+
+  const battle = {
+    status: 'active',
+    playerTeam: [blizzard],
+    enemyTeam: [enemy1, enemy2, enemy3],
+  };
+
+  // 4 words in 'charge' mode -> charges 1 -> 4 without dealing attack damage
+  for (let i = 1; i <= 4; i++) {
+    const res = simulatePartyCombatRound(battle, {
+      typingMultiplier: 1,
+      hadMistake: false,
+      actionMode: 'charge',
+      rng: () => 0.5,
+    });
+    assert.equal(res.events.some((e) => e.type === 'blizzard_charge'), true);
+    assert.equal(res.events.some((e) => e.type === 'attack_hit' && e.isPlayerAttacker), false);
+    assert.equal(blizzard.blizzardCharge, i);
+  }
+  assert.equal(enemy1.hp, 100);
+  assert.equal(enemy2.hp, 100);
+
+  // 5th word (even if actionMode='charge') sees blizzardCharge === 4 and auto-triggers ふぶき!
+  const stormRound = simulatePartyCombatRound(battle, {
+    typingMultiplier: 1,
+    hadMistake: false,
+    actionMode: 'charge',
+    rng: () => 0.5,
+  });
+  const stormEv = stormRound.events.find((e) => e.type === 'blizzard_storm');
+  assert.ok(stormEv);
+  assert.equal(blizzard.blizzardCharge, 0);
+  // Damage = 2.1 * 1.5 = 3.15 to enemy1 and enemy2, untouched enemy3
+  assert.equal(enemy1.hp, 100 - 3.15);
+  assert.equal(enemy2.hp, 100 - 3.15);
+  assert.equal(enemy3.hp, 100);
+  // Enemy1 was frozen 2 turns (1 turn consumed immediately on enemy1's turn -> 1 turn remaining)
+  assert.equal(enemy1.frostFreezeTurns, 1);
+  assert.equal(
+    stormRound.events.some((e) => e.type === 'attack_hit' && !e.isPlayerAttacker),
+    false
+  );
+});
+
+test('Christmas Tree Ball spawns stacked Present chunk every 2 turns, fires front color skill, and pops 1 per 8 HP lost', () => {
+  assert.equal(PRESENT_UNIT_HP, 8);
+  assert.equal(PRESENT_UNIT_ATK, 1);
+  assert.equal(pickRandomPresentColor(() => 0.0), 'red');
+  assert.equal(pickRandomPresentColor(() => 0.4), 'blue');
+  assert.equal(pickRandomPresentColor(() => 0.8), 'yellow');
+
+  const tree = createBattleUnitData(BALL_CATALOG.christmas_tree_ball, 'p_tree');
+  const enemy = createBattleUnitData(BALL_CATALOG.sponge_ball, 'e_target');
+  enemy.maxHp = 200;
+  enemy.hp = 200;
+  enemy.atk = 0;
+
+  const team = [tree];
+  // Turn 1: no spawn
+  tree.turnCounter = 1;
+  assert.equal(shouldTriggerChristmasTreePresent(tree), false);
+  // Turn 2: spawns Red present behind tree
+  tree.turnCounter = 2;
+  assert.equal(shouldTriggerChristmasTreePresent(tree), true);
+  const s1 = addOrStackPresentBehindTree(tree, team, 'red');
+  assert.equal(s1.stacked, false);
+  assert.equal(team.length, 2);
+  const stack = team[1];
+  assert.equal(stack.isPresentStack, true);
+  assert.deepEqual(stack.presentQueue, ['red']);
+  assert.equal(stack.maxHp, 8);
+  assert.equal(stack.hp, 8);
+  assert.equal(stack.atk, 1);
+
+  // Turn 4: stacks Blue behind Red into SAME single chunk (HP 16, ATK 2)
+  const s2 = addOrStackPresentBehindTree(tree, team, 'blue');
+  assert.equal(s2.stacked, true);
+  assert.equal(team.length, 2);
+  assert.deepEqual(stack.presentQueue, ['red', 'blue']);
+  assert.equal(stack.maxHp, 16);
+  assert.equal(stack.hp, 16);
+  assert.equal(stack.atk, 2);
+
+  // Stack front color is 'red' -> triggers burn every 3 turns
+  stack.presentFrontTurnCounter = 2;
+  assert.equal(shouldTriggerPresentColorSkill(stack).triggered, false);
+  stack.presentFrontTurnCounter = 3;
+  const redSkill = shouldTriggerPresentColorSkill(stack);
+  assert.equal(redSkill.triggered, true);
+  assert.equal(redSkill.color, 'red');
+  assert.equal(redSkill.effect, 'burn');
+  assert.equal(applyPresentColorSkillToTarget(redSkill, enemy), true);
+  assert.equal(enemy.burnTurns, 1);
+
+  // Add 3rd box (yellow) -> HP 24, ATK 3
+  addOrStackPresentBehindTree(tree, team, 'yellow');
+  assert.deepEqual(stack.presentQueue, ['red', 'blue', 'yellow']);
+  assert.equal(stack.hp, 24);
+  assert.equal(stack.atk, 3);
+
+  // Losing 7 HP -> still 17 HP (> 16), red stays in front
+  applyDamageWithShield(stack, 7);
+  assert.deepEqual(stack.presentQueue, ['red', 'blue', 'yellow']);
+
+  // Losing 1 more HP -> 16 HP (8 HP lost total!) pops 'red', resets turn counter, 'blue' moves to front, ATK -> 2
+  const popRes = applyDamageWithShield(stack, 1);
+  assert.deepEqual(popRes.poppedPresentColors, ['red']);
+  assert.deepEqual(stack.presentQueue, ['blue', 'yellow']);
+  assert.equal(stack.presentFrontTurnCounter, 0);
+  assert.equal(stack.atk, 2);
+
+  // Blue in front -> triggers 1T freeze every 3 turns
+  stack.presentFrontTurnCounter = 3;
+  const blueSkill = shouldTriggerPresentColorSkill(stack);
+  assert.equal(blueSkill.triggered, true);
+  assert.equal(blueSkill.color, 'blue');
+  assert.equal(blueSkill.effect, 'freeze');
+  applyPresentColorSkillToTarget(blueSkill, enemy);
+  assert.equal(enemy.frostFreezeTurns, 1);
+
+  // Deal 8 more damage -> pops 'blue', 'yellow' moves to front, ATK -> 1
+  const popRes2 = applyDamageWithShield(stack, 8);
+  assert.deepEqual(popRes2.poppedPresentColors, ['blue']);
+  assert.deepEqual(stack.presentQueue, ['yellow']);
+  assert.equal(stack.atk, 1);
+
+  // Yellow in front -> triggers 1T stun every 4 turns (not at 3)
+  stack.presentFrontTurnCounter = 3;
+  assert.equal(shouldTriggerPresentColorSkill(stack).triggered, false);
+  stack.presentFrontTurnCounter = 4;
+  const yellowSkill = shouldTriggerPresentColorSkill(stack);
+  assert.equal(yellowSkill.triggered, true);
+  assert.equal(yellowSkill.color, 'yellow');
+  assert.equal(yellowSkill.effect, 'stun');
+  applyPresentColorSkillToTarget(yellowSkill, enemy);
+  assert.equal(enemy.stunTurns, 1);
+
+  // Lethal damage clears remaining queue
+  const popFinal = applyDamageWithShield(stack, 10);
+  assert.equal(stack.dead, true);
+  assert.deepEqual(popFinal.poppedPresentColors, ['yellow']);
+  assert.deepEqual(syncPresentStackAfterDamage(stack).poppedColors, []);
+});
+
+
+

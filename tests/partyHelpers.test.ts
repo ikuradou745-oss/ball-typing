@@ -4,6 +4,7 @@ import { BALL_CATALOG } from '../assets/ballImages.js';
 import { TYPING_WORDS } from '../lib/typingComboHelpers.js';
 import { advancePityOnBattleWin, normalizePityWins } from '../lib/ballProgressHelpers.js';
 import {
+  PARTY_INVITE_SCOPE,
   PARTY_MAX_MEMBERS,
   applyStaticBattleMistake,
   applyStaticBattleWord,
@@ -19,8 +20,10 @@ import {
   createStaticPartyRoomDoc,
   decodeAvatarHex,
   encodeAvatarHex,
+  filterInvitableOnlineUsers,
   getPartyHighestRarity,
   groupUnitsIntoRows,
+  normalizePartyInviteDoc,
   normalizeStaticPartyRoom,
   sanitizeBallLevels,
   sanitizePartyRoomName,
@@ -752,5 +755,119 @@ test('party mode supports cloned balls, Red+Yellow synergy, iron spikes, shield,
   assert.ok(Object.keys(sanitizedLevels).length <= 40);
   assert.equal(sanitizedLevels.iron_ball__clone, 5);
 });
+
+test('normalizePartyInviteDoc and filterInvitableOnlineUsers handle invites and exclude self/members/duplicates', () => {
+  const invite = normalizePartyInviteDoc('inv_abc', {
+    roomId: 'room_123',
+    roomName: '  テスト部屋  ',
+    inviterVisitorId: 'vis_host',
+    inviterName: 'ホスト',
+    targetVisitorId: 'vis_guest',
+    targetName: 'ゲスト',
+    status: 'pending',
+    createdAt: { seconds: 1700000000, nanoseconds: 0 },
+  });
+  assert.equal(invite.inviteId, 'inv_abc');
+  assert.equal(invite.roomId, 'room_123');
+  assert.equal(invite.roomName, 'テスト部屋');
+  assert.equal(invite.inviteScope, PARTY_INVITE_SCOPE);
+  assert.equal(invite.createdAtMs, 1700000000000);
+
+  const onlineUsers = [
+    { visitorId: 'vis_host', username: 'ホスト' },
+    { visitorId: 'vis_member2', username: 'メンバー2' },
+    { visitorId: 'vis_guest1', username: 'ゲスト1' },
+    { visitorId: 'vis_guest1', username: 'ゲスト1重複' },
+    { visitorId: 'vis_guest2', username: 'ゲスト2' },
+  ];
+  const roomMembers = [
+    { memberId: 'm1', visitorId: 'vis_host' },
+    { memberId: 'm2', visitorId: 'vis_member2' },
+  ];
+  const filtered = filterInvitableOnlineUsers(onlineUsers, roomMembers, 'vis_host');
+  assert.deepEqual(
+    filtered.map((u) => u.visitorId),
+    ['vis_guest1', 'vis_guest2']
+  );
+});
+
+test('party mode maps mythic rarity to legend VS pool and forwards Blizzard Ball charge/storm actionMode', () => {
+  const mythicRarity = getPartyHighestRarity(
+    [
+      {
+        memberId: 'm_mythic',
+        highestRarity: 'mythic',
+        equippedBalls: ['christmas_tree_ball'],
+      },
+    ],
+    BALL_CATALOG
+  );
+  assert.equal(mythicRarity, 'legend');
+  const enemyPicks = buildPartyEnemyTeamBalls(3, mythicRarity, BALL_CATALOG, () => 0.5);
+  assert.equal(enemyPicks.every((b) => b.rarity === 'legend' && !b.excludeFromVs), true);
+
+  let roomDoc = createStaticPartyRoomDoc({
+    roomId: 'room_blizzard_test',
+    roomName: 'ブリザードテスト',
+    leaderMember: buildStaticPartyMemberRecord(
+      {
+        clientId: 'pc_bliz',
+        memberId: 'pc_bliz',
+        username: 'ブリザード使い',
+        equippedBalls: ['blizzard_ball'],
+        ownedBalls: ['blizzard_ball', 'iron_ball', 'frost_ball', 'yellow_laser_ball', 'present_elf_ball', 'blizzard_ball'],
+      },
+      BALL_CATALOG
+    ),
+  });
+  const startRes = applyStaticStartBattle(roomDoc, {
+    actorClientId: 'pc_bliz',
+    battleId: 'pb_bliz_1',
+    catalog: BALL_CATALOG,
+    rng: () => 0.5,
+  });
+  assert.equal(startRes.ok, true);
+  roomDoc = startRes.nextDoc;
+  roomDoc.battle.enemyTeam.forEach((e) => {
+    e.maxHp = 200;
+    e.hp = 200;
+    e.atk = 0;
+  });
+
+  // Charge 4 turns
+  for (let i = 1; i <= 4; i++) {
+    const wordRes = applyStaticBattleWord(roomDoc, {
+      clientId: 'pc_bliz',
+      battleId: roomDoc.battle.battleId,
+      roundIndex: roomDoc.battle.roundIndex,
+      typingMultiplier: 1,
+      hadMistake: false,
+      actionMode: 'charge',
+      rng: () => 0.5,
+    });
+    assert.equal(wordRes.ok, true);
+    roomDoc = wordRes.nextDoc;
+    assert.equal(roomDoc.battle.playerTeam[0].blizzardCharge, i);
+  }
+
+  // Next word auto-triggers Blizzard Storm and resets charge to 0
+  const stormRes = applyStaticBattleWord(roomDoc, {
+    clientId: 'pc_bliz',
+    battleId: roomDoc.battle.battleId,
+    roundIndex: roomDoc.battle.roundIndex,
+    typingMultiplier: 1,
+    hadMistake: false,
+    actionMode: 'attack',
+    rng: () => 0.5,
+  });
+  assert.equal(stormRes.ok, true);
+  assert.equal(stormRes.nextDoc.battle.playerTeam[0].blizzardCharge, 0);
+  assert.equal(
+    stormRes.nextDoc.lastEvent.events.some((ev) => ev.type === 'blizzard_storm'),
+    true
+  );
+});
+
+
 
 

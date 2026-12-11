@@ -513,6 +513,99 @@
         "serverAuth",
         "updatedAt"
       ]
+    },
+    "PartyInvite": {
+      "title": "PartyInvite",
+      "description": "Real-time party invitation sent from a party room member to an online player.",
+      "type": "object",
+      "properties": {
+        "inviteId": {
+          "type": "string",
+          "description": "Unique party invite identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "description": "Target party room identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomName": {
+          "type": "string",
+          "description": "Display name of the invited party room.",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "inviterVisitorId": {
+          "type": "string",
+          "description": "Visitor ID of the player sending the invitation.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "inviterName": {
+          "type": "string",
+          "description": "Display name of the inviter.",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "targetVisitorId": {
+          "type": "string",
+          "description": "Visitor ID of the online player receiving the invitation.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetName": {
+          "type": "string",
+          "description": "Display name of the invited player.",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "status": {
+          "type": "string",
+          "description": "Current invite lifecycle state.",
+          "enum": ["pending", "accepted", "declined"]
+        },
+        "inviteScope": {
+          "type": "string",
+          "description": "Query visibility scope for real-time invites.",
+          "enum": ["public_invite"]
+        },
+        "serverAuth": {
+          "type": "string",
+          "description": "Application write gate proof.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the invite was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the invite was created or responded to."
+        }
+      },
+      "required": [
+        "inviteId",
+        "roomId",
+        "roomName",
+        "inviterVisitorId",
+        "inviterName",
+        "targetVisitorId",
+        "targetName",
+        "status",
+        "inviteScope",
+        "serverAuth",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -539,6 +632,10 @@
     "/partyRooms/{roomId}": {
       "schema": { "$ref": "#/entities/PartyRoom" },
       "description": "Real-time party rooms synced by the server for cooperative VS and Endless mode."
+    },
+    "/partyInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/PartyInvite" },
+      "description": "Real-time party invitations delivered to online players."
     },
     "/adminCommands/{commandId}": {
       "schema": { "$ref": "#/entities/AdminCommand" },
