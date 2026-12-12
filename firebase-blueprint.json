@@ -299,7 +299,7 @@
         },
         "battle": {
           "type": "object",
-          "description": "Current cooperative party battle state map (status='none' when idle, supports isEndless and wave)."
+          "description": "Current cooperative party battle state map (status='none' when idle, supports isEndless, wave, and pendingPresentRewards)."
         },
         "eventSeq": {
           "type": "integer",
@@ -606,6 +606,77 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "PartyChatMessage": {
+      "title": "PartyChatMessage",
+      "description": "Real-time chat message sent inside an active party room.",
+      "type": "object",
+      "properties": {
+        "msgId": {
+          "type": "string",
+          "description": "Unique message identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "description": "Parent party room identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberId": {
+          "type": "string",
+          "description": "Party member identifier of the sender.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "description": "Sender display name.",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "isAdminVerified": {
+          "type": "boolean",
+          "description": "Whether the sender held verified admin status."
+        },
+        "text": {
+          "type": "string",
+          "description": "Sanitized party chat message text.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAtMs": {
+          "type": "integer",
+          "description": "Client-sorted millisecond timestamp for chronological ordering.",
+          "minimum": 0
+        },
+        "serverAuth": {
+          "type": "string",
+          "description": "Application write gate proof.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the chat message was written."
+        }
+      },
+      "required": [
+        "msgId",
+        "roomId",
+        "memberId",
+        "username",
+        "isAdminVerified",
+        "text",
+        "createdAtMs",
+        "serverAuth",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -632,6 +703,10 @@
     "/partyRooms/{roomId}": {
       "schema": { "$ref": "#/entities/PartyRoom" },
       "description": "Real-time party rooms synced by the server for cooperative VS and Endless mode."
+    },
+    "/partyRooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/PartyChatMessage" },
+      "description": "Real-time party chat messages scoped to an active party room."
     },
     "/partyInvites/{inviteId}": {
       "schema": { "$ref": "#/entities/PartyInvite" },

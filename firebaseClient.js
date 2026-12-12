@@ -19,6 +19,8 @@ import {
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import { BALL_CATALOG } from './assets/ballImages.js';
 import {
+  PARTY_CHAT_HISTORY_LIMIT,
+  PARTY_ENDLESS_START_WAVES,
   PARTY_INVITE_SCOPE,
   PARTY_INVITE_TTL_MS,
   PARTY_LOBBY_SCOPE,
@@ -35,6 +37,7 @@ import {
   createStaticPartyRoomDoc,
   normalizePartyInviteDoc,
   normalizeStaticPartyRoom,
+  sanitizePartyChatMessage,
   sanitizePartyTokenId,
 } from './lib/partyHelpers.js';
 import {
@@ -1416,6 +1419,8 @@ let partyEventCallback = null;
 
 let staticLobbyUnsubscribe = null;
 let staticRoomUnsubscribe = null;
+let staticRoomChatUnsubscribe = null;
+const seenStaticChatIds = new Set();
 let activeStaticRoomId = '';
 let cachedActiveStaticRoomRaw = null;
 const lastHandledStaticSeqByRoom = new Map();
@@ -1485,6 +1490,15 @@ function stopStaticRoomListener() {
     }
     staticRoomUnsubscribe = null;
   }
+  if (typeof staticRoomChatUnsubscribe === 'function') {
+    try {
+      staticRoomChatUnsubscribe();
+    } catch {
+      // Ignore
+    }
+    staticRoomChatUnsubscribe = null;
+  }
+  seenStaticChatIds.clear();
 }
 
 function clearStaticJoinedRoomTracking() {
@@ -1660,6 +1674,48 @@ async function startStaticRoomListener(roomId, initialRawDoc = null) {
           handleFirestoreError(error, OperationType.GET, `partyRooms/${roomId}`);
         } catch {
           // Reported cleanly
+        }
+      }
+    );
+    staticRoomChatUnsubscribe = onSnapshot(
+      query(collection(db, 'partyRooms', roomId, 'messages'), where('roomId', '==', roomId)),
+      (snapshot) => {
+        if (activeStaticRoomId !== roomId) return;
+        const msgs = [];
+        snapshot.forEach((docSnap) => {
+          const d = docSnap.data() || {};
+          const msgId = String(d.msgId || docSnap.id || '');
+          if (!msgId) return;
+          const tsMs =
+            Number(d.createdAtMs) ||
+            (d.createdAt && typeof d.createdAt.toMillis === 'function' ? d.createdAt.toMillis() : 0) ||
+            Date.now();
+          msgs.push({
+            msgId,
+            memberId: String(d.memberId || ''),
+            username: String(d.username || 'プレイヤー'),
+            isAdminVerified: Boolean(d.isAdminVerified),
+            text: String(d.text || ''),
+            createdAtMs: tsMs,
+          });
+        });
+        msgs.sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0));
+        const recent = msgs.slice(-PARTY_CHAT_HISTORY_LIMIT);
+        for (const msg of recent) {
+          if (seenStaticChatIds.has(msg.msgId)) continue;
+          seenStaticChatIds.add(msg.msgId);
+          emitStaticPartyEvent({
+            type: 'party_chat',
+            roomId,
+            message: msg,
+          });
+        }
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, `partyRooms/${roomId}/messages`);
+        } catch {
+          // Keep room listener alive
         }
       }
     );
@@ -2108,6 +2164,72 @@ export async function joinPartyRoom(roomId, payload) {
   }
 }
 
+export async function sendPartyChatMessage(roomId, text, memberInfo = {}) {
+  const cleanRoomId = sanitizePartyTokenId(roomId);
+  if (!cleanRoomId) {
+    return { ok: false, status: 400, data: { ok: false, error: '部屋IDが不正です。' } };
+  }
+  const cleanText = sanitizePartyChatMessage(text);
+  if (!cleanText) {
+    return { ok: false, status: 400, data: { ok: false, error: 'メッセージが空です。' } };
+  }
+  const backendMode = await ensurePartyBackendMode();
+  if (backendMode === 'server') {
+    const res = await callPartyApi(`/api/party/rooms/${encodeURIComponent(cleanRoomId)}/chat`, 'POST', {
+      text: cleanText,
+    });
+    if (res.backendAvailable) return res;
+  }
+
+  const selfId = getPartyClientId();
+  const selfMember = Array.isArray(cachedActiveStaticRoomRaw?.members)
+    ? cachedActiveStaticRoomRaw.members.find((m) => m && m.memberId === selfId) || null
+    : null;
+  const username =
+    String(selfMember?.username || memberInfo?.username || 'プレイヤー')
+      .trim()
+      .slice(0, 20) || 'プレイヤー';
+  const isAdminVerified =
+    typeof selfMember?.isAdminVerified === 'boolean'
+      ? selfMember.isAdminVerified
+      : Boolean(memberInfo?.isAdminVerified || knownAdminAuthenticated || isStaticAdminClientActive());
+  const msgId = `msg_${generateRandomHexId24().slice(0, 12)}`;
+  const createdAtMs = Date.now();
+  const docPayload = {
+    msgId,
+    roomId: cleanRoomId,
+    memberId: selfId,
+    username,
+    isAdminVerified,
+    text: cleanText,
+    createdAtMs,
+    serverAuth: FIRESTORE_SERVER_AUTH,
+    createdAt: serverTimestamp(),
+  };
+
+  try {
+    const { db } = await ensureFirebase();
+    await setDoc(doc(db, 'partyRooms', cleanRoomId, 'messages', msgId), docPayload);
+    return {
+      ok: true,
+      status: 201,
+      data: {
+        ok: true,
+        message: {
+          msgId,
+          memberId: selfId,
+          username,
+          isAdminVerified,
+          text: cleanText,
+          createdAtMs,
+        },
+      },
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `partyRooms/${cleanRoomId}/messages/${msgId}`);
+  }
+}
+
 export async function leavePartyRoom(roomId) {
   const mode = await ensurePartyBackendMode();
   if (mode === 'server') {
@@ -2294,12 +2416,16 @@ export async function banPartyMember(roomId, targetMemberId) {
   return staticKickOrBanMember(roomId, targetMemberId, 'ban');
 }
 
-export async function startPartyBattle(roomId, mode = 'vs') {
+export async function startPartyBattle(roomId, mode = 'vs', wave = 1) {
   const safeMode = mode === 'endless' ? 'endless' : 'vs';
+  const reqWave = Number(wave) || 1;
+  const safeWave =
+    safeMode === 'endless' && PARTY_ENDLESS_START_WAVES.includes(reqWave) && reqWave > 1 ? reqWave : 1;
   const backendMode = await ensurePartyBackendMode();
   if (backendMode === 'server') {
     const res = await callPartyApi(`/api/party/rooms/${encodeURIComponent(roomId)}/start`, 'POST', {
       mode: safeMode,
+      wave: safeWave,
     });
     if (res.backendAvailable) return res;
   }
@@ -2321,6 +2447,7 @@ export async function startPartyBattle(roomId, mode = 'vs') {
         battleId,
         catalog: BALL_CATALOG,
         mode: safeMode,
+        wave: safeWave,
       });
       if (!startRes.ok) return startRes;
       tx.update(roomRef, {

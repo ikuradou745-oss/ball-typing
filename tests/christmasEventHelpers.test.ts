@@ -6,6 +6,9 @@ import {
   CHRISTMAS_CRATE_DROPS,
   CHRISTMAS_CRATE_ID,
   CHRISTMAS_CRATE_PRICE,
+  FROST_HEAL_CRATE_DROPS,
+  FROST_HEAL_CRATE_ID,
+  FROST_HEAL_CRATE_PRICE,
   claimAdventCalendarDay,
   formatAdventRewardDisplay,
   getJstCalendarDate,
@@ -15,8 +18,11 @@ import {
   normalizeAdventClaimedDays,
   normalizeCrates,
   openChristmasCrates,
+  openFrostHealCrates,
   purchaseChristmasCrate,
+  purchaseFrostHealCrate,
   rollChristmasCrateBallId,
+  rollCrateBallId,
   splitChristmasNameChars,
   toggleEquipItem,
   XMAS_EASY_CLEAR_PRESENTS,
@@ -25,6 +31,8 @@ import {
   XMAS_NORMAL_ENEMIES,
   XMAS_HARD_CLEAR_PRESENTS,
   XMAS_HARD_ENEMIES,
+  XMAS_NIGHTMARE_CLEAR_PRESENTS,
+  XMAS_NIGHTMARE_ENEMIES,
   computeChristmasClearPresents,
 } from '../lib/christmasEventHelpers.js';
 import {
@@ -52,6 +60,9 @@ import {
   applyDamageWithShield,
   applyIcicleAttackDebuffs,
   applyPresentColorSkillToTarget,
+  applySantaDeathMaxHpBoost,
+  applyTitanPresentDebuff,
+  clearTitanPresentDebuffsBySource,
   computeBandageSelfHeal,
   computeIronSpikeStrikes,
   computeScaledStatsForLevel,
@@ -60,16 +71,20 @@ import {
   consumePresentAtkBuff,
   formatAtkDisplay,
   getAttackMultiHitCount,
+  getEffectiveIncomingDamageMultiplier,
   getEffectiveUnitAtk,
   isFrontBlizzardBall,
   pickRandomPresentColor,
   resolvePresentBoxGift,
+  resolveSantaBenchTurn,
+  rollPresentBallDeathReward,
   applySnowSpongeFreeze,
   shouldTriggerChristmasTreePresent,
   shouldTriggerIcicleAttack,
   shouldTriggerPresentBox,
   shouldTriggerPresentColorSkill,
   shouldTriggerSnowSpongeFreeze,
+  shouldTriggerTitanPresentDebuff,
   syncPresentStackAfterDamage,
 } from '../lib/ballCombatHelpers.js';
 import { deserializeBattleState, serializeBattleState } from '../lib/ballProgressHelpers.js';
@@ -498,13 +513,13 @@ test('Christmas Easy battle configuration and reward values', () => {
     'snow_sponge_ball',
     'snow_sponge_ball',
   ]);
-  assert.equal(XMAS_EASY_CLEAR_PRESENTS, 100);
-  assert.equal(computeChristmasClearPresents(100, 1), 100);
-  assert.equal(computeChristmasClearPresents(100, 2), 200);
+  assert.equal(XMAS_EASY_CLEAR_PRESENTS, 50);
+  assert.equal(computeChristmasClearPresents(50, 1), 50);
+  assert.equal(computeChristmasClearPresents(50, 2), 100);
 });
 
-test('Christmas Normal and Hard battle configurations and rewards', () => {
-  assert.equal(XMAS_NORMAL_CLEAR_PRESENTS, 300);
+test('Christmas Normal, Hard, and Nightmare battle configurations and rewards', () => {
+  assert.equal(XMAS_NORMAL_CLEAR_PRESENTS, 100);
   assert.deepEqual(XMAS_NORMAL_ENEMIES, {
     ballId: 'snow_sponge_ball',
     level: 25,
@@ -513,17 +528,29 @@ test('Christmas Normal and Hard battle configurations and rewards', () => {
     secondaryLevel: 15,
     secondaryCount: 2,
   });
-  assert.equal(computeChristmasClearPresents(300, 1), 300);
-  assert.equal(computeChristmasClearPresents(300, 2), 600);
+  assert.equal(computeChristmasClearPresents(100, 1), 100);
+  assert.equal(computeChristmasClearPresents(100, 2), 200);
 
-  assert.equal(XMAS_HARD_CLEAR_PRESENTS, 500);
+  assert.equal(XMAS_HARD_CLEAR_PRESENTS, 250);
   assert.deepEqual(XMAS_HARD_ENEMIES, {
-    ballId: 'blizzard_ball',
-    level: 10,
+    ballId: 'icicle_ball',
+    level: 11,
     count: 8,
   });
-  assert.equal(computeChristmasClearPresents(500, 1), 500);
-  assert.equal(computeChristmasClearPresents(500, 2), 1000);
+  assert.equal(computeChristmasClearPresents(250, 1), 250);
+  assert.equal(computeChristmasClearPresents(250, 2), 500);
+
+  assert.equal(XMAS_NIGHTMARE_CLEAR_PRESENTS, 800);
+  assert.deepEqual(XMAS_NIGHTMARE_ENEMIES, {
+    ballId: 'christmas_tree_ball',
+    level: 11,
+    count: 2,
+    secondaryBallId: 'santa_ball',
+    secondaryLevel: 35,
+    secondaryCount: 2,
+  });
+  assert.equal(computeChristmasClearPresents(800, 1), 800);
+  assert.equal(computeChristmasClearPresents(800, 2), 1600);
 });
 
 test('getOwnedEquipItemEntries excludes 0-count items/boosts and returns metadata + equipped state for owned entries', () => {
@@ -864,6 +891,168 @@ test('Christmas Tree Ball spawns stacked Present chunk every 2 turns, fires fron
   assert.deepEqual(popFinal.poppedPresentColors, ['yellow']);
   assert.deepEqual(syncPresentStackAfterDamage(stack).poppedColors, []);
 });
+
+test('Normal Present Boost shop price is 750P and Frost Heal Crate (1000P) rolls 99% Present Ball / 1% Upgraded Titan Present Ball', () => {
+  assert.equal(PRESENT_BOOST_ITEMS.normal_present_boost.price, 750);
+  assert.equal(FROST_HEAL_CRATE_ID, 'frost_heal_crate');
+  assert.equal(FROST_HEAL_CRATE_PRICE, 1000);
+  const totalRate = FROST_HEAL_CRATE_DROPS.reduce((acc, d) => acc + d.rate, 0);
+  assert.ok(Math.abs(totalRate - 1) < 1e-9);
+
+  assert.equal(rollCrateBallId(FROST_HEAL_CRATE_ID, () => 0.0), 'present_ball');
+  assert.equal(rollCrateBallId(FROST_HEAL_CRATE_ID, () => 0.9899), 'present_ball');
+  assert.equal(rollCrateBallId(FROST_HEAL_CRATE_ID, () => 0.99), 'upgraded_titan_present_ball');
+  assert.equal(rollCrateBallId(FROST_HEAL_CRATE_ID, () => 0.9999), 'upgraded_titan_present_ball');
+
+  const failBuy = purchaseFrostHealCrate({ presents: 999, crates: {} }, 1);
+  assert.equal(failBuy.ok, false);
+
+  const buy2 = purchaseFrostHealCrate({ presents: 2500, crates: {} }, 2);
+  assert.equal(buy2.ok, true);
+  assert.equal(buy2.presents, 500);
+  assert.equal(buy2.crates.frost_heal_crate, 2);
+
+  const profile = {
+    presents: buy2.presents,
+    crates: buy2.crates,
+    boostInventory: {},
+    ownedItems: {},
+    equippedItems: [],
+    ownedBalls: ['sponge_ball'],
+    ballCounts: { sponge_ball: 1 },
+    ballLevels: { sponge_ball: 1 },
+  };
+  const equipEntry = getOwnedEquipItemEntries(profile).find((e) => e.id === FROST_HEAL_CRATE_ID);
+  assert.ok(equipEntry);
+  assert.equal(equipEntry.count, 2);
+  assert.equal(equipEntry.actionLabel, '開ける');
+
+  const seq = [0.5, 0.995];
+  let idx = 0;
+  const openAll = openFrostHealCrates(profile, 'all', () => seq[idx++]);
+  assert.equal(openAll.ok, true);
+  assert.equal(openAll.openedCount, 2);
+  assert.equal(openAll.remainingCrates, 0);
+  assert.deepEqual(openAll.pulledBallIds, ['present_ball', 'upgraded_titan_present_ball']);
+  assert.equal(openAll.nextProfile.ownedBalls.includes('present_ball'), true);
+  assert.equal(openAll.nextProfile.ownedBalls.includes('upgraded_titan_present_ball'), true);
+});
+
+test('Santa Ball bench 4-turn support (heal, 1.4x ATK buff, enemy front 1T stun) and front death +10% maxHP boost', () => {
+  const frontAlly = createBattleUnitData(BALL_CATALOG.sponge_ball, 'p_0');
+  const santa = createBattleUnitData(BALL_CATALOG.santa_ball, 'p_1');
+  const wall = { uid: 'p_wall', isWall: true, dead: false, hp: 10, maxHp: 10, atk: 0 };
+  const enemyFront = createBattleUnitData(BALL_CATALOG.stone_ball, 'e_0');
+
+  frontAlly.hp = 5;
+  // Bench turns 1..3 do not trigger
+  for (let i = 1; i <= 3; i++) {
+    const res = resolveSantaBenchTurn(santa, [frontAlly, santa], [enemyFront]);
+    assert.equal(res.triggered, false);
+    assert.equal(res.benchTurnCounter, i);
+  }
+  // Bench turn 4 -> heal 10% of maxHp (10 -> +1 HP)
+  const healRes = resolveSantaBenchTurn(santa, [frontAlly, santa], [enemyFront], Math.random, 'heal');
+  assert.equal(healRes.triggered, true);
+  assert.equal(healRes.effect, 'heal');
+  assert.equal(healRes.healed, 1);
+  assert.equal(frontAlly.hp, 6);
+
+  // Bench turn 8 -> ATK 1.4x buff for 2 turns
+  santa.benchTurnCounter = 7;
+  const atkRes = resolveSantaBenchTurn(santa, [frontAlly, santa], [enemyFront], Math.random, 'atk_buff');
+  assert.equal(atkRes.triggered, true);
+  assert.equal(atkRes.effect, 'atk_buff');
+  assert.equal(frontAlly.atkBuffTurns, 2);
+  assert.equal(frontAlly.atkBuffMultiplier, 1.4);
+
+  // Bench turn 12 -> 1T stun on enemy front
+  santa.benchTurnCounter = 11;
+  const stunRes = resolveSantaBenchTurn(santa, [frontAlly, santa], [enemyFront], Math.random, 'stun');
+  assert.equal(stunRes.triggered, true);
+  assert.equal(stunRes.effect, 'stun');
+  assert.equal(stunRes.targetTeam, 'enemy');
+  assert.equal(stunRes.targetUid, enemyFront.uid);
+  assert.equal(enemyFront.stunTurns, 1);
+
+  // Front Santa death increases living non-wall teammates maxHp +10%
+  frontAlly.dead = true;
+  frontAlly.hp = 0;
+  const backAlly = createBattleUnitData(BALL_CATALOG.sponge_ball, 'p_2');
+  backAlly.hp = 8;
+  santa.dead = true;
+  santa.hp = 0;
+  const deathBoost = applySantaDeathMaxHpBoost(santa, [frontAlly, santa, wall, backAlly], {
+    wasEaten: false,
+  });
+  assert.equal(deathBoost.triggered, true);
+  assert.equal(deathBoost.updatedAllies.length, 1);
+  assert.equal(backAlly.maxHp, 11);
+  assert.equal(backAlly.hp, 9);
+  assert.equal(wall.maxHp, 10);
+
+  // Bench Santa death (living unit ahead) does NOT trigger maxHp boost
+  const livingFront = createBattleUnitData(BALL_CATALOG.sponge_ball, 'p_live');
+  const benchDeadSanta = createBattleUnitData(BALL_CATALOG.santa_ball, 'p_s2');
+  benchDeadSanta.dead = true;
+  const benchDeath = applySantaDeathMaxHpBoost(benchDeadSanta, [livingFront, benchDeadSanta], {
+    wasEaten: false,
+  });
+  assert.equal(benchDeath.triggered, false);
+});
+
+test('Present Ball death reward roll and Upgraded Titan Present Ball 2T stacking debuffs + death clear', () => {
+  const c1000 = rollPresentBallDeathReward(() => 0.1);
+  assert.equal(c1000.rewardType, 'coins_1000');
+  assert.equal(c1000.coins, 1000);
+  const bMini = rollPresentBallDeathReward(() => 0.9);
+  assert.equal(bMini.rewardType, 'mini_coin_boost');
+  assert.equal(bMini.boostId, 'mini_coin_boost');
+
+  const titan = createBattleUnitData(BALL_CATALOG.upgraded_titan_present_ball, 'p_titan');
+  const enemy = createBattleUnitData(BALL_CATALOG.sponge_ball, 'e_target');
+  enemy.atk = 10;
+  enemy.baseAtk = 10;
+
+  titan.turnCounter = 1;
+  assert.equal(shouldTriggerTitanPresentDebuff(titan), false);
+  titan.turnCounter = 2;
+  assert.equal(shouldTriggerTitanPresentDebuff(titan), true);
+
+  // Stack ATK down 6 times -> caps at -50%
+  for (let i = 0; i < 6; i++) {
+    applyTitanPresentDebuff(titan, enemy, Math.random, 'atk_down');
+  }
+  assert.equal(enemy.titanAtkDebuffPct, 0.5);
+  assert.equal(getEffectiveUnitAtk(enemy), 5);
+
+  // Stack vuln up 6 times -> caps at +50%
+  for (let i = 0; i < 6; i++) {
+    applyTitanPresentDebuff(titan, enemy, Math.random, 'vuln_up');
+  }
+  assert.equal(enemy.titanVulnPct, 0.5);
+  assert.equal(getEffectiveIncomingDamageMultiplier(enemy), 1.5);
+
+  // Stack miss chance -> 35%, 40%, ..., caps at 75%
+  applyTitanPresentDebuff(titan, enemy, Math.random, 'miss_up');
+  assert.equal(enemy.titanMissChancePct, 35);
+  applyTitanPresentDebuff(titan, enemy, Math.random, 'miss_up');
+  assert.equal(enemy.titanMissChancePct, 40);
+  for (let i = 0; i < 10; i++) {
+    applyTitanPresentDebuff(titan, enemy, Math.random, 'miss_up');
+  }
+  assert.equal(enemy.titanMissChancePct, 75);
+
+  // Clearing on Titan death removes all debuffs from that Titan
+  const cleared = clearTitanPresentDebuffsBySource(titan.uid, [enemy]);
+  assert.equal(cleared.length, 1);
+  assert.equal(enemy.titanAtkDebuffPct, 0);
+  assert.equal(enemy.titanVulnPct, 0);
+  assert.equal(enemy.titanMissChancePct, 0);
+  assert.equal(getEffectiveUnitAtk(enemy), 10);
+  assert.equal(getEffectiveIncomingDamageMultiplier(enemy), 1);
+});
+
 
 
 

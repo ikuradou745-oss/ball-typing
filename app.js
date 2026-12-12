@@ -49,6 +49,7 @@ import {
   removeEndlessLeaderboardEntry,
   respondPartyInvite,
   sendPartyInvite,
+  sendPartyChatMessage,
   sendPartyUnloadLeave,
   sendPresenceHeartbeat,
   sendPresenceLeave,
@@ -83,16 +84,20 @@ import {
   CHRISTMAS_CRATE_DROPS,
   CHRISTMAS_CRATE_ID,
   CHRISTMAS_CRATE_PRICE,
+  FROST_HEAL_CRATE_DROPS,
+  FROST_HEAL_CRATE_ID,
+  FROST_HEAL_CRATE_PRICE,
   claimAdventCalendarDay,
   formatAdventRewardDisplay,
+  getCrateSpec,
   getOwnedEquipItemEntries,
   isAdventDayUnlocked,
   normalizeAdventClaimedDays,
   normalizeCrates,
   normalizeOwnedItems,
   normalizeEquippedItems,
-  openChristmasCrates,
-  purchaseChristmasCrate,
+  openCratesById,
+  purchaseCrate,
   hasEquippedItem,
   toggleEquipItem,
   splitChristmasNameChars,
@@ -100,6 +105,9 @@ import {
   XMAS_EASY_ENEMY_BALL_IDS,
   XMAS_NORMAL_CLEAR_PRESENTS,
   XMAS_HARD_CLEAR_PRESENTS,
+  XMAS_HARD_ENEMIES,
+  XMAS_NIGHTMARE_CLEAR_PRESENTS,
+  XMAS_NIGHTMARE_ENEMIES,
 } from './lib/christmasEventHelpers.js';
 import {
   normalizeActivePresentBoost,
@@ -136,7 +144,10 @@ import {
   applyOneShotMistake,
   applyOneShotPerfect,
   applyPresentColorSkillToTarget,
+  applySantaDeathMaxHpBoost,
   applySwallowToUnit,
+  applyTitanPresentDebuff,
+  clearTitanPresentDebuffsBySource,
   clearTreeGrowthOnDefeat,
   computeBandageAllyHeal,
   computeBandageSelfHeal,
@@ -152,6 +163,7 @@ import {
   findFrontTwoTargets,
   formatStat,
   getAttackMultiHitCount,
+  getEffectiveIncomingDamageMultiplier,
   getEffectiveUnitAtk,
   getNextMagicianSpell,
   hasRedLaserSynergyInTeam,
@@ -162,7 +174,9 @@ import {
   resolveEnemyTargetRarity,
   resolveParryOnDefender,
   resolvePresentBoxGift,
+  resolveSantaBenchTurn,
   resolveShieldGainOnTurn,
+  rollPresentBallDeathReward,
   roundStat,
   applySnowSpongeFreeze,
   shouldTriggerChristmasTreePresent,
@@ -173,9 +187,11 @@ import {
   shouldTriggerPresentColorSkill,
   shouldTriggerSnowSpongeFreeze,
   shouldTriggerTitanEat,
+  shouldTriggerTitanPresentDebuff,
   shouldTriggerYellowLaserStun,
   syncPresentStackAfterDamage,
   tickEatenUnitsInTeam,
+  wasFrontUnitAtDefeat,
 } from './lib/ballCombatHelpers.js';
 import {
   ACTIVE_BATTLE_STORAGE_KEY,
@@ -194,10 +210,15 @@ import {
   getStartOfTurnStatusFxList,
 } from './lib/battleFxHelpers.js';
 import {
+  PARTY_CHAT_MAX_LENGTH,
+  PARTY_ENDLESS_START_WAVES,
+  appendPartyChatMessage,
   filterInvitableOnlineUsers,
   getPartyHighestRarity,
   groupUnitsIntoRows,
+  isPartyEndlessWaveUnlocked,
   resolveMemberHighestRarity,
+  sanitizePartyChatMessage,
 } from './lib/partyHelpers.js';
 import {
   ENDLESS_FIRST_PLACE_BALL_ID,
@@ -871,6 +892,10 @@ let surveySubView = 'form';
 let isSurveyBusy = false;
 let currentPartyRoom = null;
 let partyRoomsList = [];
+let partyChatMessages = [];
+let isPartyChatHidden = false;
+let unreadPartyChatCount = 0;
+let isSendingPartyChat = false;
 let isPartyActionBusy = false;
 let partyFeedbackTimer = null;
 let partyAnimQueue = Promise.resolve();
@@ -926,6 +951,7 @@ const xmasDifficultyModal = document.getElementById('xmas-difficulty-modal');
 const xmasDiffEasyBtn = document.getElementById('xmas-diff-easy-btn');
 const xmasDiffNormalBtn = document.getElementById('xmas-diff-normal-btn');
 const xmasDiffHardBtn = document.getElementById('xmas-diff-hard-btn');
+const xmasDiffNightmareBtn = document.getElementById('xmas-diff-nightmare-btn');
 const xmasDifficultyCloseBtn = document.getElementById('xmas-difficulty-close-btn');
 
 const adventCalendarScreenEl = document.getElementById('advent-calendar-screen');
@@ -972,6 +998,19 @@ const partyMembersList = document.getElementById('party-members-list');
 const partyStartVsBtn = document.getElementById('party-start-vs-btn');
 const partyStartEndlessBtn = document.getElementById('party-start-endless-btn');
 const partyWaitingLeaderMsg = document.getElementById('party-waiting-leader-msg');
+
+const partyChatUnreadBadge = document.getElementById('party-chat-unread-badge');
+const partyChatToggleBtn = document.getElementById('party-chat-toggle-btn');
+const partyChatBody = document.getElementById('party-chat-body');
+const partyChatMessagesEl = document.getElementById('party-chat-messages');
+const partyChatForm = document.getElementById('party-chat-form');
+const partyChatInput = document.getElementById('party-chat-input');
+const partyChatSendBtn = document.getElementById('party-chat-send-btn');
+
+const partyEndlessStartModal = document.getElementById('party-endless-start-modal');
+const partyEndlessStartXBtn = document.getElementById('party-endless-start-x-btn');
+const partyEndlessStartCloseBtn = document.getElementById('party-endless-start-close-btn');
+const partyEndlessCheckpointButtons = Array.from(document.querySelectorAll('[data-party-start-wave]'));
 
 const partyInviteToastStack = document.getElementById('party-invite-toast-stack');
 const partyInviteModal = document.getElementById('party-invite-modal');
@@ -1054,15 +1093,19 @@ const equipItemDetailActionBtn = document.getElementById('equip-item-detail-acti
 let activeEquipItemDetailId = null;
 
 const crateOpenModal = document.getElementById('crate-open-modal');
+const crateOpenTitle = document.getElementById('crate-open-title');
 const crateOpenXBtn = document.getElementById('crate-open-x-btn');
 const crateOpenCloseBtn = document.getElementById('crate-open-close-btn');
+const crateOpenHeroIcon = document.getElementById('crate-open-hero-icon');
 const crateOpenOwnedPill = document.getElementById('crate-open-owned-pill');
+const crateOpenHeroDesc = document.getElementById('crate-open-hero-desc');
 const crateOpen1Btn = document.getElementById('crate-open-1-btn');
 const crateOpen3Btn = document.getElementById('crate-open-3-btn');
 const crateOpenAllBtn = document.getElementById('crate-open-all-btn');
 const crateOpenFeedback = document.getElementById('crate-open-feedback');
 const crateResultSection = document.getElementById('crate-result-section');
 const crateResultGrid = document.getElementById('crate-result-grid');
+let activeCrateId = CHRISTMAS_CRATE_ID;
 const equipTopHint = document.getElementById('equip-top-hint');
 const equipBottomHint = document.getElementById('equip-bottom-hint');
 const equipStatusMsg = document.getElementById('equip-status-msg');
@@ -1803,14 +1846,19 @@ function renderChristmasShopScreen() {
   }
   if (!xmasShopGrid) return;
 
-  const ownedCrateCount = normalizeCrates(profile.crates)[CHRISTMAS_CRATE_ID] || 0;
-  const crateRatesHtml = CHRISTMAS_CRATE_DROPS.map((drop) => {
-    const dropBall = resolveBallSpec(drop.ballId, BALL_CATALOG);
-    const rarityClass = dropBall ? `rate-${dropBall.rarity}` : '';
-    const name = dropBall ? dropBall.name : drop.ballId;
-    return `<span class="xmas-crate-rate-chip ${rarityClass}">${name} ${drop.label}</span>`;
-  }).join('');
+  const cratesMap = normalizeCrates(profile.crates);
+  const buildCrateRatesHtml = (drops) =>
+    drops
+      .map((drop) => {
+        const dropBall = resolveBallSpec(drop.ballId, BALL_CATALOG);
+        const rarityStyle = dropBall ? (RARITY_STYLES[dropBall.rarity] || RARITY_STYLES.common) : RARITY_STYLES.common;
+        const name = dropBall ? dropBall.name : drop.ballId;
+        const thumb = dropBall ? dropBall.svg : '⚽';
+        return `<div class="xmas-crate-rate-tile" style="background: ${rarityStyle.cardBg}" title="${name} (${drop.label})"><span class="xmas-crate-rate-thumb">${thumb}</span><span class="xmas-crate-rate-pct">${drop.label}</span></div>`;
+      })
+      .join('');
 
+  const presentBoostPrice = PRESENT_BOOST_ITEMS.normal_present_boost?.price || 750;
   const shopItems = [
     {
       id: CHRISTMAS_CRATE_ID,
@@ -1819,13 +1867,23 @@ function renderChristmasShopScreen() {
       icon: '🎁',
       desc: 'スノーボール・スノースポンジ・ツララ・ブリザード・ミシック限定ボールが出現！（装備 → アイテム/ブースト で開封）',
       type: 'crate',
-      ownedCount: ownedCrateCount,
-      ratesHtml: crateRatesHtml,
+      ownedCount: cratesMap[CHRISTMAS_CRATE_ID] || 0,
+      ratesHtml: buildCrateRatesHtml(CHRISTMAS_CRATE_DROPS),
+    },
+    {
+      id: FROST_HEAL_CRATE_ID,
+      name: 'フロストヒールクレート ×1',
+      cost: FROST_HEAL_CRATE_PRICE,
+      icon: '🧊',
+      desc: 'プレゼントボール99% / アップグレードタイタンプレゼントボール1%！（装備 → アイテム/ブースト で開封）',
+      type: 'crate',
+      ownedCount: cratesMap[FROST_HEAL_CRATE_ID] || 0,
+      ratesHtml: buildCrateRatesHtml(FROST_HEAL_CRATE_DROPS),
     },
     {
       id: 'normal_present_boost',
       name: 'ノーマルプレゼントブースト ×1',
-      cost: 50,
+      cost: presentBoostPrice,
       icon: '🎄',
       desc: '30分間プレゼント獲得量が2倍になります（ブースト庫に追加）',
       type: 'boost',
@@ -1843,21 +1901,23 @@ function renderChristmasShopScreen() {
   xmasShopGrid.innerHTML = shopItems
     .map((item) => {
       const isCrate = item.type === 'crate';
+      const isFrost = item.id === FROST_HEAL_CRATE_ID;
       return `
-        <div class="arcade-card shop-item-card christmas-shop-card ${isCrate ? 'christmas-shop-card-crate' : ''}">
+        <div class="arcade-card shop-item-card christmas-shop-card ${isCrate ? 'christmas-shop-card-crate' : ''} ${isFrost ? 'christmas-shop-card-frost' : ''}"${isCrate ? ' tabindex="0"' : ''}>
           <div class="shop-item-head">
             <div class="shop-item-title-group">
               <div class="shop-item-icon">${item.icon}</div>
               <div>
                 <h2 class="shop-item-title">${item.name}</h2>
+                ${isCrate ? `<span class="xmas-crate-owned-pill">所持: ${item.ownedCount}個</span>` : ''}
               </div>
             </div>
-            ${isCrate ? `<span id="xmas-crate-owned-pill" class="shop-item-owned">所持: ${item.ownedCount}個</span>` : ''}
           </div>
           <div class="shop-item-desc">${item.desc}</div>
+          ${isCrate ? '<div class="xmas-crate-hover-hint">🔍 カーソルを合わせて出現率を見る</div>' : ''}
           ${item.ratesHtml ? `<div class="xmas-crate-rates">${item.ratesHtml}</div>` : ''}
           <div class="shop-item-price-row">
-            <span class="shop-item-price">🎁 ${item.cost} P</span>
+            <span class="shop-item-price">🎁 ${item.cost.toLocaleString()} P</span>
             <button type="button" class="arcade-btn shop-buy-btn" data-xmas-buy="${item.id}" data-xmas-cost="${item.cost}">
               交換する
             </button>
@@ -1872,8 +1932,8 @@ function renderChristmasShopScreen() {
       const itemId = btn.dataset.xmasBuy;
       const cost = Number(btn.dataset.xmasCost);
 
-      if (itemId === CHRISTMAS_CRATE_ID) {
-        const res = purchaseChristmasCrate(profile, 1);
+      if (itemId === CHRISTMAS_CRATE_ID || itemId === FROST_HEAL_CRATE_ID) {
+        const res = purchaseCrate(profile, itemId, 1);
         if (!res.ok) {
           playErrorSound(profile.volume);
           if (xmasShopStatusMsg) {
@@ -1892,7 +1952,7 @@ function renderChristmasShopScreen() {
         renderChristmasShopScreen();
         playSaveSound(profile.volume);
         if (xmasShopStatusMsg) {
-          xmasShopStatusMsg.textContent = 'クリスマスクレートを1個購入しました！（装備 → アイテム/ブースト から開封できます）';
+          xmasShopStatusMsg.textContent = `${res.message}（装備 → アイテム/ブースト から開封できます）`;
           xmasShopStatusMsg.classList.remove('hidden');
         }
         return;
@@ -2085,7 +2145,17 @@ function setCrateOpenFeedback(message) {
 }
 
 function refreshCrateOpenModalUI() {
-  const owned = normalizeCrates(profile.crates)[CHRISTMAS_CRATE_ID] || 0;
+  const spec = getCrateSpec(activeCrateId);
+  const owned = normalizeCrates(profile.crates)[spec.id] || 0;
+  if (crateOpenTitle) {
+    crateOpenTitle.textContent = `${spec.icon} ${spec.name}`;
+  }
+  if (crateOpenHeroIcon) {
+    crateOpenHeroIcon.textContent = spec.icon;
+  }
+  if (crateOpenHeroDesc) {
+    crateOpenHeroDesc.textContent = spec.shortDesc || spec.description || '';
+  }
   if (crateOpenOwnedPill) {
     crateOpenOwnedPill.textContent = `所持: ${owned}個`;
   }
@@ -2101,8 +2171,10 @@ function closeCrateOpenModal({ playSound = true } = {}) {
   crateOpenModal.classList.add('hidden');
 }
 
-function openCrateOpenModal() {
+function openCrateOpenModal(crateId = CHRISTMAS_CRATE_ID) {
   if (!crateOpenModal) return;
+  const spec = getCrateSpec(crateId);
+  activeCrateId = spec.id;
   playOpenSound(profile.volume);
   setCrateOpenFeedback('');
   if (crateResultSection) crateResultSection.classList.add('hidden');
@@ -2112,7 +2184,7 @@ function openCrateOpenModal() {
 }
 
 function handleOpenCrates(openRequest) {
-  const res = openChristmasCrates(profile, openRequest);
+  const res = openCratesById(profile, activeCrateId, openRequest);
   if (!res.ok) {
     playErrorSound(profile.volume);
     triggerShake(crateOpenModal?.querySelector('.modal-dialog'));
@@ -2167,7 +2239,7 @@ function handleEquipItemDetailAction() {
 
   if (entry.kind === 'crate') {
     closeEquipItemDetailModal({ playSound: false });
-    openCrateOpenModal();
+    openCrateOpenModal(entry.id);
     return;
   }
 
@@ -2306,7 +2378,7 @@ function renderEquipItemsPanel() {
 
     tile.addEventListener('click', () => {
       if (entry.kind === 'crate') {
-        openCrateOpenModal();
+        openCrateOpenModal(entry.id);
       } else {
         openEquipItemDetailModal(entry);
       }
@@ -2547,6 +2619,10 @@ function createUnitInstance(ball, uid) {
     atkDebuffTurns: 0,
     atkMultiplier: 1,
     missDebuffTurns: 0,
+    titanAtkDebuffPct: 0,
+    titanVulnPct: 0,
+    titanMissChancePct: 0,
+    titanDebuffSources: {},
     burnTurns: 0,
     iceTurns: 0,
     stunTurns: 0,
@@ -2597,6 +2673,10 @@ function createWoodWallUnit(summonerUnit) {
     atkDebuffTurns: 0,
     atkMultiplier: 1,
     missDebuffTurns: 0,
+    titanAtkDebuffPct: 0,
+    titanVulnPct: 0,
+    titanMissChancePct: 0,
+    titanDebuffSources: {},
     burnTurns: 0,
     iceTurns: 0,
     stunTurns: 0,
@@ -2646,6 +2726,10 @@ function createFlowerUnit(summonerUnit) {
     atkDebuffTurns: 0,
     atkMultiplier: 1,
     missDebuffTurns: 0,
+    titanAtkDebuffPct: 0,
+    titanVulnPct: 0,
+    titanMissChancePct: 0,
+    titanDebuffSources: {},
     burnTurns: 0,
     iceTurns: 0,
     stunTurns: 0,
@@ -2740,7 +2824,8 @@ function initBattleState(mode = 'vs', startWave = 1) {
   const isChristmasEasy = mode === 'xmas_easy';
   const isChristmasNormal = mode === 'xmas_normal';
   const isChristmasHard = mode === 'xmas_hard';
-  const isChristmasBattle = isChristmasEasy || isChristmasNormal || isChristmasHard;
+  const isChristmasNightmare = mode === 'xmas_nightmare';
+  const isChristmasBattle = isChristmasEasy || isChristmasNormal || isChristmasHard || isChristmasNightmare;
   let enemyTeam;
   if (isEndless) {
     const waveSpecs = buildEndlessEnemySpecs(resolvedStartWave, BALL_CATALOG, { partySize: 1 });
@@ -2764,9 +2849,26 @@ function initBattleState(mode = 'vs', startWave = 1) {
       createUnitInstance(spec, `e_xmas_n_${idx}`)
     );
   } else if (isChristmasHard) {
-    const hardSpecs = Array(8).fill({ ...BALL_CATALOG.blizzard_ball, level: 10 });
+    const hardSpecs = Array(XMAS_HARD_ENEMIES.count).fill({
+      ...BALL_CATALOG[XMAS_HARD_ENEMIES.ballId],
+      level: XMAS_HARD_ENEMIES.level,
+    });
     enemyTeam = hardSpecs.map((spec, idx) =>
       createUnitInstance(spec, `e_xmas_h_${idx}`)
+    );
+  } else if (isChristmasNightmare) {
+    const nightmareSpecs = [
+      ...Array(XMAS_NIGHTMARE_ENEMIES.count).fill({
+        ...BALL_CATALOG[XMAS_NIGHTMARE_ENEMIES.ballId],
+        level: XMAS_NIGHTMARE_ENEMIES.level,
+      }),
+      ...Array(XMAS_NIGHTMARE_ENEMIES.secondaryCount).fill({
+        ...BALL_CATALOG[XMAS_NIGHTMARE_ENEMIES.secondaryBallId],
+        level: XMAS_NIGHTMARE_ENEMIES.secondaryLevel,
+      }),
+    ];
+    enemyTeam = nightmareSpecs.map((spec, idx) =>
+      createUnitInstance(spec, `e_xmas_nm_${idx}`)
     );
   } else {
     enemyTeam = playerTeam.map((playerUnit, idx) => {
@@ -2805,6 +2907,7 @@ function initBattleState(mode = 'vs', startWave = 1) {
     blizzardActionMode: 'attack',
     isResolvingTurn: false,
     rewardClaimed: false,
+    pendingPresentRewards: [],
   };
 }
 
@@ -2965,6 +3068,22 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
           : `<span class="battle-unit-status-chip battle-chip-tree-present">🎁 ${gStep}/3</span>`
       );
     }
+    if (baseId === 'santa_ball' && !isFrontAttacker) {
+      const sStep = (Number(unit.benchTurnCounter) || 0) % 4;
+      chips.push(
+        sStep === 3
+          ? '<span class="battle-unit-status-chip battle-chip-tree-present">次 サンタ支援!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-tree-present">サンタ ${sStep}/4</span>`
+      );
+    }
+    if (baseId === 'upgraded_titan_present_ball') {
+      const tStep = (Number(unit.turnCounter) || 0) % 2;
+      chips.push(
+        tStep === 1
+          ? '<span class="battle-unit-status-chip battle-chip-titan-debuff">次 ボックス!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-titan-debuff">ボックス ${tStep}/2</span>`
+      );
+    }
     if (unit.presentAtkBuff) {
       chips.push('<span class="battle-unit-status-chip battle-chip-atk-buff">🎁攻×1.35</span>');
     }
@@ -3008,6 +3127,21 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
     if (unit.missDebuffTurns > 0) {
       chips.push(
         `<span class="battle-unit-status-chip battle-chip-miss">命中50%(${unit.missDebuffTurns})</span>`
+      );
+    }
+    if ((unit.titanAtkDebuffPct || 0) > 0) {
+      chips.push(
+        `<span class="battle-unit-status-chip battle-chip-titan-debuff">攻-${Math.round(unit.titanAtkDebuffPct * 100)}%</span>`
+      );
+    }
+    if ((unit.titanVulnPct || 0) > 0) {
+      chips.push(
+        `<span class="battle-unit-status-chip battle-chip-titan-debuff">被ダメ+${Math.round(unit.titanVulnPct * 100)}%</span>`
+      );
+    }
+    if ((unit.titanMissChancePct || 0) > 0) {
+      chips.push(
+        `<span class="battle-unit-status-chip battle-chip-titan-debuff">ミス${unit.titanMissChancePct}%</span>`
       );
     }
   }
@@ -3472,6 +3606,8 @@ function spawnProjectileFx(fromPlayer, variant = 'normal', fromUid = null, toUid
         <path d="M16 9 C26 14 28 22 16 29" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" />
       </svg>
     `;
+  } else if (variant === 'present-box') {
+    proj.innerHTML = getPresentBoxSvg('red');
   } else {
     const fill = fromPlayer ? '#F6C116' : '#EF4444';
     proj.innerHTML = `
@@ -3926,6 +4062,44 @@ function recordAndSubmitEndlessWave(achievedWave) {
   return safeWave;
 }
 
+function claimPendingPresentRewardsOnWin() {
+  const pending = Array.isArray(battleState?.pendingPresentRewards)
+    ? battleState.pendingPresentRewards
+    : [];
+  let totalCoins = 0;
+  let miniBoosts = 0;
+  if (pending.length > 0) {
+    const inv = normalizeBoostInventory(profile.boostInventory);
+    for (const item of pending) {
+      if (!item) continue;
+      if (item.rewardType === 'mini_coin_boost' || item.boostId === 'mini_coin_boost') {
+        inv.mini_coin_boost = (inv.mini_coin_boost || 0) + 1;
+        miniBoosts += 1;
+      } else if (Number(item.coins) > 0) {
+        totalCoins += Math.floor(Number(item.coins) || 0);
+      }
+    }
+    if (totalCoins > 0) {
+      profile.coins = (profile.coins || 0) + totalCoins;
+    }
+    if (miniBoosts > 0) {
+      profile.boostInventory = inv;
+    }
+  }
+  if (battleState) {
+    battleState.pendingPresentRewards = [];
+  }
+  return { totalCoins, miniBoosts, count: pending.length };
+}
+
+function formatPresentRewardSummary(res) {
+  if (!res) return '';
+  const parts = [];
+  if (res.totalCoins > 0) parts.push(`+${res.totalCoins.toLocaleString()} コイン`);
+  if (res.miniBoosts > 0) parts.push(`ミニコインブースト ×${res.miniBoosts}`);
+  return parts.length > 0 ? ` / 🎁プレゼント報酬: ${parts.join('・')}` : '';
+}
+
 function openPartyBattleResultModal(didWin) {
   if (!battleState || battleState.turn === 'finished') return;
   const isEndless = Boolean(battleState.isEndless);
@@ -3935,13 +4109,15 @@ function openPartyBattleResultModal(didWin) {
   clearActiveBattleSnapshot();
   renderBattleHudStrip();
 
-  battleResultHeader.classList.toggle('battle-result-header-win', didWin);
-  battleResultHeader.classList.toggle('battle-result-header-lose', !didWin);
+  battleResultHeader.classList.toggle('battle-result-header-win', !isEndless && didWin);
+  battleResultHeader.classList.toggle('battle-result-header-lose', isEndless || !didWin);
   battleResultTitle.textContent = isEndless ? 'エンドレス終了' : didWin ? '勝利！' : '敗北...';
 
   let earnedCoins = 0;
   let boostMultiplierUsed = 1;
+  let presentRewardSummary = '';
   if (isEndless) {
+    battleState.pendingPresentRewards = [];
     recordAndSubmitEndlessWave(achievedWave);
     playKnockoutSound(profile.volume);
   } else if (didWin) {
@@ -3956,12 +4132,18 @@ function openPartyBattleResultModal(didWin) {
       const boosted = applyCoinBoostMultiplier(baseCoins, profile.activeCoinBoost);
       earnedCoins = boosted.totalCoins;
       boostMultiplierUsed = boosted.multiplier;
+      if (hasSantaBallInTeam(profile.equippedBalls)) {
+        earnedCoins = Math.round(earnedCoins * 1.2);
+      }
       profile.coins = (profile.coins || 0) + earnedCoins;
     }
+    const presentRes = claimPendingPresentRewardsOnWin();
+    presentRewardSummary = formatPresentRewardSummary(presentRes);
     saveProfile(profile);
     renderHud();
     playVictoryFanfare(profile.volume);
   } else {
+    battleState.pendingPresentRewards = [];
     saveProfile(profile);
     renderBoostTimerWidget();
     playKnockoutSound(profile.volume);
@@ -3969,7 +4151,7 @@ function openPartyBattleResultModal(didWin) {
 
   battleResultSummary.textContent = isEndless
     ? `到達Wave: Wave ${achievedWave} / 自己ベスト: Wave ${profile.endlessBestWave || achievedWave} / 入力単語数: ${battleState.wordsCompleted}語`
-    : `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${(battleState.maxMultiplierReached || 1).toFixed(1)}${didWin ? `（パーティー戦）${earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙${boostMultiplierUsed > 1 ? ` (×${boostMultiplierUsed})` : ''}` : ''}` : ''}`;
+    : `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${(battleState.maxMultiplierReached || 1).toFixed(1)}${didWin ? `（パーティー戦）${earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙${boostMultiplierUsed > 1 ? ` (×${boostMultiplierUsed})` : ''}` : ''}${presentRewardSummary}` : ''}`;
 
   battleRewardSection.classList.add('hidden');
   battleRewardGrid.innerHTML = '';
@@ -3989,6 +4171,7 @@ function openPartyAbortedResultModal(leftMemberName) {
   if (!battleState) return;
   battleState.turn = 'finished';
   battleState.isResolvingTurn = true;
+  battleState.pendingPresentRewards = [];
   clearActiveBattleSnapshot();
   renderBattleHudStrip();
   saveProfile(profile);
@@ -4038,7 +4221,9 @@ function openBattleResultModal(didWin) {
   let boostMultiplierUsed = 1;
   let earnedPresents = 0;
   let presentBoostMultUsed = 1;
+  let presentRewardSummary = '';
   if (isEndless) {
+    battleState.pendingPresentRewards = [];
     recordAndSubmitEndlessWave(achievedWave);
     saveProfile(profile);
     playKnockoutSound(profile.volume);
@@ -4047,6 +4232,7 @@ function openBattleResultModal(didWin) {
       let basePresents = XMAS_EASY_CLEAR_PRESENTS;
       if (xmasDiff === 'xmas_normal') basePresents = XMAS_NORMAL_CLEAR_PRESENTS;
       if (xmasDiff === 'xmas_hard') basePresents = XMAS_HARD_CLEAR_PRESENTS;
+      if (xmasDiff === 'xmas_nightmare') basePresents = XMAS_NIGHTMARE_CLEAR_PRESENTS;
 
       const boosted = applyPresentBoostMultiplier(basePresents, profile.activePresentBoost);
       earnedPresents = boosted.totalPresents;
@@ -4055,10 +4241,13 @@ function openBattleResultModal(didWin) {
         earnedPresents = Math.round(earnedPresents * 1.2);
       }
       profile.presents = (profile.presents || 0) + earnedPresents;
+      const presentRes = claimPendingPresentRewardsOnWin();
+      presentRewardSummary = formatPresentRewardSummary(presentRes);
       saveProfile(profile);
       renderHud();
       playVictoryFanfare(profile.volume);
     } else {
+      battleState.pendingPresentRewards = [];
       saveProfile(profile);
       playKnockoutSound(profile.volume);
     }
@@ -4077,22 +4266,32 @@ function openBattleResultModal(didWin) {
       }
       profile.coins = (profile.coins || 0) + earnedCoins;
     }
+    const presentRes = claimPendingPresentRewardsOnWin();
+    presentRewardSummary = formatPresentRewardSummary(presentRes);
     saveProfile(profile);
     renderHud();
     playVictoryFanfare(profile.volume);
   } else {
+    battleState.pendingPresentRewards = [];
     saveProfile(profile);
     playKnockoutSound(profile.volume);
   }
 
-  const diffLabel = xmasDiff === 'xmas_hard' ? 'ハード' : xmasDiff === 'xmas_normal' ? 'ノーマル' : 'イージー';
+  const diffLabel =
+    xmasDiff === 'xmas_nightmare'
+      ? 'ナイトメア'
+      : xmasDiff === 'xmas_hard'
+        ? 'ハード'
+        : xmasDiff === 'xmas_normal'
+          ? 'ノーマル'
+          : 'イージー';
   battleResultSummary.textContent = isEndless
     ? `到達Wave: Wave ${achievedWave} / 自己ベスト: Wave ${profile.endlessBestWave || achievedWave} / 入力単語数: ${battleState.wordsCompleted}語`
     : isChristmasBattle
       ? didWin
-        ? `クリスマスバトル（${diffLabel}）勝利！ / 獲得プレゼント: +${earnedPresents.toLocaleString()} 🎁${presentBoostMultUsed > 1 ? ` (×${presentBoostMultUsed})` : ''} / 入力単語数: ${battleState.wordsCompleted}語`
+        ? `クリスマスバトル（${diffLabel}）勝利！ / 獲得プレゼント: +${earnedPresents.toLocaleString()} 🎁${presentBoostMultUsed > 1 ? ` (×${presentBoostMultUsed})` : ''}${presentRewardSummary} / 入力単語数: ${battleState.wordsCompleted}語`
         : `クリスマスバトル（${diffLabel}）敗北... もう一度挑戦してみよう！ / 入力単語数: ${battleState.wordsCompleted}語`
-      : `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${battleState.maxMultiplierReached.toFixed(1)}${didWin && earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙${boostMultiplierUsed > 1 ? ` (×${boostMultiplierUsed})` : ''}` : ''}`;
+      : `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${battleState.maxMultiplierReached.toFixed(1)}${didWin && earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙${boostMultiplierUsed > 1 ? ` (×${boostMultiplierUsed})` : ''}` : ''}${didWin ? presentRewardSummary : ''}`;
   renderBoostTimerWidget();
 
   if (!isEndless && !isChristmasBattle && didWin) {
@@ -4162,6 +4361,7 @@ function openBattleResultModal(didWin) {
 
 async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
   if (!unit.dead) return;
+  const wasEatenBeforeDeath = Number(unit.eatenTurns) > 0;
   unit.isHardened = false;
   unit.shieldHp = 0;
   unit.atkBuffTurns = 0;
@@ -4171,6 +4371,10 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
   unit.atkDebuffTurns = 0;
   unit.atkMultiplier = 1;
   unit.missDebuffTurns = 0;
+  unit.titanAtkDebuffPct = 0;
+  unit.titanVulnPct = 0;
+  unit.titanMissChancePct = 0;
+  unit.titanDebuffSources = {};
   unit.burnTurns = 0;
   unit.iceTurns = 0;
   unit.stunTurns = 0;
@@ -4196,6 +4400,17 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
       'battle-float-miss',
       false
     );
+  }
+
+  // Upgraded Titan Present Ball: all debuffs applied by this unit clear when it dies
+  if (baseId === 'upgraded_titan_present_ball') {
+    const clearedDebuffs = clearTitanPresentDebuffsBySource(unit.uid, opposingTeam);
+    if (clearedDebuffs.length > 0) {
+      renderBattleUnits();
+      for (const cleared of clearedDebuffs) {
+        showUnitImpactAndPopup(cleared.unitUid, '🎁デバフ解除!', 'battle-float-heal', false);
+      }
+    }
   }
 
   // Sponge Ball once-per-battle revive at half max HP
@@ -4224,6 +4439,47 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
     spawnUnitFxOverlay(unit.uid, 'heal');
     showUnitImpactAndPopup(unit.uid, `復活! HP ${formatStat(unit.hp)}`, 'battle-float-heal', false);
     return;
+  }
+
+  // Santa Ball: when defeated at the front, increases remaining teammates' max HP by +10%
+  if (baseId === 'santa_ball' && wasFrontUnitAtDefeat(unit, ownTeam, wasEatenBeforeDeath)) {
+    const santaRes = applySantaDeathMaxHpBoost(unit, ownTeam, { wasEaten: wasEatenBeforeDeath });
+    if (santaRes.triggered) {
+      renderBattleUnits();
+      playHealSound(profile.volume);
+      showUnitImpactAndPopup(unit.uid, 'サンタ遺志! 全員最大HP+10%', 'battle-float-heal', false);
+      for (const allyUpd of santaRes.updatedAllies) {
+        spawnHealWaveFx(unit.uid, allyUpd.uid);
+        spawnUnitFxOverlay(allyUpd.uid, 'heal');
+        showUnitImpactAndPopup(
+          allyUpd.uid,
+          `+${formatStat(allyUpd.hpBonus)} 最大HP+10%`,
+          'battle-float-heal',
+          false
+        );
+      }
+      await battleDelay(240);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    }
+  }
+
+  // Present Ball: opens on defeat, rolling 1000 coins or mini_coin_boost (granted on win)
+  if (baseId === 'present_ball') {
+    const isPlayerUnit = Boolean(battleState && ownTeam === battleState.playerTeam);
+    const reward = rollPresentBallDeathReward();
+    if (isPlayerUnit && battleState) {
+      if (!Array.isArray(battleState.pendingPresentRewards)) {
+        battleState.pendingPresentRewards = [];
+      }
+      battleState.pendingPresentRewards.push(reward);
+    }
+    playOpenSound(profile.volume);
+    showUnitImpactAndPopup(
+      unit.uid,
+      isPlayerUnit ? reward.label : 'プレゼント開封!',
+      'battle-float-present',
+      false
+    );
   }
 
   // Wood Ball on-death summons a front wooden wall with half max HP (front ally ball can still move/attack)
@@ -4298,7 +4554,7 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
 
     const blastTarget = findFrontTarget(opposingTeam);
     if (blastTarget) {
-      let boomDmg = unit.atk * 3;
+      let boomDmg = unit.atk * 3 * getEffectiveIncomingDamageMultiplier(blastTarget);
       if (blastTarget.isHardened) {
         boomDmg *= 0.5;
       }
@@ -4374,6 +4630,40 @@ async function runBenchBandageHealing(team, activeFrontUnit, sessionId) {
       spawnUnitFxOverlay(p.uid, 'heal');
       showUnitImpactAndPopup(p.uid, p.label, 'battle-float-heal', false);
     });
+    await battleDelay(260);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+  }
+}
+
+async function runBenchSantaSupport(team, opposingTeam, activeFrontUnit, sessionId) {
+  if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+  const benchSantas = team.filter(
+    (u) => !u.dead && getBaseBallId(u.ballId) === 'santa_ball' && (!activeFrontUnit || u.uid !== activeFrontUnit.uid)
+  );
+  for (const santaUnit of benchSantas) {
+    const res = resolveSantaBenchTurn(santaUnit, team, opposingTeam);
+    renderBattleUnits();
+    if (!res.triggered) continue;
+
+    if (res.effect === 'stun') {
+      playOpenSound(profile.volume);
+      spawnThunderBoltFx(res.targetUid);
+      spawnUnitFxOverlay(res.targetUid, 'thunder-burst');
+      showUnitImpactAndPopup(santaUnit.uid, 'サンタ支援! スタン!', 'battle-float-thunder', false);
+      showUnitImpactAndPopup(res.targetUid, res.label, 'battle-float-thunder', true, 'thunder');
+    } else if (res.effect === 'atk_buff') {
+      playOpenSound(profile.volume);
+      spawnHealWaveFx(santaUnit.uid, res.targetUid);
+      spawnUnitFxOverlay(res.targetUid, 'atk-buff');
+      showUnitImpactAndPopup(santaUnit.uid, 'サンタ支援! 攻撃強化!', 'battle-float-crit', false);
+      showUnitImpactAndPopup(res.targetUid, res.label, 'battle-float-crit', false);
+    } else {
+      playHealSound(profile.volume);
+      spawnHealWaveFx(santaUnit.uid, res.targetUid);
+      spawnUnitFxOverlay(res.targetUid, 'heal');
+      showUnitImpactAndPopup(santaUnit.uid, 'サンタ支援! 回復!', 'battle-float-heal', false);
+      showUnitImpactAndPopup(res.targetUid, res.label, 'battle-float-heal', false);
+    }
     await battleDelay(260);
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
   }
@@ -4752,31 +5042,40 @@ async function executeUnitTurn(
     return;
   }
 
-  // Grass Ball miss debuff check
+  // Grass Ball + Upgraded Titan Present Ball miss debuff check
+  let missedAttack = false;
   if (attacker.missDebuffTurns > 0) {
     attacker.missDebuffTurns -= 1;
-    if (Math.random() < 0.5) {
-      if (attacker.atkDebuffTurns > 0) {
-        attacker.atkDebuffTurns -= 1;
-        if (attacker.atkDebuffTurns === 0) attacker.atkMultiplier = 1;
-      }
-      if ((attacker.atkBuffTurns || 0) > 0) {
-        attacker.atkBuffTurns -= 1;
-        if (attacker.atkBuffTurns === 0) attacker.atkBuffMultiplier = 1;
-      }
-      consumePresentAtkBuff(attacker);
-      const attEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${attacker.uid}"]`);
-      if (attEl) {
-        attEl.classList.add(isPlayerAttacker ? 'battle-unit-lunge-left' : 'battle-unit-lunge-right');
-      }
-      await battleDelay(180);
-      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-      renderBattleUnits();
-      playErrorSound(profile.volume);
-      showUnitImpactAndPopup(initialDefender.uid, 'MISS!', 'battle-float-miss', false);
-      return;
+    if (Math.random() < 0.5) missedAttack = true;
+  }
+  if (!missedAttack && (Number(attacker.titanMissChancePct) || 0) > 0) {
+    if (Math.random() < Math.min(1, Number(attacker.titanMissChancePct) / 100)) {
+      missedAttack = true;
     }
   }
+  if (missedAttack) {
+    if (attacker.atkDebuffTurns > 0) {
+      attacker.atkDebuffTurns -= 1;
+      if (attacker.atkDebuffTurns === 0) attacker.atkMultiplier = 1;
+    }
+    if ((attacker.atkBuffTurns || 0) > 0) {
+      attacker.atkBuffTurns -= 1;
+      if (attacker.atkBuffTurns === 0) attacker.atkBuffMultiplier = 1;
+    }
+    consumePresentAtkBuff(attacker);
+    const attEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${attacker.uid}"]`);
+    if (attEl) {
+      attEl.classList.add(isPlayerAttacker ? 'battle-unit-lunge-left' : 'battle-unit-lunge-right');
+    }
+    await battleDelay(180);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    renderBattleUnits();
+    playErrorSound(profile.volume);
+    showUnitImpactAndPopup(initialDefender.uid, 'MISS!', 'battle-float-miss', false);
+    return;
+  }
+
+  const titanAtkDebuffMult = Math.max(0.5, 1 - Math.min(0.5, Number(attacker.titanAtkDebuffPct) || 0));
 
   // Blizzard Ball: when charge >= 4, next completed word triggers 2-target AoE "ふぶき" and resets charge to 0
   if (baseId === 'blizzard_ball' && (Number(attacker.blizzardCharge) || 0) >= BLIZZARD_CHARGE_MAX) {
@@ -4824,10 +5123,12 @@ async function executeUnitTurn(
         attacker.atk *
         (isPlayerAttacker ? typingMultiplier : 1) *
         eatenMult *
+        titanAtkDebuffMult *
         turnAtkDebuffMult *
         turnAtkBuffMult *
         turnPresentAtkMult *
-        BLIZZARD_AOE_MULTIPLIER;
+        BLIZZARD_AOE_MULTIPLIER *
+        getEffectiveIncomingDamageMultiplier(target);
       let wasHalved = false;
       if (target.isHardened) {
         dmg *= 0.5;
@@ -4895,6 +5196,7 @@ async function executeUnitTurn(
 
   const willTitanEat = shouldTriggerTitanEat(attacker);
   const isIcicleAttack = shouldTriggerIcicleAttack(attacker);
+  const isTitanPresentBox = shouldTriggerTitanPresentDebuff(attacker);
   attacker.attacksMade += 1;
   const eatenMult = (attacker.eatenTurns || 0) > 0 ? 0.5 : 1;
   const hadAtkDebuff = attacker.atkDebuffTurns > 0;
@@ -4949,6 +5251,7 @@ async function executeUnitTurn(
     isYellowThunderLaser,
     isFrostShot,
     isIcicleAttack,
+    isTitanPresentBox,
     chosenSpell,
     isSuperJump,
     isTitanEat: willTitanEat,
@@ -4966,12 +5269,14 @@ async function executeUnitTurn(
       attacker.atk *
       (isPlayerAttacker ? typingMultiplier : 1) *
       eatenMult *
+      titanAtkDebuffMult *
       turnAtkDebuffMult *
       turnAtkBuffMult *
       turnPresentAtkMult *
       laserMult *
       rubberMult *
-      spellMult;
+      spellMult *
+      getEffectiveIncomingDamageMultiplier(defender);
 
     let wasHalved = false;
     if (defender.isHardened) {
@@ -5054,6 +5359,7 @@ async function executeUnitTurn(
       defender.svg = getPresentBoxSvg(defender.presentQueue[0]);
     }
     let chillRes = null;
+    let titanDebuffRes = null;
     if (!hitDmgRes.died) {
       if (isSuperJump) {
         defender.atkDebuffTurns = 2;
@@ -5076,6 +5382,9 @@ async function executeUnitTurn(
       if (isFrostShot) {
         chillRes = applyFrostChillOnHit(defender);
       }
+      if (isTitanPresentBox && shotIndex === 0) {
+        titanDebuffRes = applyTitanPresentDebuff(attacker, defender);
+      }
     }
 
     const isStrongHit =
@@ -5085,6 +5394,7 @@ async function executeUnitTurn(
       isYellowLaserShot ||
       isYellowThunderLaser ||
       isIcicleAttack ||
+      Boolean(titanDebuffRes?.applied) ||
       Boolean(chillRes?.frozeTriggered) ||
       Boolean(chosenSpell) ||
       isRubberCrit ||
@@ -5114,6 +5424,7 @@ async function executeUnitTurn(
     else if (isYellowThunderLaser) dmgLabel += ' (雷レーザー!)';
     else if (isYellowLaserShot) dmgLabel += ' (黄レーザー!)';
     else if (isIcicleAttack) dmgLabel += ' (つららアタック!)';
+    else if (isTitanPresentBox && shotIndex === 0) dmgLabel += ' (プレゼント砲!)';
     else if (isAssaultRifle) dmgLabel += ` (${shotIndex + 1}/${multiHitCount})`;
     else if (chosenSpell) dmgLabel += ` (${chosenSpell.label}!)`;
     else if (isRubberCrit) dmgLabel += ' (1.5倍!)';
@@ -5169,6 +5480,10 @@ async function executeUnitTurn(
       showUnitImpactAndPopup(defender.uid, '特大ジャンプ! 攻75%', 'battle-float-debuff', false);
     } else if (!defender.dead && isBushAttack) {
       showUnitImpactAndPopup(defender.uid, 'しげみ! 命中50%', 'battle-float-heal', false);
+    }
+
+    if (!defender.dead && titanDebuffRes?.applied) {
+      showUnitImpactAndPopup(defender.uid, titanDebuffRes.label, 'battle-float-present', false);
     }
 
     if (defender.isPresentStack && hitDmgRes.poppedPresentColors?.length > 0 && !defender.dead) {
@@ -5299,6 +5614,8 @@ async function resolveCombatRound(typingMultiplier) {
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
     await runBenchBandageHealing(battleState.playerTeam, playerFront, sessionId);
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    await runBenchSantaSupport(battleState.playerTeam, battleState.enemyTeam, playerFront, sessionId);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
   }
   await processSoloEatenTeamTicks(battleState.playerTeam, battleState.enemyTeam, sessionId);
   if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
@@ -5340,6 +5657,8 @@ async function resolveCombatRound(typingMultiplier) {
     );
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
     await runBenchBandageHealing(battleState.enemyTeam, activeEnemy, sessionId);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    await runBenchSantaSupport(battleState.enemyTeam, battleState.playerTeam, activeEnemy, sessionId);
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
   }
   await processSoloEatenTeamTicks(battleState.enemyTeam, battleState.playerTeam, sessionId);
@@ -5447,6 +5766,9 @@ function syncLocalTeamsFromPartyPayload(serverBattle) {
   if (!battleState || !serverBattle) return;
   battleState.playerTeam = (serverBattle.playerTeam || []).map(hydratePartyUnitSvg);
   battleState.enemyTeam = (serverBattle.enemyTeam || []).map(hydratePartyUnitSvg);
+  battleState.pendingPresentRewards = Array.isArray(serverBattle.pendingPresentRewards)
+    ? [...serverBattle.pendingPresentRewards]
+    : [];
   if (serverBattle.enemyRarity) {
     battleState.enemyRarity = serverBattle.enemyRarity;
   }
@@ -6029,6 +6351,9 @@ async function animatePartyRoundEvents(payload) {
           defender.shieldHp = ev.defenderShieldHp ?? 0;
           defender.chillGauge = ev.defenderChillGauge ?? 0;
           defender.frostFreezeTurns = ev.defenderFrostFreezeTurns ?? 0;
+          defender.titanAtkDebuffPct = ev.defenderTitanAtkDebuffPct ?? defender.titanAtkDebuffPct ?? 0;
+          defender.titanVulnPct = ev.defenderTitanVulnPct ?? defender.titanVulnPct ?? 0;
+          defender.titanMissChancePct = ev.defenderTitanMissChancePct ?? defender.titanMissChancePct ?? 0;
           defender.dead = ev.defenderDead;
           if (Array.isArray(ev.defenderPresentQueue)) {
             defender.presentQueue = [...ev.defenderPresentQueue];
@@ -6057,6 +6382,7 @@ async function animatePartyRoundEvents(payload) {
           ev.isYellowLaserShot ||
           ev.isYellowThunderLaser ||
           ev.isIcicleAttack ||
+          Boolean(ev.titanDebuffRes?.applied) ||
           Boolean(ev.chillRes?.frozeTriggered) ||
           Boolean(ev.chosenSpell) ||
           ev.isRubberCrit ||
@@ -6082,6 +6408,7 @@ async function animatePartyRoundEvents(payload) {
         else if (ev.isYellowThunderLaser) dmgLabel += ' (雷レーザー!)';
         else if (ev.isYellowLaserShot) dmgLabel += ' (黄レーザー!)';
         else if (ev.isIcicleAttack) dmgLabel += ' (つららアタック!)';
+        else if (ev.isTitanPresentBox) dmgLabel += ' (プレゼント砲!)';
         else if (ev.chosenSpell) dmgLabel += ` (${ev.chosenSpell.label}!)`;
         else if (ev.isRubberCrit) dmgLabel += ' (1.5倍!)';
         else if (ev.isPlayerAttacker && (ev.typingMultiplier || 1) > 1) {
@@ -6138,6 +6465,9 @@ async function animatePartyRoundEvents(payload) {
           } else if (ev.chillRes.blockedByFreeze) {
             showUnitImpactAndPopup(ev.defenderUid, '凍結中(寒気無効)', 'battle-float-ice', false);
           }
+        }
+        if (!ev.defenderDead && ev.titanDebuffRes?.applied) {
+          showUnitImpactAndPopup(ev.defenderUid, ev.titanDebuffRes.label, 'battle-float-present', false);
         }
         if (ev.poppedPresentColors?.length > 0 && !ev.defenderDead) {
           showUnitImpactAndPopup(ev.defenderUid, 'プレゼント交代!', 'battle-float-shield', false);
@@ -6375,6 +6705,117 @@ async function animatePartyRoundEvents(payload) {
         'titan-eat'
       );
       await battleDelay(240);
+      continue;
+    }
+
+    if (ev.type === 'santa_bench_support') {
+      const santaUnit = findPartyLocalUnit(ev.santaUid);
+      if (santaUnit) {
+        santaUnit.benchTurnCounter = (Number(santaUnit.benchTurnCounter) || 0) + 1;
+      }
+      const target = findPartyLocalUnit(ev.targetUid);
+      if (target) {
+        if (ev.effect === 'stun') {
+          target.stunTurns = Math.max(Number(target.stunTurns) || 0, ev.stunTurns || 1);
+        } else if (ev.effect === 'atk_buff') {
+          target.atkBuffTurns = Math.max(Number(target.atkBuffTurns) || 0, ev.atkBuffTurns || 2);
+          target.atkBuffMultiplier = Math.max(Number(target.atkBuffMultiplier) || 1, ev.atkBuffMultiplier || 1.4);
+        } else if (typeof ev.hp === 'number') {
+          target.hp = ev.hp;
+        }
+      }
+      renderBattleUnits();
+      if (ev.effect === 'stun') {
+        playOpenSound(profile.volume);
+        if (ev.targetUid) {
+          spawnThunderBoltFx(ev.targetUid);
+          spawnUnitFxOverlay(ev.targetUid, 'thunder-burst');
+        }
+        showUnitImpactAndPopup(ev.santaUid, 'サンタ支援! スタン!', 'battle-float-thunder', false);
+        if (ev.targetUid) {
+          showUnitImpactAndPopup(ev.targetUid, ev.label || 'スタン(1T)!', 'battle-float-thunder', true, 'thunder');
+        }
+      } else if (ev.effect === 'atk_buff') {
+        playOpenSound(profile.volume);
+        if (ev.targetUid) {
+          spawnHealWaveFx(ev.santaUid, ev.targetUid);
+          spawnUnitFxOverlay(ev.targetUid, 'atk-buff');
+        }
+        showUnitImpactAndPopup(ev.santaUid, 'サンタ支援! 攻撃強化!', 'battle-float-crit', false);
+        if (ev.targetUid) {
+          showUnitImpactAndPopup(ev.targetUid, ev.label || '攻×1.4!', 'battle-float-crit', false);
+        }
+      } else {
+        playHealSound(profile.volume);
+        if (ev.targetUid) {
+          spawnHealWaveFx(ev.santaUid, ev.targetUid);
+          spawnUnitFxOverlay(ev.targetUid, 'heal');
+        }
+        showUnitImpactAndPopup(ev.santaUid, 'サンタ支援! 回復!', 'battle-float-heal', false);
+        if (ev.targetUid) {
+          showUnitImpactAndPopup(ev.targetUid, ev.label || '回復!', 'battle-float-heal', false);
+        }
+      }
+      await battleDelay(240);
+      continue;
+    }
+
+    if (ev.type === 'santa_death_hp_boost') {
+      for (const allyUpd of ev.updatedAllies || []) {
+        const ally = findPartyLocalUnit(allyUpd.uid);
+        if (ally) {
+          ally.maxHp = allyUpd.maxHp;
+          ally.hp = allyUpd.hp;
+        }
+      }
+      renderBattleUnits();
+      playHealSound(profile.volume);
+      showUnitImpactAndPopup(ev.unitUid, 'サンタ遺志! 全員最大HP+10%', 'battle-float-heal', false);
+      for (const allyUpd of ev.updatedAllies || []) {
+        spawnHealWaveFx(ev.unitUid, allyUpd.uid);
+        spawnUnitFxOverlay(allyUpd.uid, 'heal');
+        showUnitImpactAndPopup(
+          allyUpd.uid,
+          `+${formatStat(allyUpd.hpBonus)} 最大HP+10%`,
+          'battle-float-heal',
+          false
+        );
+      }
+      await battleDelay(220);
+      continue;
+    }
+
+    if (ev.type === 'present_ball_death') {
+      if (ev.isPlayerUnit && ev.reward && battleState) {
+        if (!Array.isArray(battleState.pendingPresentRewards)) {
+          battleState.pendingPresentRewards = [];
+        }
+        battleState.pendingPresentRewards.push(ev.reward);
+      }
+      playOpenSound(profile.volume);
+      showUnitImpactAndPopup(
+        ev.unitUid,
+        ev.isPlayerUnit ? (ev.reward?.label || '🎁 プレゼント報酬!') : 'プレゼント開封!',
+        'battle-float-present',
+        false
+      );
+      await battleDelay(180);
+      continue;
+    }
+
+    if (ev.type === 'titan_present_debuffs_cleared') {
+      for (const cleared of ev.clearedUnits || []) {
+        const unit = findPartyLocalUnit(cleared.unitUid);
+        if (unit) {
+          unit.titanAtkDebuffPct = cleared.titanAtkDebuffPct ?? 0;
+          unit.titanVulnPct = cleared.titanVulnPct ?? 0;
+          unit.titanMissChancePct = cleared.titanMissChancePct ?? 0;
+        }
+      }
+      renderBattleUnits();
+      for (const cleared of ev.clearedUnits || []) {
+        showUnitImpactAndPopup(cleared.unitUid, '🎁デバフ解除!', 'battle-float-heal', false);
+      }
       continue;
     }
 
@@ -6831,13 +7272,15 @@ function startVsMatchmaking(mode = 'vs', startWave = 1) {
         ? pendingBattleStartWave > 1
           ? `Wave ${pendingBattleStartWave} から挑戦！`
           : 'エンドレスモード開始！'
-        : pendingBattleMode === 'xmas_hard'
-          ? 'クリスマスバトル（ハード）開始！'
-          : pendingBattleMode === 'xmas_normal'
-            ? 'クリスマスバトル（ノーマル）開始！'
-            : pendingBattleMode === 'xmas_easy'
-              ? 'クリスマスバトル（イージー）開始！'
-              : '相手を探しています';
+        : pendingBattleMode === 'xmas_nightmare'
+          ? 'クリスマスバトル（ナイトメア）開始！'
+          : pendingBattleMode === 'xmas_hard'
+            ? 'クリスマスバトル（ハード）開始！'
+            : pendingBattleMode === 'xmas_normal'
+              ? 'クリスマスバトル（ノーマル）開始！'
+              : pendingBattleMode === 'xmas_easy'
+                ? 'クリスマスバトル（イージー）開始！'
+                : '相手を探しています';
   }
   playOpenSound(profile.volume);
 
@@ -7124,6 +7567,184 @@ function renderPartyRoomView() {
     partyInviteOpenBtn.disabled = isPartyActionBusy || isFull || isBusyRoom;
   }
   partyWaitingLeaderMsg.classList.toggle('hidden', isLeader);
+  renderPartyChat();
+}
+
+function formatPartyChatTime(tsMs) {
+  const ms = Number(tsMs);
+  if (!Number.isFinite(ms) || ms <= 0) return '';
+  try {
+    return new Intl.DateTimeFormat('ja-JP', {
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(ms));
+  } catch {
+    return '';
+  }
+}
+
+function resetPartyChatState() {
+  partyChatMessages = [];
+  unreadPartyChatCount = 0;
+  isSendingPartyChat = false;
+  if (partyChatInput) partyChatInput.value = '';
+  renderPartyChat();
+}
+
+function syncPartyChatFromRoom(room) {
+  if (!room || !Array.isArray(room.chatMessages)) return;
+  for (const msg of room.chatMessages) {
+    if (!msg) continue;
+    partyChatMessages = appendPartyChatMessage(partyChatMessages, msg);
+  }
+}
+
+function setPartyChatHidden(hidden) {
+  isPartyChatHidden = Boolean(hidden);
+  if (!isPartyChatHidden) {
+    unreadPartyChatCount = 0;
+  }
+  renderPartyChat();
+}
+
+function renderPartyChat() {
+  if (!partyChatBody || !partyChatMessagesEl) return;
+  partyChatBody.classList.toggle('hidden', isPartyChatHidden);
+  if (partyChatToggleBtn) {
+    partyChatToggleBtn.textContent = isPartyChatHidden ? 'チャットを表示' : 'チャットを非表示';
+    partyChatToggleBtn.setAttribute('aria-expanded', String(!isPartyChatHidden));
+  }
+  if (!isPartyChatHidden) {
+    unreadPartyChatCount = 0;
+  }
+  if (partyChatUnreadBadge) {
+    if (isPartyChatHidden && unreadPartyChatCount > 0) {
+      partyChatUnreadBadge.textContent =
+        unreadPartyChatCount > 9 ? '新着 9+件' : `新着 ${unreadPartyChatCount}件`;
+      partyChatUnreadBadge.classList.remove('hidden');
+    } else {
+      partyChatUnreadBadge.classList.add('hidden');
+    }
+  }
+
+  partyChatMessagesEl.innerHTML = '';
+  if (!Array.isArray(partyChatMessages) || partyChatMessages.length === 0) {
+    const emptyEl = document.createElement('div');
+    emptyEl.className = 'party-chat-empty';
+    emptyEl.textContent = 'メッセージはまだありません。挨拶してみよう！';
+    partyChatMessagesEl.appendChild(emptyEl);
+    return;
+  }
+
+  const selfId = getPartyClientId();
+  partyChatMessages.forEach((msg) => {
+    const isSelf = msg.memberId && msg.memberId === selfId;
+    const item = document.createElement('div');
+    item.className = `party-chat-msg ${isSelf ? 'party-chat-msg-self' : 'party-chat-msg-other'}`;
+
+    const meta = document.createElement('div');
+    meta.className = 'party-chat-msg-meta';
+    const nameEl = document.createElement('span');
+    nameEl.textContent = msg.username || 'プレイヤー';
+    meta.appendChild(nameEl);
+    if (msg.isAdminVerified) {
+      meta.appendChild(createVerifiedBadgeElement());
+    }
+    const timeStr = formatPartyChatTime(msg.createdAtMs);
+    if (timeStr) {
+      const timeEl = document.createElement('span');
+      timeEl.textContent = timeStr;
+      meta.appendChild(timeEl);
+    }
+
+    const bubble = document.createElement('div');
+    bubble.className = 'party-chat-msg-bubble';
+    bubble.textContent = msg.text || '';
+
+    item.appendChild(meta);
+    item.appendChild(bubble);
+    partyChatMessagesEl.appendChild(item);
+  });
+
+  if (!isPartyChatHidden) {
+    partyChatMessagesEl.scrollTop = partyChatMessagesEl.scrollHeight;
+  }
+}
+
+function handleIncomingPartyChatMessage(roomId, msg) {
+  if (!currentPartyRoom || currentPartyRoom.roomId !== roomId || !msg) return;
+  const alreadyExists = Boolean(
+    msg.msgId && partyChatMessages.some((m) => m && m.msgId === msg.msgId)
+  );
+  partyChatMessages = appendPartyChatMessage(partyChatMessages, msg);
+  if (!alreadyExists && isPartyChatHidden && msg.memberId !== getPartyClientId()) {
+    unreadPartyChatCount += 1;
+  }
+  if (currentScreen === 'party' && currentPartyRoom) {
+    renderPartyChat();
+  }
+}
+
+async function handlePartyChatSubmit(e) {
+  if (e && typeof e.preventDefault === 'function') {
+    e.preventDefault();
+  }
+  if (!currentPartyRoom || isSendingPartyChat) return;
+  const raw = partyChatInput ? partyChatInput.value : '';
+  const cleanText = sanitizePartyChatMessage(raw, PARTY_CHAT_MAX_LENGTH);
+  if (!cleanText) return;
+
+  isSendingPartyChat = true;
+  if (partyChatSendBtn) partyChatSendBtn.disabled = true;
+  try {
+    const res = await sendPartyChatMessage(currentPartyRoom.roomId, cleanText, {
+      username: profile.username,
+      isAdminVerified: isAdminAuthenticated,
+    });
+    if (!res.ok || !res.data?.ok) {
+      playErrorSound(profile.volume);
+      showPartyFeedback(res.data?.error || 'チャット送信に失敗しました。', true);
+      return;
+    }
+    playClickSound(profile.volume);
+    if (partyChatInput) partyChatInput.value = '';
+    if (res.data.message) {
+      handleIncomingPartyChatMessage(currentPartyRoom.roomId, res.data.message);
+    }
+  } catch {
+    playErrorSound(profile.volume);
+    showPartyFeedback('チャット送信に失敗しました。', true);
+  } finally {
+    isSendingPartyChat = false;
+    if (partyChatSendBtn) partyChatSendBtn.disabled = false;
+    if (partyChatInput && currentScreen === 'party' && !isPartyChatHidden) {
+      partyChatInput.focus();
+    }
+  }
+}
+
+function openPartyEndlessStartModal() {
+  if (!currentPartyRoom || isPartyActionBusy || !partyEndlessStartModal) return;
+  const bestWave = Math.max(0, Number(profile.endlessBestWave) || 0);
+  partyEndlessCheckpointButtons.forEach((btn) => {
+    const wave = Math.max(1, Number(btn.dataset.partyStartWave) || 1);
+    const unlocked = isPartyEndlessWaveUnlocked(wave, bestWave);
+    btn.disabled = !unlocked;
+    btn.classList.toggle('party-endless-cp-unlocked', unlocked);
+    const statusEl = btn.querySelector(`[data-party-cp-status="${wave}"]`);
+    if (statusEl) {
+      statusEl.textContent = unlocked ? '挑戦可能' : `🔒 ${wave}wave到達で解放`;
+    }
+  });
+  playOpenSound(profile.volume);
+  partyEndlessStartModal.classList.remove('hidden');
+}
+
+function closePartyEndlessStartModal({ playSound = true } = {}) {
+  if (playSound) playClickSound(profile.volume);
+  if (partyEndlessStartModal) {
+    partyEndlessStartModal.classList.add('hidden');
+  }
 }
 
 function renderPartyScreen() {
@@ -7147,6 +7768,7 @@ function handlePartySseEvent(payload) {
     case 'party_room_update':
       if (currentPartyRoom && currentPartyRoom.roomId === payload.roomId) {
         currentPartyRoom = payload.room;
+        syncPartyChatFromRoom(payload.room);
         if (payload.event === 'member_joined' && payload.memberName) {
           showPartyFeedback(`${payload.memberName}さんが参加しました。`);
         } else if (payload.event === 'member_left' && payload.memberName) {
@@ -7161,9 +7783,16 @@ function handlePartySseEvent(payload) {
         }
       }
       break;
+    case 'party_chat':
+      if (payload.roomId && payload.message) {
+        handleIncomingPartyChatMessage(payload.roomId, payload.message);
+      }
+      break;
     case 'party_kicked':
       if (currentPartyRoom && currentPartyRoom.roomId === payload.roomId) {
         currentPartyRoom = null;
+        resetPartyChatState();
+        closePartyEndlessStartModal({ playSound: false });
         playErrorSound(profile.volume);
         if (currentScreen === 'battle' && battleState?.isParty) {
           currentScreen = 'party';
@@ -7177,6 +7806,8 @@ function handlePartySseEvent(payload) {
     case 'party_banned':
       if (currentPartyRoom && currentPartyRoom.roomId === payload.roomId) {
         currentPartyRoom = null;
+        resetPartyChatState();
+        closePartyEndlessStartModal({ playSound: false });
         playErrorSound(profile.volume);
         if (currentScreen === 'battle' && battleState?.isParty) {
           currentScreen = 'party';
@@ -7188,6 +7819,7 @@ function handlePartySseEvent(payload) {
       }
       break;
     case 'party_battle_started':
+      closePartyEndlessStartModal({ playSound: false });
       if (payload.room) {
         currentPartyRoom = payload.room;
       }
@@ -7274,6 +7906,8 @@ async function refreshPartyRoomsFromServer() {
 async function leaveCurrentPartyRoomIfJoined() {
   const room = currentPartyRoom;
   currentPartyRoom = null;
+  resetPartyChatState();
+  closePartyEndlessStartModal({ playSound: false });
   renderPartyInviteToasts();
   if (!room) return;
   try {
@@ -7303,6 +7937,8 @@ async function handleCreatePartyRoom() {
     playSaveSound(profile.volume);
     if (partyRoomNameInput) partyRoomNameInput.value = '';
     currentPartyRoom = res.data.room;
+    resetPartyChatState();
+    syncPartyChatFromRoom(res.data.room);
     renderPartyInviteToasts();
     renderPartyScreen();
   } catch {
@@ -7333,6 +7969,8 @@ async function handleJoinPartyRoom(roomId) {
     }
     playOpenSound(profile.volume);
     currentPartyRoom = res.data.room;
+    resetPartyChatState();
+    syncPartyChatFromRoom(res.data.room);
     renderPartyInviteToasts();
     renderPartyScreen();
   } catch {
@@ -7386,15 +8024,20 @@ async function handleBanPartyMember(targetMemberId) {
   }
 }
 
-async function handleStartPartyBattleClick(mode = 'vs') {
+async function handleStartPartyBattleClick(mode = 'vs', wave = 1) {
   if (isPartyActionBusy || !currentPartyRoom) return;
   const safeMode = mode === 'endless' ? 'endless' : 'vs';
+  const safeWave = safeMode === 'endless'
+    ? PARTY_ENDLESS_START_WAVES.includes(Number(wave))
+      ? Number(wave)
+      : 1
+    : 1;
   isPartyActionBusy = true;
   if (partyStartVsBtn) partyStartVsBtn.disabled = true;
   if (partyStartEndlessBtn) partyStartEndlessBtn.disabled = true;
   ensurePartyStreamConnected();
   try {
-    const res = await startPartyBattle(currentPartyRoom.roomId, safeMode);
+    const res = await startPartyBattle(currentPartyRoom.roomId, safeMode, safeWave);
     if (!res.ok || !res.data?.ok) {
       playErrorSound(profile.volume);
       showPartyFeedback(res.data?.error || 'バトルを開始できませんでした。', true);
@@ -8388,6 +9031,13 @@ if (xmasDiffHardBtn) {
     startVsMatchmaking('xmas_hard');
   });
 }
+if (xmasDiffNightmareBtn) {
+  xmasDiffNightmareBtn.addEventListener('click', () => {
+    playClickSound(profile.volume);
+    if (xmasDifficultyModal) xmasDifficultyModal.classList.add('hidden');
+    startVsMatchmaking('xmas_nightmare');
+  });
+}
 if (xmasAdventBtn) {
   xmasAdventBtn.addEventListener('click', () => {
     playOpenSound(profile.volume);
@@ -8591,7 +9241,36 @@ if (partyStartVsBtn) {
   partyStartVsBtn.addEventListener('click', () => handleStartPartyBattleClick('vs'));
 }
 if (partyStartEndlessBtn) {
-  partyStartEndlessBtn.addEventListener('click', () => handleStartPartyBattleClick('endless'));
+  partyStartEndlessBtn.addEventListener('click', () => openPartyEndlessStartModal());
+}
+if (partyEndlessStartXBtn) {
+  partyEndlessStartXBtn.addEventListener('click', () => closePartyEndlessStartModal());
+}
+if (partyEndlessStartCloseBtn) {
+  partyEndlessStartCloseBtn.addEventListener('click', () => closePartyEndlessStartModal());
+}
+if (partyEndlessStartModal) {
+  partyEndlessStartModal.addEventListener('click', (e) => {
+    if (e.target === partyEndlessStartModal) closePartyEndlessStartModal();
+  });
+}
+partyEndlessCheckpointButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const wave = Math.max(1, Number(btn.dataset.partyStartWave) || 1);
+    const bestWave = Math.max(0, Number(profile.endlessBestWave) || 0);
+    if (!isPartyEndlessWaveUnlocked(wave, bestWave)) return;
+    closePartyEndlessStartModal({ playSound: false });
+    handleStartPartyBattleClick('endless', wave);
+  });
+});
+if (partyChatToggleBtn) {
+  partyChatToggleBtn.addEventListener('click', () => {
+    playClickSound(profile.volume);
+    setPartyChatHidden(!isPartyChatHidden);
+  });
+}
+if (partyChatForm) {
+  partyChatForm.addEventListener('submit', handlePartyChatSubmit);
 }
 
 document.querySelectorAll('[data-dev-mode-btn]').forEach((btn) => {

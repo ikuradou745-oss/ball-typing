@@ -306,33 +306,44 @@ test('computeUnclaimedEndlessRewards grants Rank 1-5 rewards accurately (1st: Ti
   assert.equal(rank2Rewards[0].ballId, null);
 });
 
-test('Endless checkpoint waves unlock sequentially at 10, 20, 30 (no 40) and normalize start wave safely', () => {
-  assert.deepEqual(ENDLESS_CHECKPOINT_WAVES, [10, 20, 30]);
+test('Endless checkpoint waves unlock sequentially at 10, 20, 30, 40 and normalize start wave safely', () => {
+  assert.deepEqual(ENDLESS_CHECKPOINT_WAVES, [10, 20, 30, 40]);
 
   assert.deepEqual(getUnlockedEndlessCheckpoints(0), [
     { wave: 10, unlocked: false },
     { wave: 20, unlocked: false },
     { wave: 30, unlocked: false },
+    { wave: 40, unlocked: false },
   ]);
   assert.deepEqual(getUnlockedEndlessCheckpoints(9), [
     { wave: 10, unlocked: false },
     { wave: 20, unlocked: false },
     { wave: 30, unlocked: false },
+    { wave: 40, unlocked: false },
   ]);
   assert.deepEqual(getUnlockedEndlessCheckpoints(10), [
     { wave: 10, unlocked: true },
     { wave: 20, unlocked: false },
     { wave: 30, unlocked: false },
+    { wave: 40, unlocked: false },
   ]);
   assert.deepEqual(getUnlockedEndlessCheckpoints(25), [
     { wave: 10, unlocked: true },
     { wave: 20, unlocked: true },
     { wave: 30, unlocked: false },
+    { wave: 40, unlocked: false },
+  ]);
+  assert.deepEqual(getUnlockedEndlessCheckpoints(35), [
+    { wave: 10, unlocked: true },
+    { wave: 20, unlocked: true },
+    { wave: 30, unlocked: true },
+    { wave: 40, unlocked: false },
   ]);
   assert.deepEqual(getUnlockedEndlessCheckpoints(45), [
     { wave: 10, unlocked: true },
     { wave: 20, unlocked: true },
     { wave: 30, unlocked: true },
+    { wave: 40, unlocked: true },
   ]);
 
   // Locked or unsupported start waves fall back to Wave 1
@@ -342,7 +353,9 @@ test('Endless checkpoint waves unlock sequentially at 10, 20, 30 (no 40) and nor
   assert.equal(normalizeEndlessStartWave(20, 20), 20);
   assert.equal(normalizeEndlessStartWave(30, 29), 1);
   assert.equal(normalizeEndlessStartWave(30, 30), 30);
-  assert.equal(normalizeEndlessStartWave(40, 50), 1);
+  assert.equal(normalizeEndlessStartWave(40, 39), 1);
+  assert.equal(normalizeEndlessStartWave(40, 40), 40);
+  assert.equal(normalizeEndlessStartWave(50, 80), 1);
   assert.equal(normalizeEndlessStartWave(1, 50), 1);
 });
 

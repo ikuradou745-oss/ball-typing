@@ -990,6 +990,7 @@ function serializePartyRoom(room, { includeBattle = true } = {}) {
     memberCount: members.length,
     status: room.status,
     members,
+    chatMessages: Array.isArray(room.chatMessages) ? room.chatMessages.slice(-50) : [],
     ...(includeBattle && room.battle ? { battle: room.battle } : {}),
   };
 }
@@ -1710,15 +1711,18 @@ app.post('/api/party/rooms/:roomId/start', (req, res) => {
   }
 
   const mode = body.mode === 'endless' ? 'endless' : 'vs';
+  const reqWave = Number(body.wave || body.startWave) || 1;
+  const startWave = mode === 'endless' && [10, 20, 30, 40].includes(reqWave) ? reqWave : 1;
   const battleId = `pb_${crypto.randomBytes(6).toString('hex')}`;
   room.status = 'in_battle';
-  room.battle = createPartyBattleState(room, BALL_CATALOG, battleId, Math.random, { mode });
+  room.battle = createPartyBattleState(room, BALL_CATALOG, battleId, Math.random, { mode, wave: startWave });
 
   const serialized = serializePartyRoom(room, { includeBattle: false });
   broadcastToRoom(room, {
     type: 'party_battle_started',
     roomId,
     mode,
+    startWave,
     room: serialized,
     battle: room.battle,
   });
@@ -1726,6 +1730,49 @@ app.post('/api/party/rooms/:roomId/start', (req, res) => {
   syncPartyRoomToFirestore(room);
 
   res.json({ ok: true, room: serialized, battle: room.battle });
+});
+
+app.post('/api/party/rooms/:roomId/chat', (req, res) => {
+  const roomId = sanitizeClientTokenId(req.params.roomId);
+  const room = roomId ? partyRooms.get(roomId) : null;
+  if (!room) {
+    res.status(404).json({ ok: false, error: '部屋が見つかりません。' });
+    return;
+  }
+  const body = req.body || {};
+  const clientId = sanitizeClientTokenId(body.clientId);
+  const member = room.members.find((m) => m.memberId === clientId);
+  if (!member) {
+    res.status(403).json({ ok: false, error: 'パーティーメンバーではありません。' });
+    return;
+  }
+  const rawText = typeof body.text === 'string' ? body.text.replace(/[\u0000-\u001F\u007F-\u009F]/g, '').trim() : '';
+  if (!rawText) {
+    res.status(400).json({ ok: false, error: 'メッセージが空です。' });
+    return;
+  }
+  const cleanText = rawText.slice(0, 80);
+  const msg = {
+    msgId: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    memberId: member.memberId,
+    username: member.username,
+    isAdminVerified: Boolean(member.isAdminVerified),
+    text: cleanText,
+    createdAtMs: Date.now(),
+  };
+  if (!Array.isArray(room.chatMessages)) {
+    room.chatMessages = [];
+  }
+  room.chatMessages.push(msg);
+  if (room.chatMessages.length > 50) {
+    room.chatMessages = room.chatMessages.slice(-50);
+  }
+  broadcastToRoom(room, {
+    type: 'party_chat',
+    roomId,
+    message: msg,
+  });
+  res.json({ ok: true, message: msg });
 });
 
 app.post('/api/party/rooms/:roomId/battle/word', (req, res) => {

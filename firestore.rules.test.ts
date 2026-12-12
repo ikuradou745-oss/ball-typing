@@ -180,5 +180,22 @@ export const DIRTY_DOZEN_CASES = [
     payload: { status: 'pending' },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    id: 23,
+    name: 'PartyChat Oversized Or Closed Room Message Rejected',
+    operation: 'create',
+    path: '/partyRooms/room_closed/messages/msg_bad',
+    payload: { msgId: 'msg_bad', roomId: 'room_closed', memberId: 'm1', username: 'A', text: 'x'.repeat(81) },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 24,
+    name: 'PartyChat Update Or Delete Rejected',
+    operation: 'update',
+    path: '/partyRooms/room_active/messages/msg_1',
+    payload: { text: 'edited' },
+    expected: 'PERMISSION_DENIED',
+  },
 ];
+
 

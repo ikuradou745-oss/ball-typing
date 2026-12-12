@@ -678,6 +678,45 @@ export function getPresentBoxSvg(color = 'red') {
   return PRESENT_BOX_SVGS[color] || PRESENT_BOX_SVGS.red;
 }
 
+function createPresentBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <circle cx="32" cy="34" r="24" fill="#34D399" stroke="#000000" stroke-width="4" />
+      <path d="M10 38 A22 22 0 0 0 54 38 A22 18 0 0 1 10 38 Z" fill="#059669" opacity="0.5" />
+      <rect x="27" y="10" width="10" height="48" rx="2" fill="#EF4444" stroke="#000000" stroke-width="2.6" />
+      <rect x="8" y="29" width="48" height="10" rx="2" fill="#EF4444" stroke="#000000" stroke-width="2.6" />
+      <rect x="25" y="27" width="14" height="14" rx="4" fill="#FACC15" stroke="#000000" stroke-width="2.6" />
+      <path d="M32 13 Q21 2 22 13 Q27 14 32 13 Z" fill="#FACC15" stroke="#000000" stroke-width="2.8" stroke-linejoin="round" />
+      <path d="M32 13 Q43 2 42 13 Q37 14 32 13 Z" fill="#FACC15" stroke="#000000" stroke-width="2.8" stroke-linejoin="round" />
+      <circle cx="32" cy="13" r="3.6" fill="#EF4444" stroke="#000000" stroke-width="2.2" />
+      <ellipse cx="19" cy="21" rx="4.2" ry="2" transform="rotate(-28 19 21)" fill="#FFFFFF" opacity="0.72" />
+    </svg>
+  `.trim();
+}
+
+function createUpgradedTitanPresentBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <!-- Titan golden shoulder spikes -->
+      <polygon points="7,31 15,21 17,43" fill="#FACC15" stroke="#000000" stroke-width="3" stroke-linejoin="round" />
+      <polygon points="57,31 49,21 47,43" fill="#FACC15" stroke="#000000" stroke-width="3" stroke-linejoin="round" />
+      <!-- Core armored crimson sphere -->
+      <circle cx="32" cy="34" r="23" fill="#DC2626" stroke="#000000" stroke-width="4" />
+      <path d="M11 38 A21 21 0 0 0 53 38 A21 18 0 0 1 11 38 Z" fill="#7F1D1D" opacity="0.72" />
+      <!-- Dark titanium visor & gold gift cross -->
+      <rect x="27" y="11" width="10" height="46" fill="#FACC15" stroke="#000000" stroke-width="2.6" />
+      <rect x="9" y="29" width="46" height="10" fill="#FACC15" stroke="#000000" stroke-width="2.6" />
+      <rect x="17" y="25" width="30" height="14" rx="5" fill="#1E293B" stroke="#000000" stroke-width="2.8" />
+      <circle cx="26" cy="32" r="3" fill="#38BDF8" />
+      <circle cx="38" cy="32" r="3" fill="#38BDF8" />
+      <path d="M22 45 L32 49 L42 45" fill="none" stroke="#FEF08A" stroke-width="2.6" stroke-linecap="round" />
+      <!-- Crown bow on top -->
+      <polygon points="32,3 38,12 48,8 43,17 21,17 16,8 26,12" fill="#FACC15" stroke="#000000" stroke-width="2.8" stroke-linejoin="round" />
+      <circle cx="32" cy="14" r="3.4" fill="#38BDF8" stroke="#000000" stroke-width="2" />
+    </svg>
+  `.trim();
+}
+
 export const BALL_CATALOG = {
   sponge_ball: {
     id: 'sponge_ball',
@@ -1100,8 +1139,39 @@ export const BALL_CATALOG = {
     isPhysical: true,
     excludeFromVs: true,
     abilityTitle: '特殊能力（サンタ）',
-    ability: '先頭にいないとき4ターンに1度、先頭ボールに2ターンバフ（HP10%回復 or 攻撃力1.4倍 or 1Tスタン）を付与。先頭のとき死亡時に残りのボールの最大HPを10%増加。また装備しているだけで試合時のプレゼントとコインが20%増加。',
+    ability: '先頭にいないとき4ターンに1度、先頭ボールに2ターンバフ（HP10%回復 or 攻撃力1.4倍）または敵先頭に1Tスタンを付与。先頭のとき死亡時に残りのボールの最大HPを10%増加。また装備しているだけで試合時のプレゼントとコインが20%増加。',
     svg: createSantaBallSvg(),
+  },
+  present_ball: {
+    id: 'present_ball',
+    name: 'プレゼントボール',
+    rarity: 'uncommon',
+    level: 1,
+    hp: 12,
+    atk: 1.2,
+    attributes: [],
+    piercing: false,
+    isPhysical: true,
+    excludeFromVs: true,
+    abilityTitle: '特殊能力',
+    ability: '死亡時にプレゼントが開封され、1,000コインまたはミニコインブースト×1のどちらかを獲得する（その対戦に勝利すると受け取れる）。',
+    svg: createPresentBallSvg(),
+  },
+  upgraded_titan_present_ball: {
+    id: 'upgraded_titan_present_ball',
+    name: 'アップグレードタイタンプレゼントボール',
+    rarity: 'mythic',
+    displaySlotRarity: 'legend',
+    level: 1,
+    hp: 38,
+    atk: 3.4,
+    attributes: [],
+    piercing: false,
+    isPhysical: true,
+    excludeFromVs: true,
+    abilityTitle: '特殊能力（ミシック）',
+    ability: '先頭で攻撃する2ターンに1度、自分のプレゼントボックスを敵先頭1体に投げつけ、以下のいずれかのデバフを重複付与する（攻撃力-10%・最大-50% / 受けるダメージ+10%・最大+50% / 攻撃ミス率35%・重複ごとに+5%最大75%）。自身が死亡すると付与したデバフは全て消滅する。',
+    svg: createUpgradedTitanPresentBallSvg(),
   },
 };
 

@@ -580,6 +580,31 @@ test('icicle_ball, blizzard_ball, and christmas_tree_ball (mythic) have exact st
   }
 });
 
+test('present_ball (uncommon) and upgraded_titan_present_ball (mythic) have exact stats and VS exclusions', () => {
+  const presentBall = BALL_CATALOG.present_ball;
+  assert.ok(presentBall);
+  assert.equal(presentBall.name, 'プレゼントボール');
+  assert.equal(presentBall.rarity, 'uncommon');
+  assert.equal(presentBall.hp, 12);
+  assert.equal(presentBall.atk, 1.2);
+  assert.equal(presentBall.excludeFromVs, true);
+  assert.ok(presentBall.svg.includes('<svg'));
+
+  const titanPresent = BALL_CATALOG.upgraded_titan_present_ball;
+  assert.ok(titanPresent);
+  assert.equal(titanPresent.name, 'アップグレードタイタンプレゼントボール');
+  assert.equal(titanPresent.rarity, 'mythic');
+  assert.equal(titanPresent.displaySlotRarity, 'legend');
+  assert.equal(titanPresent.hp, 38);
+  assert.equal(titanPresent.atk, 3.4);
+  assert.equal(titanPresent.excludeFromVs, true);
+  assert.ok(titanPresent.svg.includes('<svg'));
+
+  const vsUncommon = getVsCatalogBallsByRarity('uncommon').map((b) => b.id);
+  assert.equal(vsUncommon.includes('present_ball'), false);
+});
+
+
 
 
 

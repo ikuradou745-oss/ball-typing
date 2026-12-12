@@ -389,6 +389,16 @@
                 <span class="endless-cp-label">30waveから挑戦</span>
                 <span class="endless-cp-status" data-cp-status>🔒 30wave到達で解放</span>
               </button>
+              <button
+                id="endless-start-w40-btn"
+                type="button"
+                class="arcade-btn endless-checkpoint-btn"
+                data-endless-start-wave="40"
+                disabled
+              >
+                <span class="endless-cp-label">40waveから挑戦</span>
+                <span class="endless-cp-status" data-cp-status>🔒 40wave到達で解放</span>
+              </button>
             </div>
           </section>
 
@@ -540,6 +550,38 @@
             </div>
 
             <ul id="party-members-list" class="party-members-list" aria-label="参加メンバー一覧"></ul>
+
+            <!-- Party Chat Section -->
+            <section class="party-chat-section" aria-label="パーティーチャット">
+              <div class="party-chat-header">
+                <div class="party-chat-header-title">
+                  <span class="party-chat-icon" aria-hidden="true">💬</span>
+                  <span class="party-chat-title-text">パーティーチャット</span>
+                  <span id="party-chat-unread-badge" class="party-chat-unread-badge hidden">新着</span>
+                </div>
+                <button id="party-chat-toggle-btn" type="button" class="arcade-btn-sm party-chat-toggle-btn" aria-expanded="true">
+                  チャットを非表示
+                </button>
+              </div>
+              <div id="party-chat-body" class="party-chat-body">
+                <div id="party-chat-messages" class="party-chat-messages" role="log" aria-live="polite">
+                  <div class="party-chat-empty">メッセージはまだありません。挨拶してみよう！</div>
+                </div>
+                <form id="party-chat-form" class="party-chat-form">
+                  <input
+                    id="party-chat-input"
+                    type="text"
+                    class="arcade-input party-chat-input"
+                    placeholder="メッセージを入力（最大80文字）"
+                    maxlength="80"
+                    autocomplete="off"
+                  />
+                  <button id="party-chat-send-btn" type="submit" class="arcade-btn-sm btn-green party-chat-send-btn">
+                    送信
+                  </button>
+                </form>
+              </div>
+            </section>
 
             <div class="party-room-footer">
               <div class="party-start-actions">
@@ -957,23 +999,30 @@
           <button id="xmas-diff-easy-btn" type="button" class="arcade-btn xmas-diff-btn xmas-diff-btn-easy">
             <div class="xmas-diff-btn-top">
               <span class="xmas-diff-name">イージー</span>
-              <span class="xmas-diff-reward">🎁 100 P</span>
+              <span class="xmas-diff-reward">🎁 50 P</span>
             </div>
             <div class="xmas-diff-desc">敵: スノーボール ×4 ＆ スノースポンジボール ×4</div>
           </button>
           <button id="xmas-diff-normal-btn" type="button" class="arcade-btn xmas-diff-btn xmas-diff-btn-normal">
             <div class="xmas-diff-btn-top">
               <span class="xmas-diff-name">ノーマル</span>
-              <span class="xmas-diff-reward">🎁 300 P</span>
+              <span class="xmas-diff-reward">🎁 100 P</span>
             </div>
             <div class="xmas-diff-desc">敵: スノースポンジボール (Lv.25) ×6 ＆ ツララボール (Lv.15) ×2</div>
           </button>
           <button id="xmas-diff-hard-btn" type="button" class="arcade-btn xmas-diff-btn xmas-diff-btn-hard">
             <div class="xmas-diff-btn-top">
               <span class="xmas-diff-name">ハード</span>
-              <span class="xmas-diff-reward">🎁 500 P</span>
+              <span class="xmas-diff-reward">🎁 250 P</span>
             </div>
-            <div class="xmas-diff-desc">敵: ブリザードボール (Lv.10) ×8</div>
+            <div class="xmas-diff-desc">敵: ツララボール (Lv.11) ×8</div>
+          </button>
+          <button id="xmas-diff-nightmare-btn" type="button" class="arcade-btn xmas-diff-btn xmas-diff-btn-nightmare">
+            <div class="xmas-diff-btn-top">
+              <span class="xmas-diff-name">ナイトメア</span>
+              <span class="xmas-diff-reward">🎁 800 P</span>
+            </div>
+            <div class="xmas-diff-desc">敵: クリスマスツリーボール (Lv.11) ×2 ＆ サンタボール (Lv.35) ×2</div>
           </button>
         </div>
         <div class="modal-footer modal-footer-center">
@@ -2337,10 +2386,10 @@
 
         <div class="crate-open-body">
           <div class="crate-open-hero">
-            <div class="crate-open-box-visual" aria-hidden="true">🎁</div>
+            <div id="crate-open-hero-icon" class="crate-open-box-visual" aria-hidden="true">🎁</div>
             <div class="crate-open-hero-info">
               <span id="crate-open-owned-pill" class="equip-item-detail-owned">所持: 0個</span>
-              <p class="crate-open-hero-desc">
+              <p id="crate-open-hero-desc" class="crate-open-hero-desc">
                 スノーボール(75%) / スノースポンジ(20%) / ツララ(4%) / ブリザード(0.9%) / クリスマスツリー(0.1%)
               </p>
             </div>
@@ -2368,6 +2417,84 @@
 
         <div class="modal-footer modal-footer-center">
           <button id="crate-open-close-btn" type="button" class="arcade-btn btn-gold btn-close-notice">
+            閉じる
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Party Endless Start Wave Modal -->
+    <div
+      id="party-endless-start-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="party-endless-start-title"
+    >
+      <div class="arcade-card notice-dialog party-endless-modal-dialog">
+        <div class="modal-header modal-header-between">
+          <h2 id="party-endless-start-title" class="modal-title arcade-outline-white">🌀 パーティー エンドレス開始Wave</h2>
+          <button
+            id="party-endless-start-x-btn"
+            type="button"
+            class="arcade-btn-sm btn-close-x"
+            aria-label="閉じる"
+          >
+            <svg viewBox="0 0 24 24" class="icon-svg" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="notice-body party-endless-modal-body" style="text-align: center; display: flex; flex-direction: column; gap: 12px;">
+          <p class="notice-highlight">開始するWaveを選択してください（リーダーの最高到達Waveに応じて解放）</p>
+          <div class="party-endless-wave-stack">
+            <button
+              type="button"
+              class="arcade-btn party-endless-checkpoint-btn party-endless-cp-unlocked"
+              data-party-start-wave="1"
+            >
+              <span class="party-cp-label">Wave 1から開始</span>
+              <span class="party-cp-desc">（最初から挑戦）</span>
+            </button>
+            <button
+              type="button"
+              class="arcade-btn party-endless-checkpoint-btn"
+              data-party-start-wave="10"
+            >
+              <span class="party-cp-label">Wave 10から開始</span>
+              <span class="party-cp-desc" data-party-cp-status="10">🔒 10wave到達で解放</span>
+            </button>
+            <button
+              type="button"
+              class="arcade-btn party-endless-checkpoint-btn"
+              data-party-start-wave="20"
+            >
+              <span class="party-cp-label">Wave 20から開始</span>
+              <span class="party-cp-desc" data-party-cp-status="20">🔒 20wave到達で解放</span>
+            </button>
+            <button
+              type="button"
+              class="arcade-btn party-endless-checkpoint-btn"
+              data-party-start-wave="30"
+            >
+              <span class="party-cp-label">Wave 30から開始</span>
+              <span class="party-cp-desc" data-party-cp-status="30">🔒 30wave到達で解放</span>
+            </button>
+            <button
+              type="button"
+              class="arcade-btn party-endless-checkpoint-btn"
+              data-party-start-wave="40"
+            >
+              <span class="party-cp-label">Wave 40から開始</span>
+              <span class="party-cp-desc" data-party-cp-status="40">🔒 40wave到達で解放</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="modal-footer modal-footer-center">
+          <button id="party-endless-start-close-btn" type="button" class="arcade-btn btn-gold btn-close-notice">
             閉じる
           </button>
         </div>

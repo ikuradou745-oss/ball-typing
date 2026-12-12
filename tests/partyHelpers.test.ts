@@ -4,8 +4,12 @@ import { BALL_CATALOG } from '../assets/ballImages.js';
 import { TYPING_WORDS } from '../lib/typingComboHelpers.js';
 import { advancePityOnBattleWin, normalizePityWins } from '../lib/ballProgressHelpers.js';
 import {
+  PARTY_CHAT_HISTORY_LIMIT,
+  PARTY_CHAT_MAX_LENGTH,
+  PARTY_ENDLESS_START_WAVES,
   PARTY_INVITE_SCOPE,
   PARTY_MAX_MEMBERS,
+  appendPartyChatMessage,
   applyStaticBattleMistake,
   applyStaticBattleWord,
   applyStaticJoinPartyRoom,
@@ -23,9 +27,11 @@ import {
   filterInvitableOnlineUsers,
   getPartyHighestRarity,
   groupUnitsIntoRows,
+  isPartyEndlessWaveUnlocked,
   normalizePartyInviteDoc,
   normalizeStaticPartyRoom,
   sanitizeBallLevels,
+  sanitizePartyChatMessage,
   sanitizePartyRoomName,
   simulatePartyCombatRound,
   stripUndefinedDeep,
@@ -867,6 +873,151 @@ test('party mode maps mythic rarity to legend VS pool and forwards Blizzard Ball
     true
   );
 });
+
+test('party chat helpers sanitize/truncate messages, cap history, and Party Endless allows Wave 10/20/30/40 starts', () => {
+  assert.equal(sanitizePartyChatMessage('   '), '');
+  assert.equal(sanitizePartyChatMessage('  こんにちは\n世界  '), 'こんにちは世界');
+  assert.equal(sanitizePartyChatMessage('a'.repeat(120)).length, PARTY_CHAT_MAX_LENGTH);
+
+  let history = [];
+  for (let i = 0; i < 60; i++) {
+    history = appendPartyChatMessage(history, { msgId: `m_${i}`, text: `msg ${i}` });
+  }
+  assert.equal(history.length, PARTY_CHAT_HISTORY_LIMIT);
+  assert.equal(history[0].msgId, 'm_10');
+  assert.equal(history[history.length - 1].msgId, 'm_59');
+  // Deduplicates existing msgId
+  const deduped = appendPartyChatMessage(history, { msgId: 'm_59', text: 'dup' });
+  assert.equal(deduped.length, PARTY_CHAT_HISTORY_LIMIT);
+
+  assert.deepEqual(PARTY_ENDLESS_START_WAVES, [1, 10, 20, 30, 40]);
+  assert.equal(isPartyEndlessWaveUnlocked(1, 0), true);
+  assert.equal(isPartyEndlessWaveUnlocked(40, 39), false);
+  assert.equal(isPartyEndlessWaveUnlocked(40, 40), true);
+
+  const leader = buildStaticPartyMemberRecord(
+    { clientId: 'pc_w40', memberId: 'pc_w40', username: 'W40', equippedBalls: ['sponge_ball'] },
+    BALL_CATALOG
+  );
+  const roomDoc = createStaticPartyRoomDoc({
+    roomId: 'room_w40',
+    roomName: 'W40テスト',
+    leaderMember: leader,
+  });
+  const startW40 = applyStaticStartBattle(roomDoc, {
+    actorClientId: 'pc_w40',
+    battleId: 'pb_w40',
+    catalog: BALL_CATALOG,
+    mode: 'endless',
+    wave: 40,
+    rng: () => 0.5,
+  });
+  assert.equal(startW40.ok, true);
+  assert.equal(startW40.battle.isEndless, true);
+  assert.equal(startW40.battle.wave, 40);
+});
+
+test('party combat executes Santa bench support, Present Ball pending reward recording, and Titan Present debuffs + clear on death', () => {
+  // 1) Santa bench heals/buffs/stuns every 4 rounds
+  const santaBattle = createPartyBattleState(
+    {
+      members: [
+        {
+          memberId: 'm1',
+          username: 'A',
+          equippedBalls: ['sponge_ball', 'santa_ball'],
+        },
+      ],
+    },
+    BALL_CATALOG,
+    'pb_santa',
+    () => 0
+  );
+  santaBattle.enemyTeam[0].maxHp = 200;
+  santaBattle.enemyTeam[0].hp = 200;
+  santaBattle.enemyTeam[0].atk = 0.5;
+
+  let sawSantaSupport = false;
+  for (let i = 0; i < 4; i++) {
+    const res = simulatePartyCombatRound(santaBattle, {
+      typingMultiplier: 1,
+      hadMistake: false,
+      actorName: 'A',
+      rng: () => 0.1,
+    });
+    if (res.events.some((e) => e.type === 'santa_bench_support')) {
+      sawSantaSupport = true;
+    }
+  }
+  assert.equal(sawSantaSupport, true);
+
+  // 2) Present Ball records pendingPresentRewards on death
+  const presentBattle = createPartyBattleState(
+    {
+      members: [
+        {
+          memberId: 'm1',
+          username: 'A',
+          equippedBalls: ['present_ball', 'sponge_ball'],
+        },
+      ],
+    },
+    BALL_CATALOG,
+    'pb_present',
+    () => 0
+  );
+  presentBattle.playerTeam[0].hp = 1;
+  presentBattle.enemyTeam[0].maxHp = 100;
+  presentBattle.enemyTeam[0].hp = 100;
+  presentBattle.enemyTeam[0].atk = 5;
+  const pRound = simulatePartyCombatRound(presentBattle, {
+    typingMultiplier: 1,
+    hadMistake: false,
+    actorName: 'A',
+    rng: () => 0.1,
+  });
+  assert.equal(pRound.events.some((e) => e.type === 'present_ball_death'), true);
+  assert.equal(presentBattle.pendingPresentRewards.length, 1);
+
+  // 3) Upgraded Titan Present Ball applies debuff on turn 2 and clears all debuffs when defeated
+  const titanBattle = createPartyBattleState(
+    {
+      members: [
+        {
+          memberId: 'm1',
+          username: 'A',
+          equippedBalls: ['upgraded_titan_present_ball', 'sponge_ball'],
+        },
+      ],
+    },
+    BALL_CATALOG,
+    'pb_titan_present',
+    () => 0
+  );
+  titanBattle.enemyTeam[0].maxHp = 500;
+  titanBattle.enemyTeam[0].hp = 500;
+  titanBattle.enemyTeam[0].atk = 0;
+
+  simulatePartyCombatRound(titanBattle, { typingMultiplier: 1, hadMistake: false, rng: () => 0.1 });
+  const r2 = simulatePartyCombatRound(titanBattle, { typingMultiplier: 1, hadMistake: false, rng: () => 0.1 });
+  const titanHit = r2.events.find((e) => e.type === 'attack_hit' && e.isTitanPresentBox);
+  assert.ok(titanHit);
+  assert.ok(
+    titanBattle.enemyTeam[0].titanAtkDebuffPct > 0 ||
+      titanBattle.enemyTeam[0].titanVulnPct > 0 ||
+      titanBattle.enemyTeam[0].titanMissChancePct > 0
+  );
+
+  // Enemy kills Titan Present -> debuffs clear immediately
+  titanBattle.playerTeam[0].hp = 1;
+  titanBattle.enemyTeam[0].atk = 50;
+  const r3 = simulatePartyCombatRound(titanBattle, { typingMultiplier: 1, hadMistake: false, rng: () => 0.1 });
+  assert.equal(r3.events.some((e) => e.type === 'titan_present_debuffs_cleared'), true);
+  assert.equal(titanBattle.enemyTeam[0].titanAtkDebuffPct, 0);
+  assert.equal(titanBattle.enemyTeam[0].titanVulnPct, 0);
+  assert.equal(titanBattle.enemyTeam[0].titanMissChancePct, 0);
+});
+
 
 
 
