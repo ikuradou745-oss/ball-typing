@@ -25,7 +25,6 @@ import {
   cleanupStaleStaticPartyOnBoot,
   connectPartyStream,
   createPartyRoom,
-  disconnectPartyStream,
   ensureFirebase,
   ensureAdminFirestoreRecord,
   fetchAdminStatus,
@@ -34,6 +33,7 @@ import {
   fetchPartyRoomState,
   fetchPartyRooms,
   fetchPresenceSnapshot,
+  fetchTradeOnlinePlayers,
   getAdminCommandActorId,
   getJstDateParts,
   getMsUntilNextJstMidnight,
@@ -48,11 +48,13 @@ import {
   registerActiveTab,
   removeEndlessLeaderboardEntry,
   respondPartyInvite,
+  respondTradeRequest,
   sendPartyInvite,
   sendPartyChatMessage,
   sendPartyUnloadLeave,
   sendPresenceHeartbeat,
   sendPresenceLeave,
+  sendTradeRequest,
   splitPresenceRecords,
   startPartyBattle,
   submitAdminCommandDocs,
@@ -66,7 +68,12 @@ import {
   subscribePartyInvites,
   subscribePresence,
   syncPartyProfile,
+  syncTradeClientMeta,
+  submitPartyClockAlarm,
   unregisterActiveTab,
+  updateTradeOffer,
+  cancelTradeSession,
+  completeTradeSession,
   verifyAdminCodeOnServer,
 } from './firebaseClient.js';
 import {
@@ -178,6 +185,14 @@ import {
   resolveShieldGainOnTurn,
   rollPresentBallDeathReward,
   roundStat,
+  CLOCK_BALL_MAX_TICKS,
+  POISON_MULTIPLIERS,
+  advanceClockBallTick,
+  applyClockAlarmDebuff,
+  applyPurpleLaserPoison,
+  computeTitanSpongeReviveHp,
+  shouldTriggerFireBallAll,
+  shouldTriggerFireBallSingle,
   applySnowSpongeFreeze,
   shouldTriggerChristmasTreePresent,
   shouldTriggerIcicleAttack,
@@ -193,6 +208,15 @@ import {
   tickEatenUnitsInTeam,
   wasFrontUnitAtDefeat,
 } from './lib/ballCombatHelpers.js';
+import {
+  MAX_TRADE_BALLS,
+  RARITY_RANK,
+  addMuteTradeSender,
+  applyTradeSwapForSelf,
+  getAllRarityCounts,
+  getPlayerHighestRarity,
+  isTradeBlockedForSender,
+} from './lib/tradeHelpers.js';
 import {
   ACTIVE_BATTLE_STORAGE_KEY,
   advancePityOnBattleWin,
@@ -396,6 +420,8 @@ function normalizeParsedProfile(raw) {
       pixels: createDefaultPixels(),
       volume: DEFAULT_VOLUME,
       buttonKeyboard: false,
+      partyInvitesEnabled: true,
+      tradeRequestsEnabled: true,
       screenScale: DEFAULT_SCREEN_SCALE,
       bgTheme: DEFAULT_BG_THEME,
       boostInventory: normalizeBoostInventory({}),
@@ -431,6 +457,8 @@ function normalizeParsedProfile(raw) {
   const volume =
     typeof parsed.volume === 'number' ? clampVolume(parsed.volume) : DEFAULT_VOLUME;
   const buttonKeyboard = Boolean(parsed.buttonKeyboard);
+  const partyInvitesEnabled = parsed.partyInvitesEnabled !== false;
+  const tradeRequestsEnabled = parsed.tradeRequestsEnabled !== false;
   const screenScale = clampScreenScale(parsed.screenScale);
   const bgTheme = normalizeBgTheme(parsed.bgTheme);
   const boostInventory = normalizeBoostInventory(parsed.boostInventory);
@@ -504,6 +532,8 @@ function normalizeParsedProfile(raw) {
     pixels,
     volume,
     buttonKeyboard,
+    partyInvitesEnabled,
+    tradeRequestsEnabled,
     screenScale,
     bgTheme,
     boostInventory,
@@ -677,6 +707,31 @@ function playSaveSound(vol) {
       gain.connect(ctx.destination);
       osc.start(now + idx * 0.05);
       osc.stop(now + idx * 0.05 + 0.13);
+    });
+  } catch {
+    // Optional audio
+  }
+}
+
+function playClockAlarmSound(vol) {
+  try {
+    const scale = clampVolume(vol) / 100;
+    if (scale <= 0) return;
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [0, 0.08, 0.16, 0.24, 0.32].forEach((delay) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(920, now + delay);
+      osc.frequency.setValueAtTime(1240, now + delay + 0.035);
+      gain.gain.setValueAtTime(0.18 * scale, now + delay);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.07);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + delay);
+      osc.stop(now + delay + 0.075);
     });
   } catch {
     // Optional audio
@@ -875,6 +930,8 @@ let shopTab = 'boost';
 let shopFeedbackTimer = null;
 let draftVolume = profile.volume;
 let draftButtonKeyboard = Boolean(profile.buttonKeyboard);
+let draftPartyInvitesEnabled = profile.partyInvitesEnabled !== false;
+let draftTradeRequestsEnabled = profile.tradeRequestsEnabled !== false;
 let draftScreenScale = clampScreenScale(profile.screenScale);
 let draftBgTheme = normalizeBgTheme(profile.bgTheme);
 let draftUsername = profile.username;
@@ -910,6 +967,25 @@ let giftFeedbackTimer = null;
 let lastBoostTickAt = Date.now();
 let lastBoostSaveAt = 0;
 
+// Real-Time Trade State
+const TRADE_MUTES_STORAGE_KEY = 'ball_typing_trade_mutes_v1';
+let tradeOnlinePlayers = [];
+let pendingTradeRequest = null;
+let tradeRequestTimerInterval = null;
+let activeTradeSession = null;
+let tradeCountdownInterval = null;
+let tradeCoinInputDebounceTimer = null;
+let tradeFeedbackTimer = null;
+let isTradeRequestBusy = false;
+let tradeMuteMap = (() => {
+  try {
+    const raw = localStorage.getItem(TRADE_MUTES_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+})();
+
 // DOM Elements
 const screenScaleViewport = document.getElementById('screen-scale-viewport');
 const appShellEl = document.getElementById('app-shell');
@@ -927,11 +1003,51 @@ const endlessScreenEl = document.getElementById('endless-screen');
 const partyScreenEl = document.getElementById('party-screen');
 const shopScreenEl = document.getElementById('shop-screen');
 const equipScreenEl = document.getElementById('equip-screen');
+const tradeScreenEl = document.getElementById('trade-screen');
 const battleScreenEl = document.getElementById('battle-screen');
 const equipBackBtn = document.getElementById('equip-back-btn');
 const openPlayBtn = document.getElementById('open-play-btn');
 const openShopBtn = document.getElementById('open-shop-btn');
+const openTradeBtn = document.getElementById('open-trade-btn');
 const openEquipBtn = document.getElementById('open-equip-btn');
+const tradeBackBtn = document.getElementById('trade-back-btn');
+const tradeRefreshBtn = document.getElementById('trade-refresh-btn');
+const tradeStatusMsg = document.getElementById('trade-status-msg');
+const tradeOnlineCountEl = document.getElementById('trade-online-count');
+const tradeOnlineList = document.getElementById('trade-online-list');
+const tradeRequestBanner = document.getElementById('trade-request-banner');
+const tradeRequestTimerEl = document.getElementById('trade-request-timer');
+const tradeRequestSenderNameEl = document.getElementById('trade-request-sender-name');
+const tradeRequestAcceptBtn = document.getElementById('trade-request-accept-btn');
+const tradeRequestDeclineBtn = document.getElementById('trade-request-decline-btn');
+const tradeRequestBlock5mBtn = document.getElementById('trade-request-block5m-btn');
+const tradeRoomModal = document.getElementById('trade-room-modal');
+const tradeRoomSessionStatus = document.getElementById('trade-room-session-status');
+const tradeCountdownBanner = document.getElementById('trade-countdown-banner');
+const tradeCountdownSecondsEl = document.getElementById('trade-countdown-seconds');
+const tradePartnerNameEl = document.getElementById('trade-partner-name');
+const tradePartnerRarityPill = document.getElementById('trade-partner-rarity-pill');
+const tradePartnerBubbleEl = document.getElementById('trade-partner-bubble');
+const tradePartnerSlotsEl = document.getElementById('trade-partner-slots');
+const tradePartnerCoinsValEl = document.getElementById('trade-partner-coins-val');
+const tradePartnerReadyBadge = document.getElementById('trade-partner-ready-badge');
+const tradeSelfNameEl = document.getElementById('trade-self-name');
+const tradeSelfRarityPill = document.getElementById('trade-self-rarity-pill');
+const tradeSelfBubbleEl = document.getElementById('trade-self-bubble');
+const tradeSelfSlotsEl = document.getElementById('trade-self-slots');
+const tradeSelfCoinsInput = document.getElementById('trade-self-coins-input');
+const tradeSelfCoinBalanceEl = document.getElementById('trade-self-coin-balance');
+const tradeSelfReadyBadge = document.getElementById('trade-self-ready-badge');
+const tradePresetButtons = Array.from(document.querySelectorAll('[data-trade-preset]'));
+const tradePresetWantBtn = document.getElementById('trade-preset-want-btn');
+const tradeDeclineBtn = document.getElementById('trade-decline-btn');
+const tradeAcceptBtn = document.getElementById('trade-accept-btn');
+const tradeBallPickerModal = document.getElementById('trade-ball-picker-modal');
+const tradeBallPickerCloseBtn = document.getElementById('trade-ball-picker-close-btn');
+const tradeBallPickerGrid = document.getElementById('trade-ball-picker-grid');
+const tradeWantPickerModal = document.getElementById('trade-want-picker-modal');
+const tradeWantPickerCloseBtn = document.getElementById('trade-want-picker-close-btn');
+const tradeWantPickerGrid = document.getElementById('trade-want-picker-grid');
 const modeVsBtn = document.getElementById('mode-vs-btn');
 const modeEndlessBtn = document.getElementById('mode-endless-btn');
 const modePartyBtn = document.getElementById('mode-party-btn');
@@ -1006,6 +1122,14 @@ const partyChatMessagesEl = document.getElementById('party-chat-messages');
 const partyChatForm = document.getElementById('party-chat-form');
 const partyChatInput = document.getElementById('party-chat-input');
 const partyChatSendBtn = document.getElementById('party-chat-send-btn');
+
+const battlePartyChatPanel = document.getElementById('battle-party-chat-panel');
+const battlePartyChatUnreadBadge = document.getElementById('battle-party-chat-unread');
+const battlePartyChatToggleBtn = document.getElementById('battle-party-chat-toggle');
+const battlePartyChatBody = document.getElementById('battle-party-chat-body');
+const battlePartyChatMsgs = document.getElementById('battle-party-chat-msgs');
+const battlePartyChatForm = document.getElementById('battle-party-chat-form');
+const battlePartyChatInput = document.getElementById('battle-party-chat-input');
 
 const partyEndlessStartModal = document.getElementById('party-endless-start-modal');
 const partyEndlessStartXBtn = document.getElementById('party-endless-start-x-btn');
@@ -1186,6 +1310,8 @@ const volumeIconWrap = document.getElementById('volume-icon-wrap');
 const volumeBadge = document.getElementById('volume-badge');
 const volumeSlider = document.getElementById('volume-slider');
 const buttonKeyboardToggle = document.getElementById('button-keyboard-toggle');
+const partyInvitesToggle = document.getElementById('party-invites-toggle');
+const tradeRequestsToggle = document.getElementById('trade-requests-toggle');
 const screenScaleSlider = document.getElementById('screen-scale-slider');
 const screenScaleBadge = document.getElementById('screen-scale-badge');
 const themeChristmasBtn = document.getElementById('theme-christmas-btn');
@@ -2629,6 +2755,9 @@ function createUnitInstance(ball, uid) {
     eatenTurns: 0,
     eatenByUid: '',
     eatenDigestDmg: 0,
+    clockTick: 0,
+    poisonStacks: 0,
+    poisonHalfAtk: 0,
     oneShotPerfectCount: 0,
     dead: false,
   };
@@ -3120,8 +3249,9 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
       chips.push(`<span class="battle-unit-status-chip battle-chip-eaten">捕食(${unit.eatenTurns})</span>`);
     }
     if (unit.atkDebuffTurns > 0) {
+      const atkPct = Math.round((Number(unit.atkMultiplier) || 0.75) * 100);
       chips.push(
-        `<span class="battle-unit-status-chip battle-chip-debuff">攻75%(${unit.atkDebuffTurns})</span>`
+        `<span class="battle-unit-status-chip battle-chip-debuff">攻${atkPct}%(${unit.atkDebuffTurns})</span>`
       );
     }
     if (unit.missDebuffTurns > 0) {
@@ -3142,6 +3272,26 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
     if ((unit.titanMissChancePct || 0) > 0) {
       chips.push(
         `<span class="battle-unit-status-chip battle-chip-titan-debuff">ミス${unit.titanMissChancePct}%</span>`
+      );
+    }
+    if (baseId === 'clock_ball') {
+      chips.push(
+        `<span class="battle-unit-status-chip battle-chip-clock">⏰ ${Math.max(0, Number(unit.clockTick) || 0)}/${CLOCK_BALL_MAX_TICKS}</span>`
+      );
+    }
+    if (baseId === 'fire_ball') {
+      const fSingle = (Number(unit.turnCounter) || 0) % 5;
+      const fAll = (Number(unit.turnCounter) || 0) % 12;
+      chips.push(
+        `<span class="battle-unit-status-chip battle-chip-burn">🔥 ${fSingle}/5 全${fAll}/12</span>`
+      );
+    }
+    if ((unit.poisonStacks || 0) > 0) {
+      const pIdx = Math.min(POISON_MULTIPLIERS.length - 1, Math.max(0, (unit.poisonStacks || 1) - 1));
+      const pMult = POISON_MULTIPLIERS[pIdx];
+      const pDmg = roundStat((Number(unit.poisonHalfAtk) || 0) * pMult);
+      chips.push(
+        `<span class="battle-unit-status-chip battle-chip-poison">☠️ 毒×${pMult} (${formatStat(pDmg)})</span>`
       );
     }
   }
@@ -3991,6 +4141,27 @@ function spawnUnitFxOverlay(uid, overlayKind, variant = '') {
       </svg>
     `;
     durationMs = 380;
+  } else if (overlayKind === 'poison-burst') {
+    overlay.className = 'battle-fx-overlay battle-fx-status-burst';
+    overlay.innerHTML = `
+      <svg viewBox="0 0 80 80" width="100%" height="100%" aria-hidden="true">
+        <circle cx="40" cy="40" r="30" fill="rgba(168, 85, 247, 0.35)" stroke="#7E22CE" stroke-width="3" />
+        <circle cx="28" cy="30" r="7" fill="#C084FC" stroke="#581C87" stroke-width="2" />
+        <circle cx="52" cy="36" r="5" fill="#E9D5FF" stroke="#581C87" stroke-width="2" />
+        <circle cx="38" cy="54" r="6" fill="#A855F7" stroke="#581C87" stroke-width="2" />
+      </svg>
+    `;
+    durationMs = 420;
+  } else if (overlayKind === 'alarm-ring') {
+    overlay.className = 'battle-fx-overlay battle-fx-charge-flare';
+    overlay.innerHTML = `
+      <svg viewBox="0 0 84 84" width="100%" height="100%" aria-hidden="true">
+        <circle cx="42" cy="42" r="35" fill="rgba(250, 204, 21, 0.25)" stroke="#EAB308" stroke-width="4" stroke-dasharray="10 5" />
+        <circle cx="42" cy="42" r="24" fill="none" stroke="#FEF08A" stroke-width="3" />
+        <path d="M42 22 V42 L54 50" stroke="#B45309" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    `;
+    durationMs = 520;
   } else {
     return;
   }
@@ -4381,6 +4552,9 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
   unit.eatenTurns = 0;
   unit.eatenByUid = '';
   unit.eatenDigestDmg = 0;
+  unit.clockTick = 0;
+  unit.poisonStacks = 0;
+  unit.poisonHalfAtk = 0;
 
   if (unit.isPresentStack) {
     syncPresentStackAfterDamage(unit);
@@ -4434,6 +4608,20 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
     unit.revived = true;
     unit.dead = false;
     unit.hp = computeSnowSpongeReviveHp(unit.maxHp);
+    renderBattleUnits();
+    playHealSound(profile.volume);
+    spawnUnitFxOverlay(unit.uid, 'heal');
+    showUnitImpactAndPopup(unit.uid, `復活! HP ${formatStat(unit.hp)}`, 'battle-float-heal', false);
+    return;
+  }
+
+  // Titan Sponge Ball once-per-battle revive at 25% max HP
+  if (baseId === 'titan_sponge_ball' && !unit.revived) {
+    await battleDelay(260);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    unit.revived = true;
+    unit.dead = false;
+    unit.hp = computeTitanSpongeReviveHp(unit.maxHp);
     renderBattleUnits();
     playHealSound(profile.volume);
     spawnUnitFxOverlay(unit.uid, 'heal');
@@ -4703,16 +4891,17 @@ async function executeUnitTurn(
 ) {
   attacker.isHardened = false;
 
-  // Start-of-turn Burn / Ice / Frost Freeze / Stun status ticks
+  // Start-of-turn Burn / Poison / Ice / Frost Freeze / Stun status ticks
   if (
     (attacker.burnTurns || 0) > 0 ||
+    (attacker.poisonStacks || 0) > 0 ||
     (attacker.iceTurns || 0) > 0 ||
     (attacker.frostFreezeTurns || 0) > 0 ||
     (attacker.stunTurns || 0) > 0
   ) {
     const statusOutcome = processStartOfTurnStatuses(attacker);
     const statusFxList = getStartOfTurnStatusFxList(statusOutcome);
-    if (statusOutcome.burnDamage > 0 || statusOutcome.iceDamage > 0) {
+    if (statusOutcome.burnDamage > 0 || statusOutcome.poisonDamage > 0 || statusOutcome.iceDamage > 0) {
       renderBattleUnits();
       if (statusOutcome.died) {
         playKnockoutSound(profile.volume);
@@ -4720,10 +4909,19 @@ async function executeUnitTurn(
         playAttackHitSound(profile.volume, false);
       }
       statusFxList
-        .filter((fx) => fx.kind === 'burn_tick' || fx.kind === 'ice_tick')
+        .filter((fx) => fx.kind === 'burn_tick' || fx.kind === 'poison_tick' || fx.kind === 'ice_tick')
         .forEach((fx) => {
           spawnUnitFxOverlay(attacker.uid, fx.overlayKind);
         });
+      if (statusOutcome.poisonDamage > 0) {
+        showUnitImpactAndPopup(
+          attacker.uid,
+          `-${formatStat(statusOutcome.poisonDamage)} (毒!)`,
+          'battle-float-poison',
+          true,
+          'poison'
+        );
+      }
       if (statusOutcome.burnDamage > 0) {
         showUnitImpactAndPopup(
           attacker.uid,
@@ -4772,6 +4970,37 @@ async function executeUnitTurn(
 
   attacker.turnCounter += 1;
   const baseId = getBaseBallId(attacker.ballId);
+
+  // Fire Ball: 12T -> burns all enemies for 2T. 5T -> burns front enemy for 2T.
+  if (baseId === 'fire_ball') {
+    if (shouldTriggerFireBallAll(attacker)) {
+      const livingEnemies = defenderTeam.filter((u) => !u.dead);
+      if (livingEnemies.length > 0) {
+        for (const enemy of livingEnemies) {
+          enemy.burnTurns = Math.max(Number(enemy.burnTurns) || 0, 2);
+          spawnUnitFxOverlay(enemy.uid, 'burn-burst');
+          showUnitImpactAndPopup(enemy.uid, '全体火傷 (2T)!', 'battle-float-fire', false, 'fire');
+        }
+        renderBattleUnits();
+        playOpenSound(profile.volume);
+        showUnitImpactAndPopup(attacker.uid, '劫火! 敵全体2T火傷!', 'battle-float-fire', false, 'fire');
+        await battleDelay(320);
+        if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+      }
+    } else if (shouldTriggerFireBallSingle(attacker)) {
+      const target = findFrontTarget(defenderTeam);
+      if (target && !target.dead) {
+        target.burnTurns = Math.max(Number(target.burnTurns) || 0, 2);
+        renderBattleUnits();
+        playOpenSound(profile.volume);
+        spawnUnitFxOverlay(target.uid, 'burn-burst');
+        showUnitImpactAndPopup(attacker.uid, '紅蓮! 敵前衛2T火傷!', 'battle-float-fire', false, 'fire');
+        showUnitImpactAndPopup(target.uid, '火傷 (2T)!', 'battle-float-fire', false, 'fire');
+        await battleDelay(320);
+        if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+      }
+    }
+  }
 
   // Stone Ball: every 3rd turn enters "固まる" state (halves incoming damage, skips attack)
   if (baseId === 'stone_ball' && attacker.turnCounter % 3 === 0) {
@@ -5360,6 +5589,7 @@ async function executeUnitTurn(
     }
     let chillRes = null;
     let titanDebuffRes = null;
+    let poisonRes = null;
     if (!hitDmgRes.died) {
       if (isSuperJump) {
         defender.atkDebuffTurns = 2;
@@ -5384,6 +5614,9 @@ async function executeUnitTurn(
       }
       if (isTitanPresentBox && shotIndex === 0) {
         titanDebuffRes = applyTitanPresentDebuff(attacker, defender);
+      }
+      if (baseId === 'purple_laser_ball' && shotIndex === 0) {
+        poisonRes = applyPurpleLaserPoison(attacker, defender);
       }
     }
 
@@ -5484,6 +5717,16 @@ async function executeUnitTurn(
 
     if (!defender.dead && titanDebuffRes?.applied) {
       showUnitImpactAndPopup(defender.uid, titanDebuffRes.label, 'battle-float-present', false);
+    }
+
+    if (!defender.dead && poisonRes?.applied) {
+      spawnUnitFxOverlay(defender.uid, 'poison-burst');
+      showUnitImpactAndPopup(
+        defender.uid,
+        `☠️ 毒状態 ×${poisonRes.multiplier} (${formatStat(poisonRes.damage)}/T)!`,
+        'battle-float-poison',
+        false
+      );
     }
 
     if (defender.isPresentStack && hitDmgRes.poppedPresentColors?.length > 0 && !defender.dead) {
@@ -5764,7 +6007,16 @@ function findPartyLocalUnit(uid) {
 
 function syncLocalTeamsFromPartyPayload(serverBattle) {
   if (!battleState || !serverBattle) return;
-  battleState.playerTeam = (serverBattle.playerTeam || []).map(hydratePartyUnitSvg);
+  const prevClockTicks = new Map(
+    (battleState.playerTeam || []).map((u) => [u.uid, Math.max(0, Number(u.clockTick) || 0)])
+  );
+  battleState.playerTeam = (serverBattle.playerTeam || []).map((rawUnit) => {
+    const hydrated = hydratePartyUnitSvg(rawUnit);
+    if (hydrated && !hydrated.dead && getBaseBallId(hydrated.ballId) === 'clock_ball') {
+      hydrated.clockTick = prevClockTicks.get(hydrated.uid) ?? hydrated.clockTick ?? 0;
+    }
+    return hydrated;
+  });
   battleState.enemyTeam = (serverBattle.enemyTeam || []).map(hydratePartyUnitSvg);
   battleState.pendingPresentRewards = Array.isArray(serverBattle.pendingPresentRewards)
     ? [...serverBattle.pendingPresentRewards]
@@ -5835,11 +6087,27 @@ async function animatePartyRoundEvents(payload) {
         attacker.frostFreezeTurns = ev.frostFreezeTurns ?? 0;
         attacker.dead = ev.dead;
         renderBattleUnits();
-        if (ev.statusOutcome?.burnDamage > 0 || ev.statusOutcome?.iceDamage > 0) {
+        if (
+          ev.statusOutcome?.burnDamage > 0 ||
+          ev.statusOutcome?.poisonDamage > 0 ||
+          ev.statusOutcome?.iceDamage > 0
+        ) {
           playAttackHitSound(profile.volume, false);
           (ev.statusFxList || [])
-            .filter((fx) => fx.kind === 'burn_tick' || fx.kind === 'ice_tick')
+            .filter(
+              (fx) =>
+                fx.kind === 'burn_tick' || fx.kind === 'poison_tick' || fx.kind === 'ice_tick'
+            )
             .forEach((fx) => spawnUnitFxOverlay(attacker.uid, fx.overlayKind));
+          if (ev.statusOutcome.poisonDamage > 0) {
+            showUnitImpactAndPopup(
+              attacker.uid,
+              `-${formatStat(ev.statusOutcome.poisonDamage)} (毒!)`,
+              'battle-float-poison',
+              true,
+              'poison'
+            );
+          }
           if (ev.statusOutcome.burnDamage > 0) {
             showUnitImpactAndPopup(
               attacker.uid,
@@ -5881,6 +6149,44 @@ async function animatePartyRoundEvents(payload) {
           await battleDelay(300);
         }
       }
+      continue;
+    }
+
+    if (ev.type === 'fire_ball_all_burn') {
+      const attacker = findPartyLocalUnit(ev.attackerUid);
+      for (const uid of ev.targetUids || []) {
+        const enemy = findPartyLocalUnit(uid);
+        if (enemy) {
+          enemy.burnTurns = Math.max(Number(enemy.burnTurns) || 0, ev.turns || 2);
+          spawnUnitFxOverlay(enemy.uid, 'burn-burst');
+          showUnitImpactAndPopup(enemy.uid, `全体火傷 (${ev.turns || 2}T)!`, 'battle-float-fire', false, 'fire');
+        }
+      }
+      renderBattleUnits();
+      playOpenSound(profile.volume);
+      if (attacker) {
+        showUnitImpactAndPopup(attacker.uid, '劫火! 敵全体2T火傷!', 'battle-float-fire', false, 'fire');
+      }
+      await battleDelay(300);
+      continue;
+    }
+
+    if (ev.type === 'fire_ball_single_burn') {
+      const attacker = findPartyLocalUnit(ev.attackerUid);
+      const target = findPartyLocalUnit(ev.targetUid);
+      if (target) {
+        target.burnTurns = Math.max(Number(target.burnTurns) || 0, ev.turns || 2);
+      }
+      renderBattleUnits();
+      playOpenSound(profile.volume);
+      if (target) {
+        spawnUnitFxOverlay(target.uid, 'burn-burst');
+        showUnitImpactAndPopup(target.uid, `火傷 (${ev.turns || 2}T)!`, 'battle-float-fire', false, 'fire');
+      }
+      if (attacker) {
+        showUnitImpactAndPopup(attacker.uid, '紅蓮! 敵前衛2T火傷!', 'battle-float-fire', false, 'fire');
+      }
+      await battleDelay(280);
       continue;
     }
 
@@ -6354,6 +6660,8 @@ async function animatePartyRoundEvents(payload) {
           defender.titanAtkDebuffPct = ev.defenderTitanAtkDebuffPct ?? defender.titanAtkDebuffPct ?? 0;
           defender.titanVulnPct = ev.defenderTitanVulnPct ?? defender.titanVulnPct ?? 0;
           defender.titanMissChancePct = ev.defenderTitanMissChancePct ?? defender.titanMissChancePct ?? 0;
+          defender.poisonStacks = ev.defenderPoisonStacks ?? defender.poisonStacks ?? 0;
+          defender.poisonHalfAtk = ev.defenderPoisonHalfAtk ?? defender.poisonHalfAtk ?? 0;
           defender.dead = ev.defenderDead;
           if (Array.isArray(ev.defenderPresentQueue)) {
             defender.presentQueue = [...ev.defenderPresentQueue];
@@ -6469,6 +6777,15 @@ async function animatePartyRoundEvents(payload) {
         if (!ev.defenderDead && ev.titanDebuffRes?.applied) {
           showUnitImpactAndPopup(ev.defenderUid, ev.titanDebuffRes.label, 'battle-float-present', false);
         }
+        if (!ev.defenderDead && ev.poisonRes?.applied) {
+          spawnUnitFxOverlay(ev.defenderUid, 'poison-burst');
+          showUnitImpactAndPopup(
+            ev.defenderUid,
+            `☠️ 毒状態 ×${ev.poisonRes.multiplier} (${formatStat(ev.poisonRes.damage)}/T)!`,
+            'battle-float-poison',
+            false
+          );
+        }
         if (ev.poppedPresentColors?.length > 0 && !ev.defenderDead) {
           showUnitImpactAndPopup(ev.defenderUid, 'プレゼント交代!', 'battle-float-shield', false);
         }
@@ -6527,7 +6844,7 @@ async function animatePartyRoundEvents(payload) {
       continue;
     }
 
-    if (ev.type === 'sponge_revive') {
+    if (ev.type === 'sponge_revive' || ev.type === 'titan_sponge_revive') {
       await battleDelay(220);
       if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
       const unit = findPartyLocalUnit(ev.unitUid);
@@ -6951,7 +7268,8 @@ function handleTypingChar(rawChar) {
     !presenceModal.classList.contains('hidden') ||
     (crateOpenModal && !crateOpenModal.classList.contains('hidden')) ||
     (equipItemDetailModal && !equipItemDetailModal.classList.contains('hidden')) ||
-    (giftModal && !giftModal.classList.contains('hidden'))
+    (giftModal && !giftModal.classList.contains('hidden')) ||
+    (tradeRoomModal && !tradeRoomModal.classList.contains('hidden'))
   ) {
     return;
   }
@@ -6964,6 +7282,43 @@ function handleTypingChar(rawChar) {
   if (ch === expected) {
     battleState.typedIndex += 1;
     battleTypingBox.classList.remove('typing-error-flash');
+
+    const livingClockBalls = (battleState.playerTeam || []).filter(
+      (u) => u && !u.dead && getBaseBallId(u.ballId) === 'clock_ball'
+    );
+    let clockUpdated = false;
+    let clockTriggered = false;
+    for (const clockUnit of livingClockBalls) {
+      const tickRes = advanceClockBallTick(clockUnit);
+      clockUpdated = true;
+      if (tickRes.triggered) {
+        clockTriggered = true;
+        spawnUnitFxOverlay(clockUnit.uid, 'alarm-ring');
+        if (battleState.isParty) {
+          playClockAlarmSound(profile.volume);
+          showUnitImpactAndPopup(clockUnit.uid, '⏰ 爆音アラーム!', 'battle-float-thunder', false);
+          submitPartyClockAlarm(battleState.partyRoomId, { battleId: battleState.battleId }).catch(() => {});
+        } else {
+          const enemyFront = findFrontTarget(battleState.enemyTeam);
+          if (enemyFront && !enemyFront.dead) {
+            applyClockAlarmDebuff(enemyFront);
+            spawnUnitFxOverlay(enemyFront.uid, 'thunder-burst');
+            showUnitImpactAndPopup(
+              enemyFront.uid,
+              'スタン(1T) & 攻60%(2T)!',
+              'battle-float-thunder',
+              true,
+              'thunder'
+            );
+          }
+          playClockAlarmSound(profile.volume);
+          showUnitImpactAndPopup(clockUnit.uid, '⏰ 爆音アラーム!', 'battle-float-thunder', false);
+        }
+      }
+    }
+    if (clockUpdated) {
+      renderBattleUnits();
+    }
 
     if (battleState.typedIndex >= word.romaji.length) {
       const completed = completeTypingWord(battleState);
@@ -7126,7 +7481,9 @@ function handleTypingChar(rawChar) {
       saveActiveBattleSnapshot();
       resolveCombatRound(completed.multiplier);
     } else {
-      playClickSound(profile.volume);
+      if (!clockTriggered) {
+        playClickSound(profile.volume);
+      }
       renderBattleTyping();
       saveActiveBattleSnapshot();
     }
@@ -7245,6 +7602,7 @@ function enterPartyBattleScreen(serverBattle) {
   renderBattleUnits();
   renderBattleKeyboardVisibility();
   renderBoostTimerWidget();
+  renderPartyChat();
   if (!profile.buttonKeyboard) {
     setTimeout(() => {
       mobileTypingInput.focus();
@@ -7308,6 +7666,7 @@ function applyScreenVisibility() {
   const isEndless = currentScreen === 'endless';
   const isParty = currentScreen === 'party';
   const isShop = currentScreen === 'shop';
+  const isTrade = currentScreen === 'trade';
   const isEquip = currentScreen === 'equip';
   const isBattle = currentScreen === 'battle';
   const isChristmasEvent = currentScreen === 'christmas_event';
@@ -7324,12 +7683,16 @@ function applyScreenVisibility() {
   if (endlessScreenEl) endlessScreenEl.classList.toggle('hidden', !isEndless);
   if (partyScreenEl) partyScreenEl.classList.toggle('hidden', !isParty);
   if (shopScreenEl) shopScreenEl.classList.toggle('hidden', !isShop);
+  if (tradeScreenEl) tradeScreenEl.classList.toggle('hidden', !isTrade);
   if (equipScreenEl) equipScreenEl.classList.toggle('hidden', !isEquip);
   if (christmasEventScreenEl) christmasEventScreenEl.classList.toggle('hidden', !isChristmasEvent);
   if (adventCalendarScreenEl) adventCalendarScreenEl.classList.toggle('hidden', !isAdventCalendar);
   if (christmasShopScreenEl) christmasShopScreenEl.classList.toggle('hidden', !isChristmasShop);
+  if (battlePartyChatPanel) {
+    battlePartyChatPanel.classList.toggle('hidden', !isBattle || !battleState?.isParty || !currentPartyRoom);
+  }
   battleScreenEl.classList.toggle('hidden', !isBattle);
-  equipBackBtn.classList.toggle('hidden', isHome || isBattle);
+  equipBackBtn.classList.toggle('hidden', isHome || isBattle || isTrade);
   updateRenamePromptVisibility();
   renderBattleKeyboardVisibility();
   renderBoostTimerWidget();
@@ -7588,6 +7951,7 @@ function resetPartyChatState() {
   unreadPartyChatCount = 0;
   isSendingPartyChat = false;
   if (partyChatInput) partyChatInput.value = '';
+  if (battlePartyChatInput) battlePartyChatInput.value = '';
   renderPartyChat();
 }
 
@@ -7607,32 +7971,14 @@ function setPartyChatHidden(hidden) {
   renderPartyChat();
 }
 
-function renderPartyChat() {
-  if (!partyChatBody || !partyChatMessagesEl) return;
-  partyChatBody.classList.toggle('hidden', isPartyChatHidden);
-  if (partyChatToggleBtn) {
-    partyChatToggleBtn.textContent = isPartyChatHidden ? 'チャットを表示' : 'チャットを非表示';
-    partyChatToggleBtn.setAttribute('aria-expanded', String(!isPartyChatHidden));
-  }
-  if (!isPartyChatHidden) {
-    unreadPartyChatCount = 0;
-  }
-  if (partyChatUnreadBadge) {
-    if (isPartyChatHidden && unreadPartyChatCount > 0) {
-      partyChatUnreadBadge.textContent =
-        unreadPartyChatCount > 9 ? '新着 9+件' : `新着 ${unreadPartyChatCount}件`;
-      partyChatUnreadBadge.classList.remove('hidden');
-    } else {
-      partyChatUnreadBadge.classList.add('hidden');
-    }
-  }
-
-  partyChatMessagesEl.innerHTML = '';
+function populatePartyChatMessagesList(containerEl) {
+  if (!containerEl) return;
+  containerEl.innerHTML = '';
   if (!Array.isArray(partyChatMessages) || partyChatMessages.length === 0) {
     const emptyEl = document.createElement('div');
     emptyEl.className = 'party-chat-empty';
     emptyEl.textContent = 'メッセージはまだありません。挨拶してみよう！';
-    partyChatMessagesEl.appendChild(emptyEl);
+    containerEl.appendChild(emptyEl);
     return;
   }
 
@@ -7663,11 +8009,54 @@ function renderPartyChat() {
 
     item.appendChild(meta);
     item.appendChild(bubble);
-    partyChatMessagesEl.appendChild(item);
+    containerEl.appendChild(item);
   });
 
   if (!isPartyChatHidden) {
-    partyChatMessagesEl.scrollTop = partyChatMessagesEl.scrollHeight;
+    containerEl.scrollTop = containerEl.scrollHeight;
+  }
+}
+
+function renderPartyChat() {
+  if (!isPartyChatHidden) {
+    unreadPartyChatCount = 0;
+  }
+  const unreadLabel =
+    unreadPartyChatCount > 9 ? '新着 9+件' : `新着 ${unreadPartyChatCount}件`;
+  const hasUnreadHidden = isPartyChatHidden && unreadPartyChatCount > 0;
+
+  if (partyChatBody && partyChatMessagesEl) {
+    partyChatBody.classList.toggle('hidden', isPartyChatHidden);
+    if (partyChatToggleBtn) {
+      partyChatToggleBtn.textContent = isPartyChatHidden ? 'チャットを表示' : 'チャットを非表示';
+      partyChatToggleBtn.setAttribute('aria-expanded', String(!isPartyChatHidden));
+    }
+    if (partyChatUnreadBadge) {
+      if (hasUnreadHidden) {
+        partyChatUnreadBadge.textContent = unreadLabel;
+        partyChatUnreadBadge.classList.remove('hidden');
+      } else {
+        partyChatUnreadBadge.classList.add('hidden');
+      }
+    }
+    populatePartyChatMessagesList(partyChatMessagesEl);
+  }
+
+  if (battlePartyChatBody && battlePartyChatMsgs) {
+    battlePartyChatBody.classList.toggle('hidden', isPartyChatHidden);
+    if (battlePartyChatToggleBtn) {
+      battlePartyChatToggleBtn.textContent = isPartyChatHidden ? '表示' : '非表示';
+      battlePartyChatToggleBtn.setAttribute('aria-expanded', String(!isPartyChatHidden));
+    }
+    if (battlePartyChatUnreadBadge) {
+      if (hasUnreadHidden) {
+        battlePartyChatUnreadBadge.textContent = unreadLabel;
+        battlePartyChatUnreadBadge.classList.remove('hidden');
+      } else {
+        battlePartyChatUnreadBadge.classList.add('hidden');
+      }
+    }
+    populatePartyChatMessagesList(battlePartyChatMsgs);
   }
 }
 
@@ -7680,7 +8069,10 @@ function handleIncomingPartyChatMessage(roomId, msg) {
   if (!alreadyExists && isPartyChatHidden && msg.memberId !== getPartyClientId()) {
     unreadPartyChatCount += 1;
   }
-  if (currentScreen === 'party' && currentPartyRoom) {
+  if (
+    currentPartyRoom &&
+    (currentScreen === 'party' || (currentScreen === 'battle' && battleState?.isParty))
+  ) {
     renderPartyChat();
   }
 }
@@ -7690,7 +8082,9 @@ async function handlePartyChatSubmit(e) {
     e.preventDefault();
   }
   if (!currentPartyRoom || isSendingPartyChat) return;
-  const raw = partyChatInput ? partyChatInput.value : '';
+  const isBattleChat = Boolean(battlePartyChatForm && e?.target === battlePartyChatForm);
+  const inputEl = isBattleChat ? battlePartyChatInput : partyChatInput;
+  const raw = inputEl ? inputEl.value : '';
   const cleanText = sanitizePartyChatMessage(raw, PARTY_CHAT_MAX_LENGTH);
   if (!cleanText) return;
 
@@ -7703,22 +8097,32 @@ async function handlePartyChatSubmit(e) {
     });
     if (!res.ok || !res.data?.ok) {
       playErrorSound(profile.volume);
-      showPartyFeedback(res.data?.error || 'チャット送信に失敗しました。', true);
+      if (currentScreen === 'party') {
+        showPartyFeedback(res.data?.error || 'チャット送信に失敗しました。', true);
+      } else {
+        showAdminGrantToast(res.data?.error || 'チャット送信に失敗しました。');
+      }
       return;
     }
     playClickSound(profile.volume);
-    if (partyChatInput) partyChatInput.value = '';
+    if (inputEl) inputEl.value = '';
     if (res.data.message) {
       handleIncomingPartyChatMessage(currentPartyRoom.roomId, res.data.message);
     }
   } catch {
     playErrorSound(profile.volume);
-    showPartyFeedback('チャット送信に失敗しました。', true);
+    if (currentScreen === 'party') {
+      showPartyFeedback('チャット送信に失敗しました。', true);
+    } else {
+      showAdminGrantToast('チャット送信に失敗しました。');
+    }
   } finally {
     isSendingPartyChat = false;
     if (partyChatSendBtn) partyChatSendBtn.disabled = false;
-    if (partyChatInput && currentScreen === 'party' && !isPartyChatHidden) {
-      partyChatInput.focus();
+    if (inputEl && !isPartyChatHidden) {
+      if ((isBattleChat && currentScreen === 'battle') || (!isBattleChat && currentScreen === 'party')) {
+        inputEl.focus();
+      }
     }
   }
 }
@@ -7876,6 +8280,78 @@ function handlePartySseEvent(payload) {
           `${payload.leftMemberName || 'メンバー'}さんが退出したためバトルが終了しました。`,
           true
         );
+      }
+      break;
+    case 'stream_connected':
+      syncSelfTradeMeta();
+      break;
+    case 'party_clock_alarm':
+      if (
+        battleState &&
+        battleState.isParty &&
+        battleState.battleId === payload.battleId &&
+        currentScreen === 'battle'
+      ) {
+        if (payload.battle) {
+          syncLocalTeamsFromPartyPayload(payload.battle);
+        } else {
+          const enemyFront = findFrontTarget(battleState.enemyTeam);
+          if (enemyFront && !enemyFront.dead) {
+            applyClockAlarmDebuff(enemyFront);
+          }
+        }
+        const enemyFront = findFrontTarget(battleState.enemyTeam);
+        renderBattleUnits();
+        playClockAlarmSound(profile.volume);
+        if (enemyFront && !enemyFront.dead) {
+          spawnUnitFxOverlay(enemyFront.uid, 'thunder-burst');
+          showUnitImpactAndPopup(
+            enemyFront.uid,
+            'スタン(1T) & 攻60%(2T)!',
+            'battle-float-thunder',
+            true,
+            'thunder'
+          );
+        }
+      }
+      break;
+    case 'trade_request':
+      handleIncomingTradeRequestEvent(payload);
+      break;
+    case 'trade_request_declined':
+      isTradeRequestBusy = false;
+      showTradeFeedback(
+        payload.reason === 'blocked'
+          ? `${payload.responderName || '相手'}さんに5分間拒否されました。`
+          : `${payload.responderName || '相手'}さんにトレードリクエストを拒否されました。`,
+        true
+      );
+      playErrorSound(profile.volume);
+      if (currentScreen === 'trade') {
+        renderTradeOnlineList();
+      }
+      break;
+    case 'trade_session_start':
+    case 'trade_session_update':
+      if (payload.session) {
+        handleTradeSessionSync(payload.session);
+      }
+      break;
+    case 'trade_cancelled':
+      if (activeTradeSession && activeTradeSession.tradeId === payload.tradeId) {
+        const selfId = getPartyClientId();
+        closeActiveTradeRoom({
+          playSound: payload.cancelledBy !== selfId,
+          notifyMessage:
+            payload.cancelledBy === selfId
+              ? 'トレードを終了しました。'
+              : '相手がトレードを拒否/キャンセルしました。',
+        });
+      }
+      break;
+    case 'trade_completed':
+      if (payload.session) {
+        handleTradeCompletedEvent(payload.session);
       }
       break;
     default:
@@ -8273,6 +8749,11 @@ async function acceptPartyInviteToast(invite) {
 
 function renderPartyInviteToasts() {
   if (!partyInviteToastStack) return;
+  if (profile.partyInvitesEnabled === false) {
+    partyInviteToastStack.innerHTML = '';
+    partyInviteToastStack.classList.add('hidden');
+    return;
+  }
   const visible = incomingPartyInvites.filter((inv) => {
     if (!inv || !inv.inviteId || !inv.roomId) return false;
     if (handledPartyInviteIds.has(inv.inviteId)) return false;
@@ -8635,6 +9116,7 @@ function closeGiftModal() {
 function setScreen(screen) {
   currentScreen = screen;
   const isShop = currentScreen === 'shop';
+  const isTrade = currentScreen === 'trade';
   const isEquip = currentScreen === 'equip';
   const isEndless = currentScreen === 'endless';
   const isParty = currentScreen === 'party';
@@ -8652,10 +9134,7 @@ function setScreen(screen) {
   if (!isBattle && !isParty && currentPartyRoom) {
     leaveCurrentPartyRoomIfJoined();
   }
-  if (!isBattle && !isParty && disconnectPartySse) {
-    disconnectPartySse();
-    disconnectPartySse = null;
-  }
+  ensurePartyStreamConnected();
 
   if (!isBattle) {
     resolvePendingMagicianChoice(null);
@@ -8698,6 +9177,11 @@ function setScreen(screen) {
 
   if (isChristmasShop) {
     renderChristmasShopScreen();
+  }
+
+  if (isTrade) {
+    showTradeFeedback('');
+    renderTradePlaza();
   }
 
   if (isEquip) {
@@ -8744,6 +9228,16 @@ function renderSettingsControlsUI() {
     buttonKeyboardToggle.setAttribute('aria-checked', String(draftButtonKeyboard));
     buttonKeyboardToggle.textContent = draftButtonKeyboard ? 'ON' : 'OFF';
     buttonKeyboardToggle.classList.toggle('setting-switch-btn-on', draftButtonKeyboard);
+  }
+  if (partyInvitesToggle) {
+    partyInvitesToggle.setAttribute('aria-checked', String(draftPartyInvitesEnabled));
+    partyInvitesToggle.textContent = draftPartyInvitesEnabled ? 'ON' : 'OFF';
+    partyInvitesToggle.classList.toggle('setting-switch-btn-on', draftPartyInvitesEnabled);
+  }
+  if (tradeRequestsToggle) {
+    tradeRequestsToggle.setAttribute('aria-checked', String(draftTradeRequestsEnabled));
+    tradeRequestsToggle.textContent = draftTradeRequestsEnabled ? 'ON' : 'OFF';
+    tradeRequestsToggle.classList.toggle('setting-switch-btn-on', draftTradeRequestsEnabled);
   }
   if (screenScaleBadge) {
     screenScaleBadge.textContent = `${draftScreenScale}%`;
@@ -8924,6 +9418,8 @@ function openSettingsModal(initialTab = 'settings') {
   activeTab = initialTab === 'profile' ? 'profile' : 'settings';
   draftVolume = profile.volume;
   draftButtonKeyboard = Boolean(profile.buttonKeyboard);
+  draftPartyInvitesEnabled = profile.partyInvitesEnabled !== false;
+  draftTradeRequestsEnabled = profile.tradeRequestsEnabled !== false;
   draftScreenScale = clampScreenScale(profile.screenScale);
   draftBgTheme = normalizeBgTheme(profile.bgTheme);
   draftUsername = profile.username;
@@ -9085,6 +9581,27 @@ if (shopTabItemBtn) {
     shopTab = 'item';
     showShopFeedback('');
     renderShopScreen();
+  });
+}
+
+if (openTradeBtn) {
+  openTradeBtn.addEventListener('click', () => {
+    playOpenSound(profile.volume);
+    setScreen('trade');
+  });
+}
+
+if (tradeBackBtn) {
+  tradeBackBtn.addEventListener('click', () => {
+    playClickSound(profile.volume);
+    setScreen('home');
+  });
+}
+
+if (tradeRefreshBtn) {
+  tradeRefreshBtn.addEventListener('click', () => {
+    playClickSound(profile.volume);
+    renderTradePlaza();
   });
 }
 
@@ -9272,6 +9789,25 @@ if (partyChatToggleBtn) {
 if (partyChatForm) {
   partyChatForm.addEventListener('submit', handlePartyChatSubmit);
 }
+if (battlePartyChatToggleBtn) {
+  battlePartyChatToggleBtn.addEventListener('click', () => {
+    playClickSound(profile.volume);
+    setPartyChatHidden(!isPartyChatHidden);
+  });
+}
+if (battlePartyChatForm) {
+  battlePartyChatForm.addEventListener('submit', handlePartyChatSubmit);
+}
+if (battlePartyChatInput) {
+  battlePartyChatInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      battlePartyChatInput.blur();
+      if (!profile.buttonKeyboard && mobileTypingInput && currentScreen === 'battle') {
+        mobileTypingInput.focus();
+      }
+    }
+  });
+}
 
 document.querySelectorAll('[data-dev-mode-btn]').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -9356,6 +9892,14 @@ window.addEventListener('keydown', (e) => {
     }
     if (equipItemDetailModal && !equipItemDetailModal.classList.contains('hidden')) {
       closeEquipItemDetailModal();
+      return;
+    }
+    if (tradeBallPickerModal && !tradeBallPickerModal.classList.contains('hidden')) {
+      closeTradeBallPickerModal();
+      return;
+    }
+    if (tradeWantPickerModal && !tradeWantPickerModal.classList.contains('hidden')) {
+      closeTradeWantPickerModal();
       return;
     }
     if (partyInviteModal && !partyInviteModal.classList.contains('hidden')) {
@@ -9566,6 +10110,8 @@ settingsSaveBtn.addEventListener('click', () => {
     pixels: [...draftPixels],
     volume: clampVolume(draftVolume),
     buttonKeyboard: Boolean(draftButtonKeyboard),
+    partyInvitesEnabled: Boolean(draftPartyInvitesEnabled),
+    tradeRequestsEnabled: Boolean(draftTradeRequestsEnabled),
     screenScale: clampScreenScale(draftScreenScale),
     bgTheme: normalizeBgTheme(draftBgTheme),
   };
@@ -9574,9 +10120,14 @@ settingsSaveBtn.addEventListener('click', () => {
   applyBgTheme(profile.bgTheme);
   renderBattleKeyboardVisibility();
   renderHud();
+  renderPartyInviteToasts();
+  if (profile.tradeRequestsEnabled === false && pendingTradeRequest) {
+    dismissPendingTradeRequestBanner(false);
+  }
   settingsModal.classList.add('hidden');
   triggerPresenceHeartbeat();
   syncCurrentPartyMemberProfile();
+  syncSelfTradeMeta();
 });
 
 tabBtnSettings.addEventListener('click', () => {
@@ -9607,6 +10158,22 @@ volumeSlider.addEventListener('keyup', () => {
 if (buttonKeyboardToggle) {
   buttonKeyboardToggle.addEventListener('click', () => {
     draftButtonKeyboard = !draftButtonKeyboard;
+    playClickSound(draftVolume);
+    renderSettingsControlsUI();
+  });
+}
+
+if (partyInvitesToggle) {
+  partyInvitesToggle.addEventListener('click', () => {
+    draftPartyInvitesEnabled = !draftPartyInvitesEnabled;
+    playClickSound(draftVolume);
+    renderSettingsControlsUI();
+  });
+}
+
+if (tradeRequestsToggle) {
+  tradeRequestsToggle.addEventListener('click', () => {
+    draftTradeRequestsEnabled = !draftTradeRequestsEnabled;
     playClickSound(draftVolume);
     renderSettingsControlsUI();
   });
@@ -9690,6 +10257,8 @@ if (webkeyRestoreBtn && webkeyRestoreInput) {
       draftPixels = [...profile.pixels];
       draftVolume = profile.volume;
       draftButtonKeyboard = Boolean(profile.buttonKeyboard);
+      draftPartyInvitesEnabled = profile.partyInvitesEnabled !== false;
+      draftTradeRequestsEnabled = profile.tradeRequestsEnabled !== false;
       draftScreenScale = clampScreenScale(profile.screenScale);
       draftBgTheme = normalizeBgTheme(profile.bgTheme);
       usernameInput.value = draftUsername;
@@ -11688,6 +12257,779 @@ window.addEventListener('resize', () => {
   }
 });
 
+// =========================================================================
+// Real-Time Trade Plaza, Request Banner & 2-Player Trade Room
+// =========================================================================
+const completedTradeSessionIds = new Set();
+let tradeSelfBubbleTimer = null;
+let tradePartnerBubbleTimer = null;
+let lastTradeSelfBubbleAt = 0;
+let lastTradePartnerBubbleAt = 0;
+let isTradeCompleting = false;
+
+function saveTradeMutesToStorage() {
+  try {
+    localStorage.setItem(TRADE_MUTES_STORAGE_KEY, JSON.stringify(tradeMuteMap));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function syncSelfTradeMeta() {
+  syncTradeClientMeta({
+    username: profile.username,
+    highestRarity: getPlayerHighestRarity(profile, BALL_CATALOG),
+    rarityCounts: getAllRarityCounts(profile, BALL_CATALOG),
+    tradeRequestsEnabled: profile.tradeRequestsEnabled !== false,
+    partyInvitesEnabled: profile.partyInvitesEnabled !== false,
+  }).catch(() => {});
+}
+
+function showTradeFeedback(message, isError = false) {
+  if (!tradeStatusMsg) return;
+  if (tradeFeedbackTimer) {
+    clearTimeout(tradeFeedbackTimer);
+    tradeFeedbackTimer = null;
+  }
+  if (!message) {
+    tradeStatusMsg.classList.add('hidden');
+    tradeStatusMsg.textContent = '';
+    return;
+  }
+  tradeStatusMsg.textContent = message;
+  tradeStatusMsg.classList.remove('hidden', 'equip-feedback-error', 'equip-feedback-success');
+  tradeStatusMsg.classList.add(isError ? 'equip-feedback-error' : 'equip-feedback-success');
+  tradeFeedbackTimer = setTimeout(() => {
+    if (tradeStatusMsg) tradeStatusMsg.classList.add('hidden');
+  }, 4200);
+}
+
+function renderTradeOnlineList() {
+  if (!tradeOnlineList) return;
+  if (tradeOnlineCountEl) {
+    tradeOnlineCountEl.textContent = `${tradeOnlinePlayers.length}人`;
+  }
+  tradeOnlineList.innerHTML = '';
+
+  if (tradeOnlinePlayers.length === 0) {
+    const emptyEl = document.createElement('div');
+    emptyEl.className = 'trade-empty-online';
+    emptyEl.textContent = '現在トレード可能なオンラインプレイヤーがいません。';
+    tradeOnlineList.appendChild(emptyEl);
+    return;
+  }
+
+  tradeOnlinePlayers.forEach((player) => {
+    const row = document.createElement('div');
+    row.className = 'trade-player-row';
+    row.setAttribute('role', 'listitem');
+
+    const info = document.createElement('div');
+    info.className = 'trade-player-info';
+
+    const avatar = document.createElement('canvas');
+    avatar.width = GRID_SIZE;
+    avatar.height = GRID_SIZE;
+    avatar.className = 'pixelated trade-player-avatar';
+    renderAvatarCanvas(avatar, createDefaultPixels());
+    info.appendChild(avatar);
+
+    const meta = document.createElement('div');
+    meta.className = 'trade-player-meta';
+
+    const nameLine = document.createElement('div');
+    nameLine.className = 'trade-player-name';
+    nameLine.textContent = player.username || 'プレイヤー';
+    if (player.isAdminVerified) {
+      nameLine.appendChild(createVerifiedBadgeElement());
+    }
+    meta.appendChild(nameLine);
+
+    const rarityInfo = RARITY_STYLES[player.highestRarity] || RARITY_STYLES.common;
+    const rarityPill = document.createElement('span');
+    rarityPill.className = 'trade-player-rarity';
+    rarityPill.textContent = `最高: ${rarityInfo.label}`;
+    rarityPill.style.background = rarityInfo.cardBg || '#e2e8f0';
+    meta.appendChild(rarityPill);
+
+    info.appendChild(meta);
+    row.appendChild(info);
+
+    const reqBtn = document.createElement('button');
+    reqBtn.type = 'button';
+    reqBtn.className = 'arcade-btn-sm btn-green';
+    const isOff = player.tradeRequestsEnabled === false;
+    const isMuted = isTradeBlockedForSender(player.clientId, tradeMuteMap);
+    if (isOff) {
+      reqBtn.textContent = '受信OFF';
+      reqBtn.disabled = true;
+    } else if (isMuted) {
+      reqBtn.textContent = '拒否設定中';
+      reqBtn.disabled = true;
+    } else if (isTradeRequestBusy || activeTradeSession) {
+      reqBtn.textContent = '送信中...';
+      reqBtn.disabled = true;
+    } else {
+      reqBtn.textContent = '🤝 トレード申請';
+      reqBtn.addEventListener('click', () => handleSendTradeRequestToPlayer(player));
+    }
+
+    row.appendChild(reqBtn);
+    tradeOnlineList.appendChild(row);
+  });
+}
+
+async function renderTradePlaza() {
+  if (!tradeScreenEl) return;
+  syncSelfTradeMeta();
+  try {
+    const res = await fetchTradeOnlinePlayers();
+    if (res.ok && res.data?.ok && Array.isArray(res.data.players)) {
+      tradeOnlinePlayers = res.data.players;
+    }
+  } catch {
+    // Keep existing list on transient error
+  }
+  renderTradeOnlineList();
+}
+
+async function handleSendTradeRequestToPlayer(targetPlayer) {
+  if (!targetPlayer || isTradeRequestBusy || activeTradeSession) return;
+  isTradeRequestBusy = true;
+  renderTradeOnlineList();
+  try {
+    const res = await sendTradeRequest({
+      targetId: targetPlayer.clientId,
+      senderName: profile.username,
+      senderHighestRarity: getPlayerHighestRarity(profile, BALL_CATALOG),
+      senderRarityCounts: getAllRarityCounts(profile, BALL_CATALOG),
+    });
+    if (!res.ok || !res.data?.ok) {
+      playErrorSound(profile.volume);
+      showTradeFeedback(res.data?.error || 'トレードリクエストの送信に失敗しました。', true);
+      isTradeRequestBusy = false;
+      renderTradeOnlineList();
+      return;
+    }
+    playOpenSound(profile.volume);
+    showTradeFeedback(`🤝 ${targetPlayer.username} さんにトレードリクエストを送信しました！相手の応答を待っています...`);
+    setTimeout(() => {
+      if (isTradeRequestBusy && !activeTradeSession) {
+        isTradeRequestBusy = false;
+        if (currentScreen === 'trade') renderTradeOnlineList();
+      }
+    }, 25000);
+  } catch {
+    playErrorSound(profile.volume);
+    showTradeFeedback('トレードリクエストの送信に失敗しました。', true);
+    isTradeRequestBusy = false;
+    renderTradeOnlineList();
+  }
+}
+
+function dismissPendingTradeRequestBanner(notifyServer = false, block5m = false) {
+  const req = pendingTradeRequest;
+  pendingTradeRequest = null;
+  if (tradeRequestTimerInterval) {
+    clearInterval(tradeRequestTimerInterval);
+    tradeRequestTimerInterval = null;
+  }
+  if (tradeRequestBanner) {
+    tradeRequestBanner.classList.add('hidden');
+  }
+  if (notifyServer && req) {
+    respondTradeRequest({
+      tradeId: req.tradeId,
+      accepted: false,
+      block5m: Boolean(block5m),
+      responderName: profile.username,
+      responderHighestRarity: getPlayerHighestRarity(profile, BALL_CATALOG),
+      responderRarityCounts: getAllRarityCounts(profile, BALL_CATALOG),
+    }).catch(() => {});
+  }
+}
+
+function handleIncomingTradeRequestEvent(payload) {
+  if (!payload || !payload.tradeId || !payload.senderId) return;
+  if (profile.tradeRequestsEnabled === false || activeTradeSession) {
+    respondTradeRequest({
+      tradeId: payload.tradeId,
+      accepted: false,
+      block5m: false,
+      responderName: profile.username,
+      responderHighestRarity: getPlayerHighestRarity(profile, BALL_CATALOG),
+      responderRarityCounts: getAllRarityCounts(profile, BALL_CATALOG),
+    }).catch(() => {});
+    return;
+  }
+  if (isTradeBlockedForSender(payload.senderId, tradeMuteMap)) {
+    respondTradeRequest({
+      tradeId: payload.tradeId,
+      accepted: false,
+      block5m: false,
+      responderName: profile.username,
+      responderHighestRarity: getPlayerHighestRarity(profile, BALL_CATALOG),
+      responderRarityCounts: getAllRarityCounts(profile, BALL_CATALOG),
+    }).catch(() => {});
+    return;
+  }
+
+  pendingTradeRequest = {
+    tradeId: payload.tradeId,
+    senderId: payload.senderId,
+    senderName: payload.senderName || 'プレイヤー',
+    senderHighestRarity: payload.senderHighestRarity || 'common',
+    senderRarityCounts: payload.senderRarityCounts || {},
+    expiresAtMs: Number(payload.expiresAtMs) || Date.now() + 20000,
+  };
+
+  if (tradeRequestSenderNameEl) {
+    tradeRequestSenderNameEl.textContent = pendingTradeRequest.senderName;
+  }
+  if (tradeRequestBanner) {
+    tradeRequestBanner.classList.remove('hidden');
+  }
+  playOpenSound(profile.volume);
+
+  if (tradeRequestTimerInterval) {
+    clearInterval(tradeRequestTimerInterval);
+  }
+  const updateTimerText = () => {
+    if (!pendingTradeRequest) {
+      dismissPendingTradeRequestBanner(false);
+      return;
+    }
+    const remSec = Math.max(0, Math.ceil((pendingTradeRequest.expiresAtMs - Date.now()) / 1000));
+    if (tradeRequestTimerEl) {
+      tradeRequestTimerEl.textContent = `${remSec}s`;
+    }
+    if (remSec <= 0) {
+      dismissPendingTradeRequestBanner(false);
+    }
+  };
+  updateTimerText();
+  tradeRequestTimerInterval = setInterval(updateTimerText, 500);
+}
+
+function canPartnerReceiveBallSpec(partner, spec) {
+  if (!spec || !spec.rarity) return false;
+  const ballRank = RARITY_RANK[spec.rarity] ?? 0;
+  const partnerHighestRank = RARITY_RANK[partner?.highestRarity || 'common'] ?? 0;
+  if (ballRank <= partnerHighestRank) return true;
+  return (Number(partner?.rarityCounts?.[spec.rarity]) || 0) >= 10;
+}
+
+function getTradeSelfAndPartner(session) {
+  if (!session) return { self: null, partner: null };
+  const selfId = getPartyClientId();
+  if (session.playerA?.id === selfId) {
+    return { self: session.playerA, partner: session.playerB };
+  }
+  return { self: session.playerB, partner: session.playerA };
+}
+
+function renderTradeSlotsContainer(containerEl, ballsList, interactive) {
+  if (!containerEl) return;
+  const slots = Array.from(containerEl.querySelectorAll('.trade-slot'));
+  const balls = Array.isArray(ballsList) ? ballsList : [];
+  slots.forEach((slotEl, idx) => {
+    const ballId = balls[idx] || '';
+    const spec = ballId ? resolveBallSpec(ballId, BALL_CATALOG) : null;
+    if (spec) {
+      const rarityInfo = RARITY_STYLES[spec.rarity] || RARITY_STYLES.common;
+      slotEl.classList.remove('trade-slot-empty');
+      slotEl.style.background = rarityInfo.cardBg || '#ffffff';
+      slotEl.innerHTML = `
+        <div class="trade-slot-ball-svg">${spec.svg || ''}</div>
+        <div class="trade-slot-ball-name">${spec.name}</div>
+      `;
+      slotEl.title = interactive ? `${spec.name}（タップで解除）` : spec.name;
+    } else {
+      slotEl.classList.add('trade-slot-empty');
+      slotEl.style.background = '';
+      slotEl.innerHTML = interactive ? '<span style="font-size:18px;color:#94a3b8;font-weight:900;">＋</span>' : '';
+      slotEl.title = interactive ? 'タップしてキャラを選択' : '';
+    }
+  });
+}
+
+function showTradeBubble(bubbleEl, text, isSelf) {
+  if (!bubbleEl || !text) return;
+  bubbleEl.textContent = text;
+  bubbleEl.classList.remove('hidden');
+  if (isSelf) {
+    if (tradeSelfBubbleTimer) clearTimeout(tradeSelfBubbleTimer);
+    tradeSelfBubbleTimer = setTimeout(() => {
+      if (tradeSelfBubbleEl) tradeSelfBubbleEl.classList.add('hidden');
+    }, 5000);
+  } else {
+    if (tradePartnerBubbleTimer) clearTimeout(tradePartnerBubbleTimer);
+    tradePartnerBubbleTimer = setTimeout(() => {
+      if (tradePartnerBubbleEl) tradePartnerBubbleEl.classList.add('hidden');
+    }, 5000);
+  }
+}
+
+function renderTradeRoomModal() {
+  if (!tradeRoomModal || !activeTradeSession) return;
+  const { self, partner } = getTradeSelfAndPartner(activeTradeSession);
+  if (!self || !partner) return;
+
+  if (tradePartnerNameEl) tradePartnerNameEl.textContent = partner.name || '相手プレイヤー';
+  const partnerRarity = RARITY_STYLES[partner.highestRarity] || RARITY_STYLES.common;
+  if (tradePartnerRarityPill) {
+    tradePartnerRarityPill.textContent = `最高: ${partnerRarity.label}`;
+  }
+  renderTradeSlotsContainer(tradePartnerSlotsEl, partner.offer?.balls, false);
+  if (tradePartnerCoinsValEl) {
+    tradePartnerCoinsValEl.textContent = (Number(partner.offer?.coins) || 0).toLocaleString();
+  }
+  if (tradePartnerReadyBadge) {
+    tradePartnerReadyBadge.classList.toggle('is-ready', Boolean(partner.ready));
+    tradePartnerReadyBadge.classList.toggle('is-waiting', !partner.ready);
+    tradePartnerReadyBadge.textContent = partner.ready ? '✅ 許可済み！' : '🤔 考慮中';
+  }
+  if (partner.presetMessage?.text && partner.presetMessage.sentAtMs > lastTradePartnerBubbleAt) {
+    lastTradePartnerBubbleAt = partner.presetMessage.sentAtMs;
+    showTradeBubble(tradePartnerBubbleEl, partner.presetMessage.text, false);
+  }
+
+  if (tradeSelfNameEl) tradeSelfNameEl.textContent = self.name || profile.username;
+  const selfRarity = RARITY_STYLES[self.highestRarity || getPlayerHighestRarity(profile, BALL_CATALOG)] || RARITY_STYLES.common;
+  if (tradeSelfRarityPill) {
+    tradeSelfRarityPill.textContent = `最高: ${selfRarity.label}`;
+  }
+  renderTradeSlotsContainer(tradeSelfSlotsEl, self.offer?.balls, true);
+  if (tradeSelfCoinBalanceEl) {
+    tradeSelfCoinBalanceEl.textContent = `/ 所持 ${(Number(profile.coins) || 0).toLocaleString()}`;
+  }
+  if (tradeSelfCoinsInput && document.activeElement !== tradeSelfCoinsInput) {
+    tradeSelfCoinsInput.value = String(Number(self.offer?.coins) || 0);
+  }
+  if (tradeSelfReadyBadge) {
+    tradeSelfReadyBadge.classList.toggle('is-ready', Boolean(self.ready));
+    tradeSelfReadyBadge.classList.toggle('is-waiting', !self.ready);
+    tradeSelfReadyBadge.textContent = self.ready ? '✅ 許可済み！' : '🤔 考慮中';
+  }
+  if (tradeAcceptBtn) {
+    tradeAcceptBtn.textContent = self.ready ? '↩️ 許可を取消' : '✅ 許可';
+  }
+  if (self.presetMessage?.text && self.presetMessage.sentAtMs > lastTradeSelfBubbleAt) {
+    lastTradeSelfBubbleAt = self.presetMessage.sentAtMs;
+    showTradeBubble(tradeSelfBubbleEl, self.presetMessage.text, true);
+  }
+
+  const isCountdown = activeTradeSession.status === 'countdown' && activeTradeSession.countdownEndsAt;
+  if (tradeRoomSessionStatus) {
+    tradeRoomSessionStatus.textContent = isCountdown ? '成立カウントダウン中！' : 'トレード中';
+  }
+  if (tradeCountdownBanner) {
+    tradeCountdownBanner.classList.toggle('hidden', !isCountdown);
+  }
+
+  if (tradeCountdownInterval) {
+    clearInterval(tradeCountdownInterval);
+    tradeCountdownInterval = null;
+  }
+  if (isCountdown) {
+    const tickCountdown = () => {
+      if (!activeTradeSession || activeTradeSession.status !== 'countdown') {
+        if (tradeCountdownInterval) {
+          clearInterval(tradeCountdownInterval);
+          tradeCountdownInterval = null;
+        }
+        return;
+      }
+      const remSec = Math.max(0, Math.ceil((activeTradeSession.countdownEndsAt - Date.now()) / 1000));
+      if (tradeCountdownSecondsEl) {
+        tradeCountdownSecondsEl.textContent = String(remSec);
+      }
+      if (remSec <= 0 && !isTradeCompleting) {
+        isTradeCompleting = true;
+        if (tradeCountdownInterval) {
+          clearInterval(tradeCountdownInterval);
+          tradeCountdownInterval = null;
+        }
+        completeTradeSession({ tradeId: activeTradeSession.tradeId }).catch(() => {
+          isTradeCompleting = false;
+        });
+      }
+    };
+    tickCountdown();
+    tradeCountdownInterval = setInterval(tickCountdown, 120);
+  }
+}
+
+function handleTradeSessionSync(session) {
+  if (!session || session.status === 'cancelled' || session.status === 'completed') return;
+  const isNewSession = !activeTradeSession || activeTradeSession.tradeId !== session.tradeId;
+  activeTradeSession = session;
+  isTradeRequestBusy = false;
+  isTradeCompleting = false;
+  dismissPendingTradeRequestBanner(false);
+  if (isNewSession) {
+    lastTradeSelfBubbleAt = 0;
+    lastTradePartnerBubbleAt = 0;
+    if (tradeSelfBubbleEl) tradeSelfBubbleEl.classList.add('hidden');
+    if (tradePartnerBubbleEl) tradePartnerBubbleEl.classList.add('hidden');
+    playOpenSound(profile.volume);
+  }
+  if (tradeRoomModal) {
+    tradeRoomModal.classList.remove('hidden');
+  }
+  renderTradeRoomModal();
+}
+
+function closeTradeBallPickerModal() {
+  if (tradeBallPickerModal) tradeBallPickerModal.classList.add('hidden');
+}
+
+function closeTradeWantPickerModal() {
+  if (tradeWantPickerModal) tradeWantPickerModal.classList.add('hidden');
+}
+
+function closeActiveTradeRoom({ playSound = false, notifyMessage = '' } = {}) {
+  if (tradeCountdownInterval) {
+    clearInterval(tradeCountdownInterval);
+    tradeCountdownInterval = null;
+  }
+  if (tradeCoinInputDebounceTimer) {
+    clearTimeout(tradeCoinInputDebounceTimer);
+    tradeCoinInputDebounceTimer = null;
+  }
+  activeTradeSession = null;
+  isTradeCompleting = false;
+  isTradeRequestBusy = false;
+  closeTradeBallPickerModal();
+  closeTradeWantPickerModal();
+  if (tradeRoomModal) tradeRoomModal.classList.add('hidden');
+  if (playSound) playErrorSound(profile.volume);
+  if (notifyMessage) {
+    showTradeFeedback(notifyMessage, true);
+    showAdminGrantToast(notifyMessage);
+  }
+  if (currentScreen === 'trade') {
+    renderTradeOnlineList();
+  }
+}
+
+function handleTradeCompletedEvent(session) {
+  if (!session || completedTradeSessionIds.has(session.tradeId)) return;
+  completedTradeSessionIds.add(session.tradeId);
+
+  const { self, partner } = getTradeSelfAndPartner(session);
+  if (self && partner) {
+    profile = applyTradeSwapForSelf(
+      profile,
+      self.offer,
+      partner.offer,
+      partner.offer?.ballLevels || {}
+    );
+    saveProfile(profile);
+    renderHud();
+    if (currentScreen === 'equip') renderEquipScreen();
+    syncSelfTradeMeta();
+    syncCurrentPartyMemberProfile();
+  }
+  closeActiveTradeRoom({ playSound: false });
+  playVictoryFanfare(profile.volume);
+  showTradeFeedback('🎉 トレードが成立しました！');
+  showAdminGrantToast('🤝 トレードが成立しました！');
+  if (currentScreen === 'trade') {
+    renderTradePlaza();
+  }
+}
+
+function buildSelfTradeBallLevelsMap(ballsList) {
+  const map = {};
+  for (const bId of ballsList || []) {
+    map[bId] = Math.max(1, Math.floor(Number(profile.ballLevels?.[bId]) || 1));
+  }
+  return map;
+}
+
+function openTradeBallPickerModal() {
+  if (!activeTradeSession || !tradeBallPickerModal || !tradeBallPickerGrid) return;
+  const { self, partner } = getTradeSelfAndPartner(activeTradeSession);
+  if (!self || !partner) return;
+
+  const currentBalls = Array.isArray(self.offer?.balls) ? [...self.offer.balls] : [];
+  const usedCounts = {};
+  for (const id of currentBalls) {
+    usedCounts[id] = (usedCounts[id] || 0) + 1;
+  }
+
+  tradeBallPickerGrid.innerHTML = '';
+  const ownedIds = (profile.ownedBalls || []).filter((id) => !isClonedBallId(id));
+
+  ownedIds.forEach((ballId) => {
+    const spec = resolveBallSpec(ballId, BALL_CATALOG);
+    if (!spec) return;
+    const totalOwned = Math.max(1, Math.floor(Number(profile.ballCounts?.[ballId]) || 1));
+    const available = totalOwned - (usedCounts[ballId] || 0);
+    if (available <= 0) return;
+
+    const partnerCanReceive = canPartnerReceiveBallSpec(partner, spec);
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `trade-pick-ball-card ${partnerCanReceive ? '' : 'is-disabled'}`;
+    card.disabled = !partnerCanReceive;
+
+    const rarityInfo = RARITY_STYLES[spec.rarity] || RARITY_STYLES.common;
+    card.innerHTML = `
+      <div class="card-thumb">${spec.svg || ''}</div>
+      <div class="card-name">${spec.name}</div>
+      <span class="card-badge" style="background:${rarityInfo.cardBg || '#e2e8f0'};">残${available}・Lv.${profile.ballLevels?.[ballId] || 1}</span>
+      ${partnerCanReceive ? '' : '<span class="card-badge" style="background:#fee2e2;color:#b91c1c;">相手上限</span>'}
+    `;
+
+    if (partnerCanReceive) {
+      card.addEventListener('click', () => {
+        if (!activeTradeSession || currentBalls.length >= MAX_TRADE_BALLS) return;
+        playClickSound(profile.volume);
+        const nextBalls = [...currentBalls, ballId].slice(0, MAX_TRADE_BALLS);
+        const nextCoins = Math.min(Number(profile.coins) || 0, Number(self.offer?.coins) || 0);
+        closeTradeBallPickerModal();
+        updateTradeOffer({
+          tradeId: activeTradeSession.tradeId,
+          offer: {
+            balls: nextBalls,
+            coins: nextCoins,
+            ballLevels: buildSelfTradeBallLevelsMap(nextBalls),
+          },
+        }).then((res) => {
+          if (res.ok && res.data?.session) {
+            handleTradeSessionSync(res.data.session);
+          }
+        }).catch(() => {});
+      });
+    }
+
+    tradeBallPickerGrid.appendChild(card);
+  });
+
+  if (tradeBallPickerGrid.children.length === 0) {
+    const empty = document.createElement('div');
+    empty.style.gridColumn = '1 / -1';
+    empty.style.textAlign = 'center';
+    empty.style.padding = '24px';
+    empty.style.fontWeight = '800';
+    empty.style.color = '#64748b';
+    empty.textContent = '追加できる通常ボールがありません（複製ボールは不可）。';
+    tradeBallPickerGrid.appendChild(empty);
+  }
+
+  playOpenSound(profile.volume);
+  tradeBallPickerModal.classList.remove('hidden');
+}
+
+function openTradeWantPickerModal() {
+  if (!activeTradeSession || !tradeWantPickerModal || !tradeWantPickerGrid) return;
+  tradeWantPickerGrid.innerHTML = '';
+  Object.values(BALL_CATALOG).forEach((ball) => {
+    if (!ball || !ball.id) return;
+    const rarityInfo = RARITY_STYLES[ball.rarity] || RARITY_STYLES.common;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'trade-pick-ball-card';
+    card.innerHTML = `
+      <div class="card-thumb">${ball.svg || ''}</div>
+      <div class="card-name">${ball.name}</div>
+      <span class="card-badge" style="background:${rarityInfo.cardBg || '#e2e8f0'};">${rarityInfo.label}</span>
+    `;
+    card.addEventListener('click', () => {
+      if (!activeTradeSession) return;
+      playClickSound(profile.volume);
+      closeTradeWantPickerModal();
+      updateTradeOffer({
+        tradeId: activeTradeSession.tradeId,
+        presetMessage: `🎯 I want ${ball.name}!`,
+      }).then((res) => {
+        if (res.ok && res.data?.session) {
+          handleTradeSessionSync(res.data.session);
+        }
+      }).catch(() => {});
+    });
+    tradeWantPickerGrid.appendChild(card);
+  });
+  playOpenSound(profile.volume);
+  tradeWantPickerModal.classList.remove('hidden');
+}
+
+if (tradeRequestAcceptBtn) {
+  tradeRequestAcceptBtn.addEventListener('click', async () => {
+    const req = pendingTradeRequest;
+    if (!req) return;
+    playClickSound(profile.volume);
+    dismissPendingTradeRequestBanner(false);
+    try {
+      const res = await respondTradeRequest({
+        tradeId: req.tradeId,
+        accepted: true,
+        block5m: false,
+        responderName: profile.username,
+        responderHighestRarity: getPlayerHighestRarity(profile, BALL_CATALOG),
+        responderRarityCounts: getAllRarityCounts(profile, BALL_CATALOG),
+      });
+      if (res.ok && res.data?.session) {
+        handleTradeSessionSync(res.data.session);
+      } else if (!res.ok) {
+        playErrorSound(profile.volume);
+        showAdminGrantToast(res.data?.error || 'トレードの開始に失敗しました。');
+      }
+    } catch {
+      playErrorSound(profile.volume);
+    }
+  });
+}
+
+if (tradeRequestDeclineBtn) {
+  tradeRequestDeclineBtn.addEventListener('click', () => {
+    playClickSound(profile.volume);
+    dismissPendingTradeRequestBanner(true, false);
+  });
+}
+
+if (tradeRequestBlock5mBtn) {
+  tradeRequestBlock5mBtn.addEventListener('click', () => {
+    const req = pendingTradeRequest;
+    playErrorSound(profile.volume);
+    if (req?.senderId) {
+      tradeMuteMap = addMuteTradeSender(req.senderId, tradeMuteMap, 5 * 60 * 1000);
+      saveTradeMutesToStorage();
+    }
+    dismissPendingTradeRequestBanner(true, true);
+    showAdminGrantToast(`${req?.senderName || '相手'}さんからのリクエストを5分間拒否しました`);
+    if (currentScreen === 'trade') renderTradeOnlineList();
+  });
+}
+
+if (tradeSelfSlotsEl) {
+  tradeSelfSlotsEl.querySelectorAll('.trade-slot-interactive').forEach((slotEl) => {
+    slotEl.addEventListener('click', () => {
+      if (!activeTradeSession) return;
+      const idx = Number(slotEl.dataset.slotIndex) || 0;
+      const { self } = getTradeSelfAndPartner(activeTradeSession);
+      const currentBalls = Array.isArray(self?.offer?.balls) ? [...self.offer.balls] : [];
+      if (idx < currentBalls.length && currentBalls[idx]) {
+        playClickSound(profile.volume);
+        currentBalls.splice(idx, 1);
+        const nextCoins = Math.min(Number(profile.coins) || 0, Number(self?.offer?.coins) || 0);
+        updateTradeOffer({
+          tradeId: activeTradeSession.tradeId,
+          offer: {
+            balls: currentBalls,
+            coins: nextCoins,
+            ballLevels: buildSelfTradeBallLevelsMap(currentBalls),
+          },
+        }).then((res) => {
+          if (res.ok && res.data?.session) handleTradeSessionSync(res.data.session);
+        }).catch(() => {});
+      } else if (currentBalls.length < MAX_TRADE_BALLS) {
+        openTradeBallPickerModal(idx);
+      }
+    });
+  });
+}
+
+if (tradeSelfCoinsInput) {
+  tradeSelfCoinsInput.addEventListener('input', () => {
+    if (!activeTradeSession) return;
+    const maxCoins = Math.max(0, Math.floor(Number(profile.coins) || 0));
+    let val = Math.max(0, Math.floor(Number(tradeSelfCoinsInput.value) || 0));
+    if (val > maxCoins) {
+      val = maxCoins;
+      tradeSelfCoinsInput.value = String(val);
+    }
+    if (tradeCoinInputDebounceTimer) clearTimeout(tradeCoinInputDebounceTimer);
+    tradeCoinInputDebounceTimer = setTimeout(() => {
+      if (!activeTradeSession) return;
+      const { self } = getTradeSelfAndPartner(activeTradeSession);
+      const currentBalls = Array.isArray(self?.offer?.balls) ? [...self.offer.balls] : [];
+      updateTradeOffer({
+        tradeId: activeTradeSession.tradeId,
+        offer: {
+          balls: currentBalls,
+          coins: val,
+          ballLevels: buildSelfTradeBallLevelsMap(currentBalls),
+        },
+      }).then((res) => {
+        if (res.ok && res.data?.session) handleTradeSessionSync(res.data.session);
+      }).catch(() => {});
+    }, 120);
+  });
+}
+
+tradePresetButtons.forEach((btn) => {
+  const presetKey = btn.dataset.tradePreset;
+  if (!presetKey) return;
+  btn.addEventListener('click', () => {
+    if (!activeTradeSession) return;
+    playClickSound(profile.volume);
+    const labelMap = {
+      add: '➕ add (もっと増やして)',
+      remove: '➖ remove (減らして)',
+      what: '❓ what (何が欲しい？)',
+    };
+    updateTradeOffer({
+      tradeId: activeTradeSession.tradeId,
+      presetMessage: labelMap[presetKey] || presetKey,
+    }).then((res) => {
+      if (res.ok && res.data?.session) handleTradeSessionSync(res.data.session);
+    }).catch(() => {});
+  });
+});
+
+if (tradePresetWantBtn) {
+  tradePresetWantBtn.addEventListener('click', openTradeWantPickerModal);
+}
+
+if (tradeAcceptBtn) {
+  tradeAcceptBtn.addEventListener('click', () => {
+    if (!activeTradeSession) return;
+    playClickSound(profile.volume);
+    const { self } = getTradeSelfAndPartner(activeTradeSession);
+    updateTradeOffer({
+      tradeId: activeTradeSession.tradeId,
+      ready: !self?.ready,
+    }).then((res) => {
+      if (res.ok && res.data?.session) handleTradeSessionSync(res.data.session);
+    }).catch(() => {});
+  });
+}
+
+if (tradeDeclineBtn) {
+  tradeDeclineBtn.addEventListener('click', () => {
+    if (!activeTradeSession) return;
+    const tid = activeTradeSession.tradeId;
+    cancelTradeSession({ tradeId: tid }).catch(() => {});
+    closeActiveTradeRoom({ playSound: true, notifyMessage: 'トレードをキャンセルしました。' });
+  });
+}
+
+if (tradeBallPickerCloseBtn) {
+  tradeBallPickerCloseBtn.addEventListener('click', () => {
+    playClickSound(profile.volume);
+    closeTradeBallPickerModal();
+  });
+}
+if (tradeBallPickerModal) {
+  tradeBallPickerModal.addEventListener('click', (e) => {
+    if (e.target === tradeBallPickerModal) closeTradeBallPickerModal();
+  });
+}
+if (tradeWantPickerCloseBtn) {
+  tradeWantPickerCloseBtn.addEventListener('click', () => {
+    playClickSound(profile.volume);
+    closeTradeWantPickerModal();
+  });
+}
+if (tradeWantPickerModal) {
+  tradeWantPickerModal.addEventListener('click', (e) => {
+    if (e.target === tradeWantPickerModal) closeTradeWantPickerModal();
+  });
+}
+
 // Initialize
 checkInitialPlayerBan();
 buildEditorDOM();
@@ -11702,6 +13044,7 @@ if (savedBattleOnLoad) {
   openBattleResumeModal(savedBattleOnLoad);
 }
 ensureFirebase().catch(() => {});
+ensurePartyStreamConnected();
 cleanupStaleStaticPartyOnBoot().catch(() => {});
 startAdminCommandsSubscription().catch(() => {});
 refreshEndlessLeaderboardFromServer().catch(() => {});

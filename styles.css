@@ -467,6 +467,11 @@ body {
   color: #ffffff;
 }
 
+.menu-btn-trade {
+  background-color: #10b981;
+  color: #ffffff;
+}
+
 .menu-btn-equip {
   background-color: #28c76f;
   color: #000000;
@@ -1091,6 +1096,16 @@ body {
   box-shadow:
     0 0 24px rgba(250, 204, 21, 1),
     0 0 44px rgba(253, 224, 71, 0.9);
+}
+
+.battle-laser-beam-purple {
+  height: 24px;
+  margin-top: -12px;
+  background: linear-gradient(90deg, rgba(168, 85, 247, 0.98), rgba(216, 180, 254, 0.98), rgba(255, 255, 255, 0.95));
+  border: 2.5px solid #3b0764;
+  box-shadow:
+    0 0 20px rgba(168, 85, 247, 0.98),
+    0 0 38px rgba(147, 51, 234, 0.85);
 }
 
 .battle-iron-spike-fx {
@@ -2031,6 +2046,14 @@ body {
 
 .battle-impact-burst-yellow-laser {
   filter: drop-shadow(0 0 14px rgba(250, 204, 21, 0.98));
+}
+
+.battle-impact-burst-purple-laser {
+  filter: drop-shadow(0 0 14px rgba(168, 85, 247, 0.98));
+}
+
+.battle-impact-burst-poison {
+  filter: drop-shadow(0 0 12px rgba(147, 51, 234, 0.95));
 }
 
 .battle-impact-burst-parry {
@@ -8229,6 +8252,30 @@ body {
   filter: drop-shadow(0 0 10px rgba(239, 68, 68, 0.75));
 }
 
+.battle-chip-clock {
+  background-color: #fef08a;
+  color: #854d0e;
+  border-color: #ca8a04;
+}
+
+.battle-chip-grassland {
+  background-color: #dcfce7;
+  color: #166534;
+  border-color: #22c55e;
+}
+
+.battle-chip-poison {
+  background-color: #f3e8ff;
+  color: #6b21a8;
+  border-color: #a855f7;
+}
+
+.battle-float-poison {
+  color: #c084fc;
+  background-color: #3b0764;
+  border-color: #7e22ce;
+}
+
 /* =========================================================================
    Party Chat Section & Hide/Show Toggle
    ========================================================================= */
@@ -8472,3 +8519,762 @@ body {
 
 
 
+/* =========================================================================
+   Christmas Battle Background & Poison / Craft Styles
+   ========================================================================= */
+.app-shell[data-theme='christmas'].is-battle-active {
+  background: linear-gradient(180deg, #091e3e 0%, #1e3a8a 50%, #2563eb 100%) !important;
+}
+
+.app-shell[data-theme='christmas'].is-battle-active .battle-sky {
+  background: linear-gradient(180deg, #081b36 0%, #17336b 55%, #1d4ed8 100%) !important;
+}
+
+.app-shell[data-theme='christmas'].is-battle-active .christmas-snow-layer {
+  opacity: 0.85 !important;
+}
+
+/* Hide classic horizon building blocks in Christmas mode */
+.app-shell[data-theme='christmas'].is-battle-active .battle-horizon-blocks {
+  display: none !important;
+}
+
+/* Christmas Horizon Pine Trees */
+.battle-christmas-horizon-trees {
+  display: none;
+}
+
+.app-shell[data-theme='christmas'].is-battle-active .battle-christmas-horizon-trees {
+  display: flex !important;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  justify-content: space-around;
+  align-items: flex-end;
+  pointer-events: none;
+  z-index: 2;
+  padding: 0 3%;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.35));
+}
+
+.battle-christmas-horizon-trees .tree-item {
+  display: flex;
+  align-items: flex-end;
+  opacity: 0.96;
+}
+
+.battle-christmas-horizon-trees .horizon-tree-svg {
+  width: auto;
+  max-height: 68px;
+  overflow: visible;
+}
+
+/* Christmas battle ground: Snowy lawn (道路ではなく雪の芝生) */
+.app-shell[data-theme='christmas'].is-battle-active .battle-road-dashes {
+  display: none !important;
+}
+
+.app-shell[data-theme='christmas'].is-battle-active .battle-ground {
+  position: relative;
+  background:
+    radial-gradient(circle at 12% 0, #ffffff 16px, transparent 17px),
+    radial-gradient(circle at 32% 0, #ffffff 20px, transparent 21px),
+    radial-gradient(circle at 55% 0, #ffffff 18px, transparent 19px),
+    radial-gradient(circle at 78% 0, #ffffff 22px, transparent 23px),
+    radial-gradient(circle at 94% 0, #ffffff 15px, transparent 16px),
+    linear-gradient(180deg, #ffffff 0px, #e2e8f0 10px, #16a34a 20px, #15803d 42px, #14532d 100%) !important;
+  border-top: 6px solid #ffffff !important;
+  box-shadow: inset 0 6px 12px rgba(255, 255, 255, 0.95), inset 0 -4px 10px rgba(0, 0, 0, 0.4) !important;
+}
+
+.app-shell[data-theme='christmas'].is-battle-active .battle-ground::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 12px;
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.9) 0px,
+    rgba(255, 255, 255, 0.9) 20px,
+    rgba(220, 252, 231, 0.6) 20px,
+    rgba(220, 252, 231, 0.6) 36px
+  );
+  border-radius: 0 0 12px 12px;
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+/* Poison status styling */
+.battle-unit-poisoned {
+  filter: drop-shadow(0 0 8px rgba(168, 85, 247, 0.85));
+}
+
+.battle-unit-poisoned .ball-vector-svg {
+  animation: poisonPulse 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes poisonPulse {
+  0% { filter: brightness(1) drop-shadow(0 0 2px #c084fc); }
+  100% { filter: brightness(1.2) drop-shadow(0 0 8px #9333ea); }
+}
+
+/* =========================================================================
+   Trade Plaza & Real-Time Trading Room Styles
+   ========================================================================= */
+/* Top-Left Floating Trade Request Banner (Yellow) */
+.trade-request-banner {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  z-index: 1000;
+  max-width: 330px;
+  animation: slideDownIn 0.25s ease-out;
+}
+
+@keyframes slideDownIn {
+  from { transform: translateY(-30px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.trade-request-box {
+  background: #fef08a;
+  border: 4px solid #000000;
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: 0 8px 0 #000000, 0 12px 24px rgba(0, 0, 0, 0.4);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #0f172a;
+}
+
+.trade-request-badge-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.trade-request-pill {
+  background: #eab308;
+  color: #000000;
+  font-size: 11px;
+  font-weight: 900;
+  padding: 2px 8px;
+  border: 2px solid #000000;
+  border-radius: 999px;
+}
+
+.trade-request-timer {
+  font-size: 11px;
+  font-weight: 900;
+  color: #b45309;
+}
+
+.trade-request-msg {
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.trade-request-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.trade-req-btn {
+  flex: 1;
+  font-size: 11px !important;
+  padding: 6px 4px !important;
+}
+
+/* Trade Stage (Trade Plaza) */
+.trade-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  flex: 1;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.trade-board {
+  width: 100%;
+  max-width: 820px;
+  background: #f8fafc;
+  border: 4px solid #000000;
+  border-radius: 16px;
+  box-shadow: 0 10px 0 #000000;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: 88vh;
+  overflow-y: auto;
+}
+
+.trade-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.trade-title {
+  font-size: 24px;
+  font-weight: 900;
+  margin: 0;
+  color: #0f172a;
+  text-align: center;
+  flex: 1;
+}
+
+.trade-subtitle {
+  font-size: 13px;
+  font-weight: 800;
+  color: #64748b;
+  text-align: center;
+  margin: 4px 0 0 0;
+}
+
+.trade-plaza-content {
+  background: #ffffff;
+  border: 3px solid #000000;
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 360px;
+}
+
+.trade-online-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 2px solid #e2e8f0;
+  padding-bottom: 8px;
+  font-weight: 900;
+  font-size: 14px;
+}
+
+.trade-online-count {
+  background: #22c55e;
+  color: #ffffff;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.trade-online-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  max-height: 400px;
+}
+
+.trade-empty-online {
+  text-align: center;
+  color: #94a3b8;
+  font-size: 14px;
+  font-weight: 800;
+  padding: 40px 16px;
+}
+
+.trade-player-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: #f1f5f9;
+  border: 2px solid #000000;
+  border-radius: 10px;
+  gap: 12px;
+}
+
+.trade-player-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.trade-player-avatar {
+  width: 36px;
+  height: 36px;
+  border: 2px solid #000000;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.trade-player-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.trade-player-name {
+  font-size: 14px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.trade-player-rarity {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid #000000;
+  width: fit-content;
+}
+
+/* 2-Player Real-Time Trade Room Dialog */
+.trade-room-dialog {
+  width: 100%;
+  max-width: 900px;
+  background: #f8fafc;
+  border: 4px solid #000000;
+  border-radius: 16px;
+  box-shadow: 0 12px 0 #000000;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 94vh;
+  overflow-y: auto;
+}
+
+.trade-room-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.trade-room-tag {
+  background: #3b82f6;
+  color: #ffffff;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-weight: 900;
+  font-size: 12px;
+  border: 2px solid #000000;
+}
+
+.trade-countdown-banner {
+  background: #facc15;
+  border: 3px solid #000000;
+  border-radius: 10px;
+  padding: 10px 16px;
+  text-align: center;
+  animation: countdownPulse 0.5s ease-in-out infinite alternate;
+}
+
+@keyframes countdownPulse {
+  0% { transform: scale(0.99); background-color: #facc15; }
+  100% { transform: scale(1.01); background-color: #f59e0b; }
+}
+
+.trade-countdown-content {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.trade-board-layout {
+  display: grid;
+  grid-template-columns: 1fr 48px 1fr;
+  gap: 12px;
+  align-items: stretch;
+}
+
+@media (max-width: 768px) {
+  .trade-board-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.trade-side-panel {
+  background: #ffffff;
+  border: 3px solid #000000;
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: relative;
+}
+
+.trade-side-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 2px solid #e2e8f0;
+  padding-bottom: 6px;
+}
+
+.trade-side-badge {
+  padding: 2px 8px;
+  border: 2px solid #000000;
+  border-radius: 6px;
+  font-weight: 900;
+  font-size: 11px;
+}
+
+.trade-badge-partner { background: #93c5fd; }
+.trade-badge-self { background: #86efac; }
+
+.trade-side-username {
+  font-size: 14px;
+  font-weight: 900;
+  color: #0f172a;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trade-rarity-pill {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #e2e8f0;
+  border: 1px solid #94a3b8;
+}
+
+.trade-speech-bubble {
+  background: #fef08a;
+  border: 2px solid #000000;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #0f172a;
+  position: relative;
+  animation: popIn 0.2s ease-out;
+}
+
+.trade-section-label {
+  font-size: 12px;
+  font-weight: 900;
+  color: #475569;
+}
+
+.trade-slots-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.trade-slot {
+  aspect-ratio: 1;
+  background: #f1f5f9;
+  border: 2.5px solid #000000;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  padding: 4px;
+  box-sizing: border-box;
+  transition: transform 0.1s ease, background 0.1s ease;
+}
+
+.trade-slot-interactive {
+  cursor: pointer;
+}
+
+.trade-slot-interactive:hover {
+  background: #e2e8f0;
+  transform: translateY(-2px);
+}
+
+.trade-slot-ball-svg {
+  width: 75%;
+  height: 75%;
+}
+
+.trade-slot-ball-name {
+  font-size: 9px;
+  font-weight: 900;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  width: 100%;
+}
+
+.trade-coin-display-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #f8fafc;
+  border: 2px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.trade-coin-input-row {
+  flex-wrap: wrap;
+}
+
+.trade-coin-input-field {
+  width: 100px;
+  padding: 4px 8px !important;
+  font-size: 13px !important;
+  font-weight: 900 !important;
+}
+
+.trade-coin-max-hint {
+  font-size: 11px;
+  font-weight: 800;
+  color: #64748b;
+}
+
+.trade-ready-badge {
+  text-align: center;
+  padding: 6px;
+  border: 2px solid #000000;
+  border-radius: 8px;
+  font-weight: 900;
+  font-size: 12px;
+}
+
+.trade-ready-badge.is-waiting {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.trade-ready-badge.is-ready {
+  background: #4ade80;
+  color: #064e3b;
+  box-shadow: 0 0 10px rgba(74, 222, 128, 0.6);
+}
+
+.trade-divider-col {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.trade-swap-arrow {
+  font-size: 28px;
+  font-weight: 900;
+  color: #475569;
+}
+
+.trade-quick-chat-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  background: #ffffff;
+  border: 3px solid #000000;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.trade-quick-chat-title {
+  font-size: 12px;
+  font-weight: 900;
+  color: #334155;
+}
+
+.trade-quick-chat-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1;
+}
+
+.trade-preset-action {
+  font-size: 11px !important;
+  padding: 4px 8px !important;
+}
+
+.trade-modal-footer {
+  display: flex;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.trade-footer-btn {
+  flex: 1;
+  font-size: 16px !important;
+  padding: 12px 16px !important;
+}
+
+/* Trade Picker Dialogs */
+.trade-picker-dialog {
+  width: 100%;
+  max-width: 600px;
+  background: #f8fafc;
+  border: 4px solid #000000;
+  border-radius: 14px;
+  box-shadow: 0 10px 0 #000000;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 80vh;
+}
+
+.trade-picker-notice {
+  font-size: 11px;
+  font-weight: 800;
+  color: #dc2626;
+  margin: 0;
+}
+
+.trade-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 10px;
+  overflow-y: auto;
+  max-height: 55vh;
+  padding: 4px;
+}
+
+.trade-pick-ball-card {
+  background: #ffffff;
+  border: 2px solid #000000;
+  border-radius: 8px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.1s ease;
+}
+
+.trade-pick-ball-card:hover:not(.is-disabled) {
+  transform: translateY(-2px);
+  background: #fef08a;
+}
+
+.trade-pick-ball-card.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  background: #f1f5f9;
+}
+
+.trade-pick-ball-card .card-thumb {
+  width: 44px;
+  height: 44px;
+}
+
+.trade-pick-ball-card .card-name {
+  font-size: 11px;
+  font-weight: 900;
+  text-align: center;
+  color: #0f172a;
+}
+
+.trade-pick-ball-card .card-badge {
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 4px;
+  border: 1px solid #000000;
+}
+
+/* Battle Party Chat Floating Panel */
+.battle-party-chat-panel {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  width: 300px;
+  max-width: calc(100vw - 32px);
+  background: rgba(15, 23, 42, 0.94);
+  border: 3px solid #000000;
+  border-radius: 12px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  backdrop-filter: blur(6px);
+}
+
+.battle-party-chat-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #1e293b;
+  border-bottom: 2px solid #000000;
+  color: #ffffff;
+  font-weight: 900;
+  font-size: 13px;
+}
+
+.battle-party-chat-title {
+  flex: 1;
+}
+
+.battle-party-chat-unread {
+  background: #ef4444;
+  color: #fff;
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-weight: 900;
+}
+
+.battle-party-chat-toggle {
+  font-size: 11px !important;
+  padding: 2px 8px !important;
+  min-height: 24px !important;
+}
+
+.battle-party-chat-body {
+  display: flex;
+  flex-direction: column;
+  height: 180px;
+  background: rgba(15, 23, 42, 0.88);
+}
+
+.battle-party-chat-body.hidden {
+  display: none !important;
+}
+
+.battle-party-chat-msgs {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.battle-party-chat-form {
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  background: #1e293b;
+  border-top: 2px solid #000000;
+}
+
+.battle-party-chat-input {
+  flex: 1;
+  font-size: 12px !important;
+  padding: 6px 10px !important;
+  background: #ffffff !important;
+  color: #000000 !important;
+  border: 2px solid #000000 !important;
+  border-radius: 6px !important;
+}

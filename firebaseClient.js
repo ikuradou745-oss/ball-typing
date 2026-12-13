@@ -1405,6 +1405,105 @@ export async function subscribePresence(onRecords, onError) {
 }
 
 // =========================================================================
+// Real-Time 2-Player Trading Client Methods
+// =========================================================================
+export async function syncTradeClientMeta({
+  username,
+  highestRarity,
+  rarityCounts,
+  tradeRequestsEnabled = true,
+  partyInvitesEnabled = true,
+} = {}) {
+  const mode = await ensurePartyBackendMode();
+  if (mode !== 'server') return { ok: false };
+  return callPartyApi('/api/trade/meta', 'POST', {
+    visitorId: getOrCreateClientPresenceId(),
+    username: String(username || 'プレイヤー').slice(0, 20),
+    highestRarity: String(highestRarity || 'common'),
+    rarityCounts: rarityCounts && typeof rarityCounts === 'object' ? rarityCounts : {},
+    tradeRequestsEnabled: Boolean(tradeRequestsEnabled),
+    partyInvitesEnabled: Boolean(partyInvitesEnabled),
+  });
+}
+
+export async function fetchTradeOnlinePlayers() {
+  const mode = await ensurePartyBackendMode();
+  if (mode !== 'server') {
+    return { ok: true, data: { ok: true, players: [] } };
+  }
+  const selfClientId = encodeURIComponent(getPartyClientId());
+  const selfVisitorId = encodeURIComponent(getOrCreateClientPresenceId());
+  return callPartyApi(
+    `/api/trade/online?excludeClientId=${selfClientId}&excludeVisitorId=${selfVisitorId}`,
+    'GET'
+  );
+}
+
+export async function sendTradeRequest({ targetId, senderName, senderHighestRarity, senderRarityCounts }) {
+  const selfId = getPartyClientId();
+  const payload = {
+    senderId: selfId,
+    senderName: String(senderName || 'プレイヤー').slice(0, 20),
+    senderHighestRarity: String(senderHighestRarity || 'common'),
+    senderRarityCounts: senderRarityCounts && typeof senderRarityCounts === 'object' ? senderRarityCounts : {},
+    targetId: String(targetId || ''),
+  };
+  return callPartyApi('/api/trade/request', 'POST', payload);
+}
+
+export async function respondTradeRequest({
+  tradeId,
+  accepted,
+  block5m,
+  responderName,
+  responderHighestRarity,
+  responderRarityCounts,
+}) {
+  const selfId = getPartyClientId();
+  const payload = {
+    tradeId: String(tradeId || ''),
+    responderId: selfId,
+    responderName: String(responderName || 'プレイヤー').slice(0, 20),
+    responderHighestRarity: String(responderHighestRarity || 'common'),
+    responderRarityCounts:
+      responderRarityCounts && typeof responderRarityCounts === 'object' ? responderRarityCounts : {},
+    accepted: Boolean(accepted),
+    block5m: Boolean(block5m),
+  };
+  return callPartyApi('/api/trade/respond', 'POST', payload);
+}
+
+export async function updateTradeOffer({ tradeId, offer, ready, presetMessage }) {
+  const selfId = getPartyClientId();
+  const payload = {
+    tradeId: String(tradeId || ''),
+    clientId: selfId,
+    ...(offer ? { offer } : {}),
+    ...(typeof ready === 'boolean' ? { ready } : {}),
+    ...(typeof presetMessage === 'string' ? { presetMessage } : {}),
+  };
+  return callPartyApi('/api/trade/update', 'POST', payload);
+}
+
+export async function cancelTradeSession({ tradeId }) {
+  const selfId = getPartyClientId();
+  const payload = {
+    tradeId: String(tradeId || ''),
+    clientId: selfId,
+  };
+  return callPartyApi('/api/trade/cancel', 'POST', payload);
+}
+
+export async function completeTradeSession({ tradeId }) {
+  const selfId = getPartyClientId();
+  const payload = {
+    tradeId: String(tradeId || ''),
+    clientId: selfId,
+  };
+  return callPartyApi('/api/trade/complete', 'POST', payload);
+}
+
+// =========================================================================
 // Party Mode Real-Time Stream & API Client (Server SSE + Static Firestore)
 // =========================================================================
 const PARTY_TAB_PROFILE_STORAGE = 'ball_typing_party_tab_profile_v1';
@@ -1421,7 +1520,12 @@ let staticLobbyUnsubscribe = null;
 let staticRoomUnsubscribe = null;
 let staticRoomChatUnsubscribe = null;
 const seenStaticChatIds = new Set();
+const staticChatHistoryByRoom = new Map();
 let activeStaticRoomId = '';
+
+export function getBufferedStaticPartyChat(roomId) {
+  return staticChatHistoryByRoom.get(roomId) || [];
+}
 let cachedActiveStaticRoomRaw = null;
 const lastHandledStaticSeqByRoom = new Map();
 const minAcceptedSeqByRoom = new Map();
@@ -1610,6 +1714,18 @@ function processActiveStaticRoomSnapshot(rawDoc) {
     return;
   }
 
+  if (evType === 'party_clock_alarm' && normalizedWithBattle?.battle) {
+    emitStaticPartyEvent({
+      type: 'party_clock_alarm',
+      roomId: rawDoc.roomId,
+      battleId: lastEvent.battleId,
+      actorMemberId: lastEvent.actorMemberId,
+      actorName: lastEvent.actorName || 'メンバー',
+      battle: normalizedWithBattle.battle,
+    });
+    return;
+  }
+
   if (evType === 'party_battle_aborted') {
     emitStaticPartyEvent({
       type: 'party_battle_aborted',
@@ -1701,6 +1817,7 @@ async function startStaticRoomListener(roomId, initialRawDoc = null) {
         });
         msgs.sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0));
         const recent = msgs.slice(-PARTY_CHAT_HISTORY_LIMIT);
+        staticChatHistoryByRoom.set(roomId, recent);
         for (const msg of recent) {
           if (seenStaticChatIds.has(msg.msgId)) continue;
           seenStaticChatIds.add(msg.msgId);
@@ -1849,10 +1966,19 @@ export function connectPartyStream(onEvent) {
         if (partyStreamDisposed) return;
         const clientId = getPartyClientId();
         const tabProfileKey = getPartyTabProfileKey();
+        const visitorId = getOrCreateClientPresenceId();
+        const username = knownPresenceUsernameFallback();
         try {
-          const url = `/api/party/stream?clientId=${encodeURIComponent(clientId)}&tabProfileKey=${encodeURIComponent(tabProfileKey)}`;
+          const url = `/api/party/stream?clientId=${encodeURIComponent(clientId)}&tabProfileKey=${encodeURIComponent(tabProfileKey)}&visitorId=${encodeURIComponent(visitorId)}&username=${encodeURIComponent(username)}`;
           const es = new EventSource(url);
           partyEventSource = es;
+          es.onopen = () => {
+            if (typeof partyEventCallback === 'function') {
+              try {
+                partyEventCallback({ type: 'stream_connected' });
+              } catch {}
+            }
+          };
           es.onmessage = (evt) => {
             if (!evt.data) return;
             try {
@@ -2639,6 +2765,71 @@ export async function submitPartyMistake(roomId, payload) {
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `partyRooms/${cleanRoomId}`);
+  }
+}
+
+function applyStaticBattleClockAlarm(rawDoc, { clientId, battleId }) {
+  if (!rawDoc || !rawDoc.battle || rawDoc.battle.status !== 'active') {
+    return { ok: true, alreadyResolved: true };
+  }
+  const battle = rawDoc.battle;
+  if (battleId && battle.battleId !== battleId) {
+    return { ok: true, alreadyResolved: true, battle };
+  }
+  const enemyFront = Array.isArray(battle.enemyTeam) ? battle.enemyTeam.find((u) => u && !u.dead) : null;
+  if (enemyFront) {
+    enemyFront.stunTurns = Math.max(Number(enemyFront.stunTurns) || 0, 1);
+    enemyFront.atkDebuffTurns = Math.max(Number(enemyFront.atkDebuffTurns) || 0, 2);
+    enemyFront.atkMultiplier = Math.min(Number(enemyFront.atkMultiplier) || 1, 0.6);
+  }
+  return { ok: true, battle };
+}
+
+export async function submitPartyClockAlarm(roomId, payload) {
+  const mode = await ensurePartyBackendMode();
+  if (mode === 'server') {
+    const res = await callPartyApi(
+      `/api/party/rooms/${encodeURIComponent(roomId)}/battle/clock-alarm`,
+      'POST',
+      payload
+    );
+    if (res.backendAvailable) return res;
+  }
+
+  const cleanRoomId = sanitizePartyTokenId(roomId);
+  const clientId = getPartyClientId();
+  try {
+    const { db } = await ensureFirebase();
+    const roomRef = doc(db, 'partyRooms', cleanRoomId);
+    const txOutcome = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) {
+        return { ok: false, error: '部屋が存在しません。' };
+      }
+      const res = applyStaticBattleClockAlarm(snap.data(), {
+        clientId,
+        battleId: payload?.battleId,
+      });
+      if (!res.ok) return res;
+      tx.update(roomRef, {
+        battle: res.battle,
+        eventSeq: (Number(snap.data().eventSeq) || 0) + 1,
+        lastEvent: {
+          type: 'party_clock_alarm',
+          battleId: payload?.battleId,
+          actorMemberId: clientId,
+          createdAtMs: Date.now(),
+        },
+      });
+      return res;
+    });
+    return {
+      ok: Boolean(txOutcome.ok),
+      data: txOutcome,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `partyRooms/${cleanRoomId}`);
+    return { ok: false, error: '通信エラーが発生しました。' };
   }
 }
 

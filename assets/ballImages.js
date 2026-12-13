@@ -1173,6 +1173,97 @@ export const BALL_CATALOG = {
     ability: '先頭で攻撃する2ターンに1度、自分のプレゼントボックスを敵先頭1体に投げつけ、以下のいずれかのデバフを重複付与する（攻撃力-10%・最大-50% / 受けるダメージ+10%・最大+50% / 攻撃ミス率35%・重複ごとに+5%最大75%）。自身が死亡すると付与したデバフは全て消滅する。',
     svg: createUpgradedTitanPresentBallSvg(),
   },
+  titan_sponge_ball: {
+    id: 'titan_sponge_ball',
+    name: 'タイタンスポンジボール',
+    rarity: 'legend',
+    level: 1,
+    hp: 24,
+    atk: 3.6,
+    attributes: [],
+    piercing: false,
+    isPhysical: true,
+    abilityTitle: '特殊能力',
+    ability: '死亡時、最大HPの25%を残してもう一度復活できます。',
+    svg: `
+      <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+        <circle cx="32" cy="32" r="27" fill="#EAB308" stroke="#000000" stroke-width="4" />
+        <path d="M10 38 A24 24 0 0 0 54 38 A26 22 0 0 1 10 38 Z" fill="#854D0E" opacity="0.55" />
+        <circle cx="27" cy="25" r="17" fill="#FEF08A" opacity="0.48" />
+        <path d="M22 20 L42 20 M22 32 L42 32 M22 44 L42 44" stroke="#713F12" stroke-width="3" stroke-linecap="round" />
+        <ellipse cx="21" cy="15.5" rx="7" ry="3.6" transform="rotate(-26 21 15.5)" fill="#FFFFFF" opacity="0.85" />
+      </svg>
+    `.trim(),
+  },
+  clock_ball: {
+    id: 'clock_ball',
+    name: 'クロックボール',
+    rarity: 'legend',
+    level: 1,
+    hp: 32,
+    atk: 1.6,
+    attributes: [],
+    piercing: false,
+    isPhysical: true,
+    abilityTitle: '特殊能力',
+    ability: '文字を1文字打つごとにタイマーが1メモリずつ動き、24メモリ動いたら爆音アラームが鳴り敵を1ターンスタンと敵の攻撃力を2ターン60%にします。',
+    svg: `
+      <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+        <circle cx="32" cy="32" r="27" fill="#F8FAFC" stroke="#000000" stroke-width="4" />
+        <circle cx="32" cy="32" r="22" fill="#E2E8F0" stroke="#000000" stroke-width="2.5" />
+        <circle cx="32" cy="32" r="3.5" fill="#0F172A" />
+        <path d="M32 32 L32 16 M32 32 L44 32" stroke="#0F172A" stroke-width="3" stroke-linecap="round" />
+        <polygon points="32,7 34,12 30,12" fill="#EF4444" stroke="#000000" stroke-width="1.5" />
+        <ellipse cx="21" cy="15.5" rx="6.5" ry="3" transform="rotate(-25 21 15.5)" fill="#FFFFFF" opacity="0.9" />
+      </svg>
+    `.trim(),
+  },
+  fire_ball: {
+    id: 'fire_ball',
+    name: 'ファイアーボール',
+    rarity: 'legend',
+    level: 1,
+    hp: 28,
+    atk: 4,
+    attributes: [],
+    piercing: false,
+    isPhysical: true,
+    abilityTitle: '特殊能力',
+    ability: '5ターンに一度、相手を2ターン燃やします。そして12ターンに一度敵全体2ターン燃やします。',
+    svg: `
+      <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+        <circle cx="32" cy="34" r="25" fill="#EF4444" stroke="#000000" stroke-width="4" />
+        <path d="M10 38 A23 23 0 0 0 54 38 A24 20 0 0 1 10 38 Z" fill="#991B1B" opacity="0.6" />
+        <path d="M32 10 Q40 22 36 34 Q45 28 42 42 Q32 50 22 42 Q19 28 28 34 Q24 22 32 10 Z" fill="#F97316" stroke="#000000" stroke-width="2.6" stroke-linejoin="round" />
+        <path d="M32 20 Q37 28 34 38 Q39 34 37 42 Q32 46 27 42 Q25 34 30 38 Q27 28 32 20 Z" fill="#FACC15" stroke="#000000" stroke-width="1.8" stroke-linejoin="round" />
+        <ellipse cx="20" cy="22" rx="4.5" ry="2" transform="rotate(-26 20 22)" fill="#FFFFFF" opacity="0.8" />
+      </svg>
+    `.trim(),
+  },
+  purple_laser_ball: {
+    id: 'purple_laser_ball',
+    name: 'パープルレーザーボール',
+    rarity: 'legend',
+    level: 1,
+    hp: 21,
+    atk: 2.2,
+    attributes: ['貫通'],
+    piercing: true,
+    isPhysical: false,
+    abilityTitle: '特殊能力（属性：貫通）',
+    ability: '攻撃を与えたら、敵のボールを毒状態にします。重ねがけが可能で、2回目は1.5倍、3回目は2倍、4回目は2.5倍、5回目は3倍のダメージの毒を盛れます（最大3倍まで）。',
+    svg: `
+      <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+        <circle cx="32" cy="32" r="27" fill="#A855F7" stroke="#000000" stroke-width="4" />
+        <path d="M10 38 A24 24 0 0 0 54 38 A26 22 0 0 1 10 38 Z" fill="#6B21A8" opacity="0.6" />
+        <circle cx="32" cy="32" r="19" fill="#D8B4FE" opacity="0.48" />
+        <circle cx="32" cy="32" r="13" fill="#1E1B4B" stroke="#000000" stroke-width="2.5" />
+        <circle cx="32" cy="32" r="8.5" fill="#C084FC" stroke="#F3E8FF" stroke-width="2" />
+        <path d="M7 32 L18 32 M46 32 L57 32" stroke="#E9D5FF" stroke-width="4" stroke-linecap="round" />
+        <ellipse cx="20" cy="15" rx="6.8" ry="3.2" transform="rotate(-25 20 15)" fill="#FFFFFF" opacity="0.86" />
+      </svg>
+    `.trim(),
+  },
 };
 
 export function getCatalogBallsByRarity(rarity) {

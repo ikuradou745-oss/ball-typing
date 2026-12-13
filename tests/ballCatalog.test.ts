@@ -494,10 +494,14 @@ test('legend rarity registers iron_ball, yellow_laser_ball, and frost_ball with 
   const legends = getCatalogBallsByRarity('legend').map((b) => b.id).sort();
   assert.deepEqual(legends, [
     'blizzard_ball',
+    'clock_ball',
+    'fire_ball',
     'frost_ball',
     'iron_ball',
     'present_elf_ball',
+    'purple_laser_ball',
     'santa_ball',
+    'titan_sponge_ball',
     'yellow_laser_ball',
   ]);
 });

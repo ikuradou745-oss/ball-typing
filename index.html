@@ -232,6 +232,9 @@
           <button id="open-shop-btn" type="button" class="arcade-btn menu-btn menu-btn-shop" data-menu-btn>
             <span class="arcade-outline-white">ショップ</span>
           </button>
+          <button id="open-trade-btn" type="button" class="arcade-btn menu-btn menu-btn-trade">
+            <span class="arcade-outline-white">トレード</span>
+          </button>
           <button id="open-equip-btn" type="button" class="arcade-btn menu-btn menu-btn-equip">
             装備
           </button>
@@ -755,8 +758,61 @@
         </div>
       </main>
 
+      <!-- Trade Plaza Screen Stage -->
+      <main id="trade-screen" class="trade-stage hidden" aria-label="トレード広場">
+        <div class="arcade-card trade-board">
+          <div class="trade-header">
+            <div class="trade-header-row">
+              <button id="trade-back-btn" type="button" class="arcade-btn-sm btn-yellow trade-back-btn">
+                ← 戻る
+              </button>
+              <h1 class="trade-title arcade-outline-white">🤝 トレード広場</h1>
+              <button id="trade-refresh-btn" type="button" class="arcade-btn-sm btn-blue trade-refresh-btn">
+                🔄 更新
+              </button>
+            </div>
+            <p class="trade-subtitle">オンラインのプレイヤーにトレードリクエストを送ろう！</p>
+          </div>
+          <p id="trade-status-msg" class="equip-feedback hidden" role="status" aria-live="polite"></p>
+          <div class="trade-plaza-content">
+            <div class="trade-online-header">
+              <span class="trade-online-title">🟢 オンラインプレイヤー一覧</span>
+              <span id="trade-online-count" class="trade-online-count">0人</span>
+            </div>
+            <div id="trade-online-list" class="trade-online-list" role="list">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+        </div>
+      </main>
+
       <!-- Battle Screen -->
       <main id="battle-screen" class="battle-screen hidden" aria-label="バトル画面">
+        <!-- Battle Party Chat Floating Panel (When in Party Battle) -->
+        <div id="battle-party-chat-panel" class="battle-party-chat-panel hidden" aria-label="バトル中パーティーチャット">
+          <div class="battle-party-chat-header">
+            <span class="battle-party-chat-icon">💬</span>
+            <span class="battle-party-chat-title">パーティーチャット</span>
+            <span id="battle-party-chat-unread" class="battle-party-chat-unread hidden">新着</span>
+            <button id="battle-party-chat-toggle" type="button" class="arcade-btn-sm battle-party-chat-toggle">
+              非表示
+            </button>
+          </div>
+          <div id="battle-party-chat-body" class="battle-party-chat-body">
+            <div id="battle-party-chat-msgs" class="battle-party-chat-msgs" role="log" aria-live="polite"></div>
+            <form id="battle-party-chat-form" class="battle-party-chat-form">
+              <input
+                id="battle-party-chat-input"
+                type="text"
+                class="arcade-input battle-party-chat-input"
+                placeholder="メッセージを入力..."
+                maxlength="80"
+                autocomplete="off"
+              />
+              <button type="submit" class="arcade-btn-sm btn-green">送信</button>
+            </form>
+          </div>
+        </div>
         <!-- Top White Bar: Typing Prompt + Speed Toggle (No back button during battle) -->
         <div class="battle-top-bar">
           <div class="battle-top-left" aria-hidden="true"></div>
@@ -862,6 +918,90 @@
               <span class="hblock hblock-purple"></span>
               <span class="hblock hblock-green"></span>
               <span class="hblock hblock-yellow"></span>
+            </div>
+
+            <!-- Christmas Horizon Trees (Shown in Christmas UI instead of building blocks) -->
+            <div class="battle-christmas-horizon-trees" aria-hidden="true">
+              <div class="tree-item tree-1">
+                <svg viewBox="0 0 40 60" class="horizon-tree-svg">
+                  <polygon points="20,2 10,22 30,22" fill="#15803d" />
+                  <path d="M10,22 Q20,18 30,22" fill="#ffffff" />
+                  <polygon points="20,16 6,38 34,38" fill="#166534" />
+                  <path d="M6,38 Q20,34 34,38" fill="#ffffff" />
+                  <polygon points="20,30 2,54 38,54" fill="#14532d" />
+                  <path d="M2,54 Q20,50 38,54" fill="#ffffff" />
+                  <rect x="17" y="54" width="6" height="6" fill="#78350f" />
+                  <polygon points="20,0 22,6 28,6 23,10 25,16 20,12 15,16 17,10 12,6 18,6" fill="#facc15" />
+                  <circle cx="16" cy="20" r="2" fill="#ef4444" />
+                  <circle cx="24" cy="30" r="2" fill="#38bdf8" />
+                  <circle cx="14" cy="42" r="2.2" fill="#f59e0b" />
+                  <circle cx="26" cy="48" r="2.2" fill="#ec4899" />
+                </svg>
+              </div>
+              <div class="tree-item tree-2">
+                <svg viewBox="0 0 50 75" class="horizon-tree-svg">
+                  <polygon points="25,2 12,26 38,26" fill="#15803d" />
+                  <path d="M12,26 Q25,22 38,26" fill="#ffffff" />
+                  <polygon points="25,18 7,46 43,46" fill="#166534" />
+                  <path d="M7,46 Q25,41 43,46" fill="#ffffff" />
+                  <polygon points="25,36 2,68 48,68" fill="#14532d" />
+                  <path d="M2,68 Q25,62 48,68" fill="#ffffff" />
+                  <rect x="21" y="68" width="8" height="7" fill="#78350f" />
+                  <polygon points="25,0 27,6 33,6 28,10 30,16 25,12 20,16 22,10 17,6 23,6" fill="#facc15" />
+                  <circle cx="20" cy="24" r="2.2" fill="#e11d48" />
+                  <circle cx="30" cy="36" r="2.5" fill="#facc15" />
+                  <circle cx="16" cy="52" r="2.5" fill="#06b6d4" />
+                  <circle cx="34" cy="58" r="2.5" fill="#a855f7" />
+                </svg>
+              </div>
+              <div class="tree-item tree-3">
+                <svg viewBox="0 0 36 52" class="horizon-tree-svg">
+                  <polygon points="18,2 9,18 27,18" fill="#15803d" />
+                  <path d="M9,18 Q18,15 27,18" fill="#ffffff" />
+                  <polygon points="18,14 5,34 31,34" fill="#166534" />
+                  <path d="M5,34 Q18,30 31,34" fill="#ffffff" />
+                  <polygon points="18,28 2,47 34,47" fill="#14532d" />
+                  <path d="M2,47 Q18,43 34,47" fill="#ffffff" />
+                  <rect x="15" y="47" width="6" height="5" fill="#78350f" />
+                  <polygon points="18,0 20,5 25,5 21,8 23,13 18,10 13,13 15,8 11,5 16,5" fill="#facc15" />
+                  <circle cx="15" cy="18" r="1.8" fill="#f43f5e" />
+                  <circle cx="22" cy="28" r="2" fill="#38bdf8" />
+                  <circle cx="12" cy="38" r="2" fill="#fbbf24" />
+                  <circle cx="24" cy="42" r="2" fill="#10b981" />
+                </svg>
+              </div>
+              <div class="tree-item tree-4">
+                <svg viewBox="0 0 44 65" class="horizon-tree-svg">
+                  <polygon points="22,2 11,24 33,24" fill="#15803d" />
+                  <path d="M11,24 Q22,20 33,24" fill="#ffffff" />
+                  <polygon points="22,17 6,42 38,42" fill="#166534" />
+                  <path d="M6,42 Q22,37 38,42" fill="#ffffff" />
+                  <polygon points="22,33 2,59 42,59" fill="#14532d" />
+                  <path d="M2,59 Q22,54 42,59" fill="#ffffff" />
+                  <rect x="19" y="59" width="6" height="6" fill="#78350f" />
+                  <polygon points="22,0 24,6 30,6 25,10 27,15 22,12 17,15 19,10 14,6 20,6" fill="#facc15" />
+                  <circle cx="18" cy="22" r="2" fill="#f59e0b" />
+                  <circle cx="27" cy="34" r="2.2" fill="#ec4899" />
+                  <circle cx="15" cy="48" r="2.5" fill="#38bdf8" />
+                  <circle cx="29" cy="54" r="2.2" fill="#ef4444" />
+                </svg>
+              </div>
+              <div class="tree-item tree-5">
+                <svg viewBox="0 0 38 56" class="horizon-tree-svg">
+                  <polygon points="19,2 10,20 28,20" fill="#15803d" />
+                  <path d="M10,20 Q19,17 28,20" fill="#ffffff" />
+                  <polygon points="19,15 6,36 32,36" fill="#166534" />
+                  <path d="M6,36 Q19,32 32,36" fill="#ffffff" />
+                  <polygon points="19,28 2,50 36,50" fill="#14532d" />
+                  <path d="M2,50 Q19,46 36,50" fill="#ffffff" />
+                  <rect x="16" y="50" width="6" height="6" fill="#78350f" />
+                  <polygon points="19,0 21,5 26,5 22,9 24,14 19,11 14,14 16,9 12,5 17,5" fill="#facc15" />
+                  <circle cx="16" cy="18" r="2" fill="#38bdf8" />
+                  <circle cx="23" cy="28" r="2.2" fill="#ef4444" />
+                  <circle cx="13" cy="40" r="2.2" fill="#facc15" />
+                  <circle cx="25" cy="44" r="2" fill="#a855f7" />
+                </svg>
+              </div>
             </div>
 
             <div id="battle-fx-layer" class="battle-fx-layer" aria-hidden="true"></div>
@@ -1184,6 +1324,42 @@
                     ☀️ 元のスタイル
                   </button>
                 </div>
+              </div>
+            </div>
+
+            <div class="panel-box setting-toggle-box">
+              <div class="setting-row-between">
+                <div class="setting-info-col">
+                  <span class="volume-label">パーティー招待の受信</span>
+                  <span class="setting-sub-desc">他のプレイヤーからのパーティー招待通知を受け取るかどうかを設定します</span>
+                </div>
+                <button
+                  id="party-invites-toggle"
+                  type="button"
+                  role="switch"
+                  aria-checked="true"
+                  class="arcade-btn-sm setting-switch-btn"
+                >
+                  ON
+                </button>
+              </div>
+            </div>
+
+            <div class="panel-box setting-toggle-box">
+              <div class="setting-row-between">
+                <div class="setting-info-col">
+                  <span class="volume-label">トレードリクエストの受信</span>
+                  <span class="setting-sub-desc">他のプレイヤーからのトレード申請通知を受け取るかどうかを設定します</span>
+                </div>
+                <button
+                  id="trade-requests-toggle"
+                  type="button"
+                  role="switch"
+                  aria-checked="true"
+                  class="arcade-btn-sm setting-switch-btn"
+                >
+                  ON
+                </button>
               </div>
             </div>
           </div>
@@ -2498,6 +2674,173 @@
             閉じる
           </button>
         </div>
+      </div>
+    </div>
+
+    <!-- Top-Left Floating Trade Request Banner (Yellow, arcade border) -->
+    <aside id="trade-request-banner" class="trade-request-banner hidden" role="alert" aria-live="assertive">
+      <div class="trade-request-box">
+        <div class="trade-request-badge-row">
+          <span class="trade-request-pill">🤝 トレードリクエスト</span>
+          <span id="trade-request-timer" class="trade-request-timer">20s</span>
+        </div>
+        <p class="trade-request-msg">
+          <strong id="trade-request-sender-name">プレイヤー</strong> さんからトレード申請が届きました！
+        </p>
+        <div class="trade-request-actions">
+          <button id="trade-request-accept-btn" type="button" class="arcade-btn-sm btn-green trade-req-btn">許可</button>
+          <button id="trade-request-decline-btn" type="button" class="arcade-btn-sm btn-danger trade-req-btn">拒否</button>
+          <button id="trade-request-block5m-btn" type="button" class="arcade-btn-sm btn-gray trade-req-btn" title="このプレイヤーからのトレード申請を5分間拒否">5分間拒否</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Real-time 2-Player Trade Room Modal -->
+    <div
+      id="trade-room-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="trade-room-title"
+    >
+      <div class="arcade-card trade-room-dialog">
+        <div class="modal-header modal-header-between trade-room-topbar">
+          <h2 id="trade-room-title" class="modal-title arcade-outline-white">🤝 リアルタイムトレード</h2>
+          <div id="trade-room-session-status" class="trade-room-tag">トレード中</div>
+        </div>
+
+        <!-- 5-Second Countdown Banner -->
+        <div id="trade-countdown-banner" class="trade-countdown-banner hidden">
+          <div class="trade-countdown-content">
+            <span class="trade-countdown-icon">⏳</span>
+            <span class="trade-countdown-text">トレード成立まで <strong id="trade-countdown-seconds">5</strong> 秒...</span>
+          </div>
+        </div>
+
+        <div class="trade-board-layout">
+          <!-- Left: Partner (相手) -->
+          <div class="trade-side-panel trade-side-partner">
+            <div class="trade-side-head">
+              <span class="trade-side-badge trade-badge-partner">相手</span>
+              <span id="trade-partner-name" class="trade-side-username">相手プレイヤー</span>
+              <span id="trade-partner-rarity-pill" class="trade-rarity-pill">最高: -</span>
+            </div>
+            <!-- Partner Bubble -->
+            <div id="trade-partner-bubble" class="trade-speech-bubble hidden"></div>
+            <!-- 4 Offered Slots -->
+            <div class="trade-section-label">提示キャラ (最大4体)</div>
+            <div id="trade-partner-slots" class="trade-slots-row">
+              <div class="trade-slot trade-slot-empty"></div>
+              <div class="trade-slot trade-slot-empty"></div>
+              <div class="trade-slot trade-slot-empty"></div>
+              <div class="trade-slot trade-slot-empty"></div>
+            </div>
+            <!-- Partner Coins -->
+            <div class="trade-coin-display-row">
+              <span class="trade-coin-ico">💰</span>
+              <span class="trade-coin-lbl">提示コイン:</span>
+              <span id="trade-partner-coins-val" class="trade-coin-val">0</span>
+            </div>
+            <!-- Partner Ready Status -->
+            <div id="trade-partner-ready-badge" class="trade-ready-badge is-waiting">🤔 考慮中</div>
+          </div>
+
+          <!-- Trade Divider / Direction -->
+          <div class="trade-divider-col">
+            <span class="trade-swap-arrow">⇄</span>
+          </div>
+
+          <!-- Right: Self (自分) -->
+          <div class="trade-side-panel trade-side-self">
+            <div class="trade-side-head">
+              <span class="trade-side-badge trade-badge-self">自分</span>
+              <span id="trade-self-name" class="trade-side-username">あなた</span>
+              <span id="trade-self-rarity-pill" class="trade-rarity-pill">最高: -</span>
+            </div>
+            <!-- Self Bubble -->
+            <div id="trade-self-bubble" class="trade-speech-bubble hidden"></div>
+            <!-- 4 Offered Slots -->
+            <div class="trade-section-label">提示キャラ (タップして選択/解除)</div>
+            <div id="trade-self-slots" class="trade-slots-row">
+              <div class="trade-slot trade-slot-empty trade-slot-interactive" data-slot-index="0"></div>
+              <div class="trade-slot trade-slot-empty trade-slot-interactive" data-slot-index="1"></div>
+              <div class="trade-slot trade-slot-empty trade-slot-interactive" data-slot-index="2"></div>
+              <div class="trade-slot trade-slot-empty trade-slot-interactive" data-slot-index="3"></div>
+            </div>
+            <!-- Self Coins Input -->
+            <div class="trade-coin-display-row trade-coin-input-row">
+              <span class="trade-coin-ico">💰</span>
+              <label for="trade-self-coins-input" class="trade-coin-lbl">提示コイン:</label>
+              <input
+                id="trade-self-coins-input"
+                type="number"
+                min="0"
+                step="100"
+                value="0"
+                class="arcade-input trade-coin-input-field"
+              />
+              <span id="trade-self-coin-balance" class="trade-coin-max-hint">/ 所持 0</span>
+            </div>
+            <!-- Self Ready Status -->
+            <div id="trade-self-ready-badge" class="trade-ready-badge is-waiting">🤔 考慮中</div>
+          </div>
+        </div>
+
+        <!-- Quick Chat Preset Row -->
+        <div class="trade-quick-chat-row">
+          <span class="trade-quick-chat-title">クイックメッセージ:</span>
+          <div class="trade-quick-chat-buttons">
+            <button type="button" class="arcade-btn-sm trade-preset-action" data-trade-preset="add">➕ add</button>
+            <button type="button" class="arcade-btn-sm trade-preset-action" data-trade-preset="remove">➖ remove</button>
+            <button type="button" class="arcade-btn-sm trade-preset-action" data-trade-preset="what">❓ what</button>
+            <button id="trade-preset-want-btn" type="button" class="arcade-btn-sm btn-gold trade-preset-action">🎯 I want 〇〇</button>
+          </div>
+        </div>
+
+        <!-- Trade Modal Footer Buttons -->
+        <div class="trade-modal-footer">
+          <button id="trade-decline-btn" type="button" class="arcade-btn btn-danger trade-footer-btn">
+            ❌ 拒否
+          </button>
+          <button id="trade-accept-btn" type="button" class="arcade-btn btn-green trade-footer-btn">
+            ✅ 許可
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Trade Ball Select Modal (Pick ball from self inventory) -->
+    <div
+      id="trade-ball-picker-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="trade-ball-picker-title"
+    >
+      <div class="arcade-card trade-picker-dialog">
+        <div class="modal-header modal-header-between">
+          <h3 id="trade-ball-picker-title" class="modal-title arcade-outline-white">提示するボールを選択</h3>
+          <button id="trade-ball-picker-close-btn" type="button" class="arcade-btn-sm btn-close-x" aria-label="閉じる">✕</button>
+        </div>
+        <p class="trade-picker-notice">※ 複製ボールや相手の最高レアリティ（10体未満）を超えるボールは提示できません。</p>
+        <div id="trade-ball-picker-grid" class="trade-picker-grid"></div>
+      </div>
+    </div>
+
+    <!-- Trade "I want 〇〇" Select Modal -->
+    <div
+      id="trade-want-picker-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="trade-want-picker-title"
+    >
+      <div class="arcade-card trade-picker-dialog">
+        <div class="modal-header modal-header-between">
+          <h3 id="trade-want-picker-title" class="modal-title arcade-outline-white">欲しいボールを選択</h3>
+          <button id="trade-want-picker-close-btn" type="button" class="arcade-btn-sm btn-close-x" aria-label="閉じる">✕</button>
+        </div>
+        <div id="trade-want-picker-grid" class="trade-picker-grid"></div>
       </div>
     </div>
 

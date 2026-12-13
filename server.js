@@ -43,6 +43,17 @@ import {
   getJstSaturdayWeekKey,
   normalizeEndlessScoreDoc,
 } from './lib/endlessHelpers.js';
+import {
+  MAX_TRADE_BALLS,
+  TRADE_COUNTDOWN_SECONDS,
+  TRADE_PRESET_MESSAGES,
+  RARITY_RANK,
+  getPlayerHighestRarity,
+  canPlayerReceiveRarity,
+  validateBallForTrade,
+  isTradeBlockedForSender,
+  addMuteTradeSender,
+} from './lib/tradeHelpers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1018,11 +1029,32 @@ function sendSsePayload(streamEntry, payload) {
   }
 }
 
+function findPartyStreamById(idOrVisitorId) {
+  if (!idOrVisitorId) return null;
+  const direct = partyStreams.get(idOrVisitorId);
+  if (direct) return direct;
+  for (const entry of partyStreams.values()) {
+    if (entry.visitorId && entry.visitorId === idOrVisitorId) {
+      return entry;
+    }
+  }
+  return null;
+}
+
 function sendPartyEventToClient(clientId, payload) {
   const entry = partyStreams.get(clientId);
   if (entry) {
     sendSsePayload(entry, payload);
+    return true;
   }
+  let sent = false;
+  for (const candidate of partyStreams.values()) {
+    if (candidate.visitorId && candidate.visitorId === clientId) {
+      sendSsePayload(candidate, payload);
+      sent = true;
+    }
+  }
+  return sent;
 }
 
 function broadcastToRoom(room, payload, excludeMemberId = '') {
@@ -1187,6 +1219,9 @@ function removeClientFromAnyParty(clientId, { tabProfileKey = '', targetRoomId =
 app.get('/api/party/stream', (req, res) => {
   const clientId = sanitizeClientTokenId(String(req.query.clientId || ''));
   const tabProfileKey = sanitizeClientTokenId(String(req.query.tabProfileKey || ''));
+  const visitorId = sanitizeClientTokenId(String(req.query.visitorId || ''));
+  const username = sanitizePresenceUsername(String(req.query.username || ''));
+  const highestRarity = String(req.query.highestRarity || 'common');
   if (!clientId) {
     res.status(400).json({ ok: false, error: 'clientIdが必要です。' });
     return;
@@ -1228,6 +1263,13 @@ app.get('/api/party/stream', (req, res) => {
     res,
     clientId,
     tabProfileKey,
+    visitorId: visitorId || existingStream?.visitorId || '',
+    username: username || existingStream?.username || 'プレイヤー',
+    highestRarity: existingStream?.highestRarity || highestRarity || 'common',
+    rarityCounts: existingStream?.rarityCounts || {},
+    tradeRequestsEnabled: existingStream ? existingStream.tradeRequestsEnabled !== false : true,
+    partyInvitesEnabled: existingStream ? existingStream.partyInvitesEnabled !== false : true,
+    isAdminVerified: existingStream?.isAdminVerified || false,
     keepAliveTimer,
     connectedAt: Date.now(),
   };
@@ -1851,6 +1893,43 @@ app.post('/api/party/rooms/:roomId/battle/word', (req, res) => {
   });
 });
 
+app.post('/api/party/rooms/:roomId/battle/clock-alarm', (req, res) => {
+  const roomId = sanitizeClientTokenId(req.params.roomId);
+  const room = roomId ? partyRooms.get(roomId) : null;
+  if (!room || room.status !== 'in_battle' || !room.battle || room.battle.status !== 'active') {
+    res.status(409).json({ ok: false, error: '戦闘中ではありません。' });
+    return;
+  }
+  const body = req.body || {};
+  const clientId = sanitizeClientTokenId(body.clientId);
+  const member = room.members.find((m) => m.memberId === clientId);
+  if (!member) {
+    res.status(403).json({ ok: false, error: 'パーティーメンバーではありません。' });
+    return;
+  }
+  const battleId = sanitizeClientTokenId(body.battleId);
+  if (battleId !== room.battle.battleId) {
+    res.json({ ok: true, alreadyResolved: true });
+    return;
+  }
+  const enemyFront = room.battle.enemyTeam.find((u) => u && !u.dead);
+  if (enemyFront) {
+    enemyFront.stunTurns = Math.max(Number(enemyFront.stunTurns) || 0, 1);
+    enemyFront.atkDebuffTurns = Math.max(Number(enemyFront.atkDebuffTurns) || 0, 2);
+    enemyFront.atkMultiplier = Math.min(Number(enemyFront.atkMultiplier) || 1, 0.6);
+  }
+  const alarmPayload = {
+    type: 'party_clock_alarm',
+    roomId,
+    battleId: room.battle.battleId,
+    actorMemberId: member.memberId,
+    actorName: member.username,
+    battle: structuredClone(room.battle),
+  };
+  broadcastToRoom(room, alarmPayload);
+  res.json({ ok: true, battle: room.battle });
+});
+
 app.post('/api/party/rooms/:roomId/battle/mistake', (req, res) => {
   const roomId = sanitizeClientTokenId(req.params.roomId);
   const room = roomId ? partyRooms.get(roomId) : null;
@@ -1907,6 +1986,352 @@ app.post('/api/party/rooms/:roomId/battle/mistake', (req, res) => {
   }
 
   res.json({ ok: true, triggered: true, ended: penaltyRes.ended, mistakePayload });
+});
+
+// =========================================================================
+// Real-Time 2-Player Trading System API
+// =========================================================================
+const tradeSessions = new Map();
+const pendingTradeRequests = new Map();
+const clientTradeMuteMap = new Map(); // targetClientId -> Map<senderClientId, expiryTimestamp>
+
+function isClientMutedForTrade(targetId, senderId) {
+  const mutes = clientTradeMuteMap.get(targetId);
+  if (!mutes) return false;
+  const expiry = mutes.get(senderId);
+  if (!expiry) return false;
+  if (Date.now() >= expiry) {
+    mutes.delete(senderId);
+    return false;
+  }
+  return true;
+}
+
+function muteTradeSenderForClient(targetId, senderId, durationMs = 300000) {
+  let mutes = clientTradeMuteMap.get(targetId);
+  if (!mutes) {
+    mutes = new Map();
+    clientTradeMuteMap.set(targetId, mutes);
+  }
+  mutes.set(senderId, Date.now() + durationMs);
+}
+
+app.post('/api/trade/meta', async (req, res) => {
+  const body = req.body || {};
+  const clientId = sanitizeClientTokenId(body.clientId);
+  if (!clientId) {
+    res.status(400).json({ ok: false, error: 'clientIdが必要です。' });
+    return;
+  }
+  const entry = partyStreams.get(clientId);
+  const isAdminVerified = await isAdminRequestAsync(req);
+  if (entry) {
+    if (body.visitorId) entry.visitorId = sanitizeClientTokenId(body.visitorId) || entry.visitorId;
+    if (typeof body.username === 'string') entry.username = sanitizePresenceUsername(body.username);
+    if (typeof body.highestRarity === 'string' && RARITY_RANK[body.highestRarity] !== undefined) {
+      entry.highestRarity = body.highestRarity;
+    }
+    if (body.rarityCounts && typeof body.rarityCounts === 'object') {
+      const cleanCounts = {};
+      for (const r of Object.keys(RARITY_RANK)) {
+        cleanCounts[r] = Math.max(0, Math.floor(Number(body.rarityCounts[r]) || 0));
+      }
+      entry.rarityCounts = cleanCounts;
+    }
+    if (typeof body.tradeRequestsEnabled === 'boolean') {
+      entry.tradeRequestsEnabled = body.tradeRequestsEnabled;
+    }
+    if (typeof body.partyInvitesEnabled === 'boolean') {
+      entry.partyInvitesEnabled = body.partyInvitesEnabled;
+    }
+    entry.isAdminVerified = isAdminVerified;
+  }
+  res.json({ ok: true });
+});
+
+app.get('/api/trade/online', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const excludeClientId = sanitizeClientTokenId(String(req.query.excludeClientId || ''));
+  const excludeVisitorId = sanitizeClientTokenId(String(req.query.excludeVisitorId || ''));
+  const players = [];
+  for (const entry of partyStreams.values()) {
+    if (!entry || !entry.res || entry.res.writableEnded) continue;
+    if (excludeClientId && entry.clientId === excludeClientId) continue;
+    if (excludeVisitorId && entry.visitorId && entry.visitorId === excludeVisitorId) continue;
+    players.push({
+      clientId: entry.clientId,
+      visitorId: entry.visitorId || '',
+      username: entry.username || 'プレイヤー',
+      isAdminVerified: Boolean(entry.isAdminVerified),
+      highestRarity: entry.highestRarity || 'common',
+      rarityCounts: entry.rarityCounts || {},
+      tradeRequestsEnabled: entry.tradeRequestsEnabled !== false,
+      partyInvitesEnabled: entry.partyInvitesEnabled !== false,
+    });
+  }
+  res.json({ ok: true, players });
+});
+
+app.post('/api/trade/request', (req, res) => {
+  const body = req.body || {};
+  const senderId = sanitizeClientTokenId(body.senderId);
+  const rawTargetId = sanitizeClientTokenId(body.targetId);
+  if (!senderId || !rawTargetId || senderId === rawTargetId) {
+    res.status(400).json({ ok: false, error: 'トレード相手の指定が不正です。' });
+    return;
+  }
+  const targetStream = findPartyStreamById(rawTargetId);
+  if (!targetStream || targetStream.res?.writableEnded) {
+    res.status(404).json({ ok: false, error: '相手が現在オフラインです。' });
+    return;
+  }
+  const targetId = targetStream.clientId;
+  if (targetId === senderId) {
+    res.status(400).json({ ok: false, error: '自分自身には申請できません。' });
+    return;
+  }
+  if (targetStream.tradeRequestsEnabled === false) {
+    res.status(403).json({ ok: false, error: '相手はトレードリクエストの受信をOFFにしています。' });
+    return;
+  }
+  if (isClientMutedForTrade(targetId, senderId) || isClientMutedForTrade(rawTargetId, senderId)) {
+    res.status(403).json({ ok: false, error: 'このプレイヤーからのトレード申請は一時的にブロックされています。' });
+    return;
+  }
+  const tradeId = `tr_${crypto.randomUUID().slice(0, 10)}`;
+  const senderName = sanitizePresenceUsername(body.senderName);
+  const senderHighestRarity = String(body.senderHighestRarity || 'common');
+  const senderRarityCounts = body.senderRarityCounts && typeof body.senderRarityCounts === 'object' ? body.senderRarityCounts : {};
+  const requestEntry = {
+    tradeId,
+    senderId,
+    senderName,
+    senderHighestRarity,
+    senderRarityCounts,
+    targetId,
+    createdAtMs: Date.now(),
+    expiresAtMs: Date.now() + 25000,
+  };
+  pendingTradeRequests.set(tradeId, requestEntry);
+
+  sendPartyEventToClient(targetId, {
+    type: 'trade_request',
+    tradeId,
+    senderId,
+    senderName,
+    senderHighestRarity,
+    senderRarityCounts,
+    expiresAtMs: requestEntry.expiresAtMs,
+  });
+
+  res.json({ ok: true, tradeId });
+});
+
+app.post('/api/trade/respond', (req, res) => {
+  const body = req.body || {};
+  const tradeId = sanitizeClientTokenId(body.tradeId);
+  const responderId = sanitizeClientTokenId(body.responderId);
+  const responderName = sanitizePresenceUsername(body.responderName);
+  const responderHighestRarity = String(body.responderHighestRarity || 'common');
+  const responderRarityCounts = body.responderRarityCounts && typeof body.responderRarityCounts === 'object' ? body.responderRarityCounts : {};
+  const accepted = Boolean(body.accepted);
+  const block5m = Boolean(body.block5m);
+
+  const pending = tradeId ? pendingTradeRequests.get(tradeId) : null;
+  if (!pending) {
+    res.status(404).json({ ok: false, error: 'トレード申請が存在しないか期限切れです。' });
+    return;
+  }
+  if (pending.targetId !== responderId) {
+    res.status(403).json({ ok: false, error: 'このトレード申請の対象者ではありません。' });
+    return;
+  }
+  pendingTradeRequests.delete(tradeId);
+
+  if (block5m) {
+    muteTradeSenderForClient(responderId, pending.senderId, 300000);
+  }
+
+  if (!accepted) {
+    sendPartyEventToClient(pending.senderId, {
+      type: 'trade_request_declined',
+      tradeId,
+      reason: block5m ? 'blocked' : 'declined',
+      responderId,
+      responderName,
+    });
+    res.json({ ok: true, accepted: false });
+    return;
+  }
+
+  const session = {
+    tradeId,
+    status: 'trading', // 'trading' | 'countdown' | 'completed' | 'cancelled'
+    playerA: {
+      id: pending.senderId,
+      name: pending.senderName,
+      highestRarity: pending.senderHighestRarity,
+      rarityCounts: pending.senderRarityCounts || {},
+      offer: { balls: [], coins: 0, ballLevels: {} },
+      ready: false,
+      presetMessage: null,
+    },
+    playerB: {
+      id: responderId,
+      name: responderName,
+      highestRarity: responderHighestRarity,
+      rarityCounts: responderRarityCounts,
+      offer: { balls: [], coins: 0, ballLevels: {} },
+      ready: false,
+      presetMessage: null,
+    },
+    countdownEndsAt: null,
+    createdAtMs: Date.now(),
+  };
+  tradeSessions.set(tradeId, session);
+
+  const startPayload = {
+    type: 'trade_session_start',
+    tradeId,
+    session,
+  };
+  sendPartyEventToClient(session.playerA.id, startPayload);
+  sendPartyEventToClient(session.playerB.id, startPayload);
+
+  res.json({ ok: true, accepted: true, session });
+});
+
+app.post('/api/trade/update', (req, res) => {
+  const body = req.body || {};
+  const tradeId = sanitizeClientTokenId(body.tradeId);
+  const clientId = sanitizeClientTokenId(body.clientId);
+  const session = tradeId ? tradeSessions.get(tradeId) : null;
+  if (!session || session.status === 'cancelled' || session.status === 'completed') {
+    res.status(404).json({ ok: false, error: 'トレードセッションが存在しません。' });
+    return;
+  }
+
+  const isPlayerA = session.playerA.id === clientId;
+  const isPlayerB = session.playerB.id === clientId;
+  if (!isPlayerA && !isPlayerB) {
+    res.status(403).json({ ok: false, error: 'このトレードの参加者ではありません。' });
+    return;
+  }
+
+  const self = isPlayerA ? session.playerA : session.playerB;
+  const partner = isPlayerA ? session.playerB : session.playerA;
+
+  let offerChanged = false;
+  if (body.offer && typeof body.offer === 'object') {
+    const rawBalls = Array.isArray(body.offer.balls) ? body.offer.balls.slice(0, MAX_TRADE_BALLS) : self.offer.balls;
+    const sanitizedBalls = rawBalls.filter((b) => typeof b === 'string' && b && !b.includes('__clone'));
+    const sanitizedCoins = Math.max(0, Math.floor(Number(body.offer.coins) || 0));
+    const sanitizedBallLevels = {};
+    if (body.offer.ballLevels && typeof body.offer.ballLevels === 'object') {
+      for (const bId of sanitizedBalls) {
+        const lv = Math.max(1, Math.min(50, Math.floor(Number(body.offer.ballLevels[bId]) || 1)));
+        sanitizedBallLevels[bId] = lv;
+      }
+    }
+
+    const prevBallsKey = self.offer.balls.join(',');
+    const newBallsKey = sanitizedBalls.join(',');
+    if (prevBallsKey !== newBallsKey || self.offer.coins !== sanitizedCoins) {
+      offerChanged = true;
+    }
+    self.offer = {
+      balls: sanitizedBalls,
+      coins: sanitizedCoins,
+      ballLevels: sanitizedBallLevels,
+    };
+  }
+
+  if (body.presetMessage && typeof body.presetMessage === 'string') {
+    const cleanPreset = body.presetMessage.trim().slice(0, 60);
+    self.presetMessage = {
+      text: cleanPreset,
+      sentAtMs: Date.now(),
+    };
+  }
+
+  if (offerChanged) {
+    self.ready = false;
+    partner.ready = false;
+    if (session.status === 'countdown') {
+      session.status = 'trading';
+      session.countdownEndsAt = null;
+    }
+  } else if (typeof body.ready === 'boolean') {
+    self.ready = body.ready;
+    if (session.playerA.ready && session.playerB.ready) {
+      session.status = 'countdown';
+      session.countdownEndsAt = Date.now() + 5000;
+    } else {
+      if (session.status === 'countdown') {
+        session.status = 'trading';
+        session.countdownEndsAt = null;
+      }
+    }
+  }
+
+  const updatePayload = {
+    type: 'trade_session_update',
+    tradeId,
+    session,
+  };
+  sendPartyEventToClient(session.playerA.id, updatePayload);
+  sendPartyEventToClient(session.playerB.id, updatePayload);
+
+  res.json({ ok: true, session });
+});
+
+app.post('/api/trade/cancel', (req, res) => {
+  const body = req.body || {};
+  const tradeId = sanitizeClientTokenId(body.tradeId);
+  const clientId = sanitizeClientTokenId(body.clientId);
+  const session = tradeId ? tradeSessions.get(tradeId) : null;
+  if (session) {
+    session.status = 'cancelled';
+    const cancelPayload = {
+      type: 'trade_cancelled',
+      tradeId,
+      cancelledBy: clientId,
+    };
+    sendPartyEventToClient(session.playerA.id, cancelPayload);
+    sendPartyEventToClient(session.playerB.id, cancelPayload);
+    tradeSessions.delete(tradeId);
+  }
+  res.json({ ok: true });
+});
+
+app.post('/api/trade/complete', (req, res) => {
+  const body = req.body || {};
+  const tradeId = sanitizeClientTokenId(body.tradeId);
+  const session = tradeId ? tradeSessions.get(tradeId) : null;
+  if (!session) {
+    res.status(404).json({ ok: false, error: 'トレードセッションが存在しません。' });
+    return;
+  }
+  if (session.status === 'completed') {
+    res.json({ ok: true, session });
+    return;
+  }
+  if (session.status !== 'countdown' || !session.playerA.ready || !session.playerB.ready) {
+    res.status(400).json({ ok: false, error: '両プレイヤーの許可が揃っていません。' });
+    return;
+  }
+
+  session.status = 'completed';
+  const completePayload = {
+    type: 'trade_completed',
+    tradeId,
+    session,
+  };
+  sendPartyEventToClient(session.playerA.id, completePayload);
+  sendPartyEventToClient(session.playerB.id, completePayload);
+  tradeSessions.delete(tradeId);
+
+  res.json({ ok: true, session });
 });
 
 // =========================================================================
