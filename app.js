@@ -68,6 +68,7 @@ import {
   submitAdminCommandDocs,
   submitEndlessScore,
   submitPartyMistake,
+  submitPartySelfDestruct,
   submitPartyWordComplete,
   submitSurveyFeedback,
   subscribeAdminCommands,
@@ -180,9 +181,11 @@ import {
   consumePresentAtkBuff,
   createMiniRaidMinionUnitsData,
   doesFrontAbilitySkipAttack,
+  decodeInfinityToken,
   findFrontAttacker,
   findFrontTarget,
   findFrontTwoTargets,
+  formatAtkDisplay,
   formatStat,
   getAttackMultiHitCount,
   getEffectiveIncomingDamageMultiplier,
@@ -212,6 +215,7 @@ import {
   shouldTriggerChristmasLaser,
   shouldTriggerChristmasRaidBossAoe,
   shouldTriggerChristmasTreePresent,
+  shouldTriggerFirstAttackAoe,
   shouldTriggerIcicleAttack,
   shouldTriggerIronSpikes,
   shouldTriggerMagicianSpell,
@@ -279,6 +283,7 @@ import {
   getPartyHighestRarity,
   groupUnitsIntoRows,
   isPartyEndlessWaveUnlocked,
+  rehydrateBattleInfinityStats,
   resolveMemberHighestRarity,
   sanitizePartyChatMessage,
 } from './lib/partyHelpers.js';
@@ -996,6 +1001,7 @@ let partyFeedbackTimer = null;
 let partyAnimQueue = Promise.resolve();
 let lastHandledPartyRoundKey = '';
 let lastHandledPartyMistakeKey = '';
+let lastHandledPartySelfDestructKey = '';
 let partyTurnWatchdogTimer = null;
 let disconnectPartySse = null;
 let allEndlessScores = [];
@@ -1253,6 +1259,8 @@ const blizzardModeBtns = document.getElementById('blizzard-mode-btns');
 const blizzardModeAttackBtn = document.getElementById('blizzard-mode-attack-btn');
 const blizzardModeChargeBtn = document.getElementById('blizzard-mode-charge-btn');
 const blizzardStormReadyNote = document.getElementById('blizzard-storm-ready-note');
+const titanAdminSelfDestructPanel = document.getElementById('titan-admin-self-destruct-panel');
+const titanAdminSelfDestructBtn = document.getElementById('titan-admin-self-destruct-btn');
 const battleWaveBadge = document.getElementById('battle-wave-badge');
 const battleTurnBadge = document.getElementById('battle-turn-badge');
 const typingComboBadge = document.getElementById('typing-combo-badge');
@@ -1775,8 +1783,8 @@ function openBallDetailModal(ball) {
       ballDetailAttribute.classList.add('hidden');
     }
   }
-  ballDetailHp.textContent = String(displayBall.hp);
-  ballDetailAtk.textContent = String(displayBall.atk);
+  ballDetailHp.textContent = formatStat(displayBall.hp);
+  ballDetailAtk.textContent = formatAtkDisplay(displayBall.atk, displayBall);
   ballDetailAbilityTitle.textContent = displayBall.abilityTitle || '特殊能力';
   ballDetailAbilityDesc.textContent = displayBall.ability || '特殊能力なし';
 
@@ -1930,12 +1938,16 @@ function openBallLevelUpModal(ball) {
   }
 
   if (isMax) {
-    ballLevelupHp.textContent = String(leveledBall.hp);
-    ballLevelupAtk.textContent = String(leveledBall.atk);
+    ballLevelupHp.textContent = formatStat(leveledBall.hp);
+    ballLevelupAtk.textContent = formatAtkDisplay(leveledBall.atk, leveledBall);
   } else {
     const nextStats = computeScaledStatsForLevel(baseBall.hp, baseBall.atk, currentLv + 1);
-    ballLevelupHp.textContent = nextStats.hp !== leveledBall.hp ? `${leveledBall.hp} → ${nextStats.hp}` : String(leveledBall.hp);
-    ballLevelupAtk.textContent = nextStats.atk !== leveledBall.atk ? `${leveledBall.atk} → ${nextStats.atk}` : String(leveledBall.atk);
+    const curHpText = formatStat(leveledBall.hp);
+    const nextHpText = formatStat(nextStats.hp);
+    const curAtkText = formatAtkDisplay(leveledBall.atk, leveledBall);
+    const nextAtkText = formatAtkDisplay(nextStats.atk, { ...baseBall, level: nextStats.level });
+    ballLevelupHp.textContent = nextHpText !== curHpText ? `${curHpText} → ${nextHpText}` : curHpText;
+    ballLevelupAtk.textContent = nextAtkText !== curAtkText ? `${curAtkText} → ${nextAtkText}` : curAtkText;
   }
   ballLevelupCost.textContent = isMax ? 'MAX (Lv.50)' : `${cost.toLocaleString()} 🪙 (所持: ${(profile.coins || 0).toLocaleString()})`;
   ballLevelupFeedback.classList.add('hidden');
@@ -2817,7 +2829,7 @@ function createUnitInstance(ball, uid) {
     hp: scaled.hp,
     baseAtk: scaled.atk,
     atk: scaled.atk,
-    multiHitCount: getAttackMultiHitCount(ball),
+    multiHitCount: getAttackMultiHitCount({ ...ball, level: scaled.level }),
     weaponType: typeof ball.weaponType === 'string' ? ball.weaponType : '',
     attributes: Array.isArray(ball.attributes) ? [...ball.attributes] : [],
     piercing: Boolean(ball.piercing),
@@ -2834,6 +2846,7 @@ function createUnitInstance(ball, uid) {
     presentFrontTurnCounter: 0,
     spawnedByUid: '',
     blizzardCharge: 0,
+    usedFirstAoeAttack: false,
     growthStage: 'none',
     flowerSpawned: false,
     attacksMade: 0,
@@ -3175,7 +3188,14 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
     .join(' ');
 
   const baseId = getBaseBallId(unit.ballId);
-  const hpPct = Math.max(0, Math.min(100, (unit.hp / unit.maxHp) * 100));
+  const decodedUnitHp = decodeInfinityToken(unit.hp, 0);
+  const decodedUnitMaxHp = decodeInfinityToken(unit.maxHp, 1);
+  const hpPct =
+    unit.dead || decodedUnitHp <= 0
+      ? 0
+      : decodedUnitHp === Infinity
+        ? 100
+        : Math.max(0, Math.min(100, (decodedUnitHp / (decodedUnitMaxHp || 1)) * 100));
   const shieldHpVal = Math.max(0, Number(unit.shieldHp) || 0);
   const chillVal = Math.max(0, Math.min(1, Number(unit.chillGauge) || 0));
   const chillPct = Math.round(chillVal * 100);
@@ -3330,6 +3350,14 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
           ? '<span class="battle-unit-status-chip battle-chip-titan-debuff">次 ボックス!</span>'
           : `<span class="battle-unit-status-chip battle-chip-titan-debuff">ボックス ${tStep}/2</span>`
       );
+    }
+    if (baseId === 'upgraded_banhammer_titan_admin_ball') {
+      if (!unit.usedFirstAoeAttack) {
+        chips.push('<span class="battle-unit-status-chip battle-chip-titan-aoe">初回全体攻撃</span>');
+      }
+      if ((Number(unit.level) || 1) >= 50) {
+        chips.push('<span class="battle-unit-status-chip battle-chip-double-hit">2回攻撃</span>');
+      }
     }
     if (unit.presentAtkBuff) {
       chips.push('<span class="battle-unit-status-chip battle-chip-atk-buff">🎁攻×1.35</span>');
@@ -3787,15 +3815,19 @@ function renderBattleHudStrip() {
     );
   }
 
+  const frontPlayerAttacker = findFrontAttacker(battleState.playerTeam);
+
   if (blizzardModePanel) {
-    const frontAttacker = findFrontAttacker(battleState.playerTeam);
     const showBlizzard =
       currentScreen === 'battle' &&
       battleState.turn !== 'finished' &&
       isFrontBlizzardBall(battleState.playerTeam);
     blizzardModePanel.classList.toggle('hidden', !showBlizzard);
-    if (showBlizzard && frontAttacker) {
-      const charge = Math.max(0, Math.min(BLIZZARD_CHARGE_MAX, Number(frontAttacker.blizzardCharge) || 0));
+    if (showBlizzard && frontPlayerAttacker) {
+      const charge = Math.max(
+        0,
+        Math.min(BLIZZARD_CHARGE_MAX, Number(frontPlayerAttacker.blizzardCharge) || 0)
+      );
       const isReady = charge >= BLIZZARD_CHARGE_MAX;
       if (battleState.blizzardActionMode !== 'charge') {
         battleState.blizzardActionMode = 'attack';
@@ -3822,6 +3854,30 @@ function renderBattleHudStrip() {
         blizzardModeChargeBtn.setAttribute('aria-pressed', String(mode === 'charge'));
         blizzardModeChargeBtn.disabled = isReady;
       }
+    }
+  }
+
+  if (titanAdminSelfDestructPanel) {
+    const isFrontTitanAdmin = Boolean(
+      frontPlayerAttacker &&
+        !frontPlayerAttacker.dead &&
+        getBaseBallId(frontPlayerAttacker.ballId) === 'upgraded_banhammer_titan_admin_ball'
+    );
+    const localClientId = typeof getPartyClientId === 'function' ? getPartyClientId() : '';
+    const isOwnedLocalUnit =
+      !battleState.isParty ||
+      !frontPlayerAttacker?.ownerMemberId ||
+      frontPlayerAttacker.ownerMemberId === localClientId;
+    const showSelfDestruct =
+      currentScreen === 'battle' &&
+      battleState.turn !== 'finished' &&
+      isFrontTitanAdmin &&
+      isOwnedLocalUnit;
+    titanAdminSelfDestructPanel.classList.toggle('hidden', !showSelfDestruct);
+    if (titanAdminSelfDestructBtn) {
+      titanAdminSelfDestructBtn.disabled = Boolean(
+        !showSelfDestruct || battleState.isResolvingTurn || battleState.turn !== 'player'
+      );
     }
   }
 }
@@ -3914,6 +3970,15 @@ function spawnProjectileFx(fromPlayer, variant = 'normal', fromUid = null, toUid
     `;
   } else if (variant === 'present-box') {
     proj.innerHTML = getPresentBoxSvg('red');
+  } else if (variant === 'banhammer') {
+    proj.innerHTML = `
+      <svg viewBox="0 0 48 48" width="100%" height="100%" aria-hidden="true">
+        <rect x="6" y="8" width="24" height="16" rx="4" fill="#DC2626" stroke="#000000" stroke-width="3" />
+        <rect x="10" y="11" width="16" height="4" rx="2" fill="#FACC15" />
+        <rect x="15" y="24" width="6" height="18" rx="2" fill="#FACC15" stroke="#000000" stroke-width="2.5" />
+        <polygon points="36,4 40,14 48,14 41,20 44,30 36,24 28,30 31,20 24,14 32,14" fill="#FACC15" stroke="#000000" stroke-width="2" />
+      </svg>
+    `;
   } else {
     const fill = fromPlayer ? '#F6C116' : '#EF4444';
     proj.innerHTML = `
@@ -5715,6 +5780,140 @@ async function executeUnitTurn(
     return;
   }
 
+  // Upgraded Banhammer Titan Admin Ball: First attack is AoE (hits all living opponents); Lv.50 hits twice
+  if (shouldTriggerFirstAttackAoe(attacker)) {
+    attacker.usedFirstAoeAttack = true;
+    attacker.attacksMade += 1;
+    const eatenMult = (attacker.eatenTurns || 0) > 0 ? 0.5 : 1;
+    const hadAtkDebuff = attacker.atkDebuffTurns > 0;
+    const turnAtkDebuffMult = hadAtkDebuff ? attacker.atkMultiplier : 1;
+    const hadAtkBuff = (attacker.atkBuffTurns || 0) > 0;
+    const turnAtkBuffMult = hadAtkBuff ? Number(attacker.atkBuffMultiplier) || AXE_BUFF_MULTIPLIER : 1;
+    const hadPresentAtkBuff = Boolean(attacker.presentAtkBuff);
+    const turnPresentAtkMult = hadPresentAtkBuff ? PRESENT_ATK_BUFF_MULTIPLIER : 1;
+
+    if (hadAtkDebuff) {
+      attacker.atkDebuffTurns -= 1;
+      if (attacker.atkDebuffTurns === 0) attacker.atkMultiplier = 1;
+    }
+    if (hadAtkBuff) {
+      attacker.atkBuffTurns -= 1;
+      if (attacker.atkBuffTurns === 0) attacker.atkBuffMultiplier = 1;
+    }
+    if (hadPresentAtkBuff) {
+      consumePresentAtkBuff(attacker);
+    }
+
+    const firstAoeFxSpec = getAttackFxSpec({ ballId: attacker.ballId, isBanhammerAoe: true });
+    const multiHitCount = getAttackMultiHitCount(attacker);
+    const rawAtk = decodeInfinityToken(attacker.atk, 0);
+
+    for (let shotIndex = 0; shotIndex < multiHitCount; shotIndex += 1) {
+      if (attacker.dead) break;
+      const targets = defenderTeam.filter((u) => u && !u.dead);
+      if (targets.length === 0) break;
+
+      const attackerEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${attacker.uid}"]`);
+      if (attackerEl) {
+        attackerEl.classList.add(isPlayerAttacker ? 'battle-unit-lunge-left' : 'battle-unit-lunge-right');
+      }
+      for (const target of targets) {
+        spawnProjectileFx(isPlayerAttacker, 'banhammer', attacker.uid, target.uid);
+        spawnThunderBoltFx(target.uid);
+      }
+      await battleDelay(firstAoeFxSpec.castDelayMs || 230);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+
+      const hitOutcomes = [];
+      let anyKilled = false;
+      for (const target of targets) {
+        const rawDmg =
+          rawAtk === Infinity
+            ? Infinity
+            : rawAtk *
+              (isPlayerAttacker ? typingMultiplier : 1) *
+              eatenMult *
+              titanAtkDebuffMult *
+              turnAtkDebuffMult *
+              turnAtkBuffMult *
+              turnPresentAtkMult *
+              getEffectiveIncomingDamageMultiplier(target);
+        let dmg = rawDmg;
+        let wasHalved = false;
+        if (target.isHardened && dmg !== Infinity) {
+          dmg *= 0.5;
+          wasHalved = true;
+        }
+        dmg = roundStat(dmg);
+        const parryResult = resolveParryOnDefender(target, dmg, {
+          isPhysical: attacker.isPhysical !== false,
+          isPiercing: Boolean(attacker.piercing),
+        });
+        if (parryResult.parried) {
+          const reflectedDmg = decodeInfinityToken(parryResult.reflectedDamage, 0);
+          const reflectRes = reflectedDmg > 0 ? applyDamageWithShield(attacker, reflectedDmg) : { totalDamage: 0, died: false };
+          hitOutcomes.push({ target, parried: true, reflectRes });
+          continue;
+        }
+        const hitRes = applyDamageWithShield(target, dmg);
+        if (target.isPresentStack && !hitRes.died && target.presentQueue?.length > 0) {
+          target.svg = getPresentBoxSvg(target.presentQueue[0]);
+        }
+        if (hitRes.died) anyKilled = true;
+        hitOutcomes.push({ target, parried: false, hitRes, wasHalved });
+      }
+
+      playAttackHitSound(profile.volume, true);
+      if (anyKilled || attacker.dead) playKnockoutSound(profile.volume);
+      renderBattleUnits();
+
+      if (shotIndex === 0) {
+        showUnitImpactAndPopup(attacker.uid, '💥 バンハンマー全体制裁!', 'battle-float-crit', false);
+      } else {
+        showUnitImpactAndPopup(attacker.uid, `⚡ 2連撃目 (${shotIndex + 1}/${multiHitCount})!`, 'battle-float-crit', false);
+      }
+      const defeatedTargets = [];
+      for (const item of hitOutcomes) {
+        if (item.parried) {
+          spawnUnitFxOverlay(item.target.uid, 'parry-slash');
+          if (item.reflectRes.totalDamage > 0) {
+            spawnProjectileFx(!isPlayerAttacker, 'parry', item.target.uid, attacker.uid);
+            showUnitImpactAndPopup(
+              attacker.uid,
+              `-${formatStat(item.reflectRes.totalDamage)} (パリィ返し!)`,
+              'battle-float-dmg',
+              true,
+              'parry'
+            );
+          } else {
+            showUnitImpactAndPopup(item.target.uid, '🛡 パリィ無効!', 'battle-float-parry', false);
+          }
+        } else {
+          showUnitImpactAndPopup(
+            item.target.uid,
+            `-${formatStat(item.hitRes.totalDamage)} (初回全体!)${item.wasHalved ? ' (半減)' : ''}`,
+            'battle-float-crit',
+            true,
+            firstAoeFxSpec.burstVariant || 'banhammer'
+          );
+          if (item.hitRes.died) {
+            defeatedTargets.push(item.target);
+          }
+        }
+      }
+      if (attacker.dead) {
+        await handleUnitDefeat(attacker, defenderTeam, ownTeam, sessionId);
+        break;
+      }
+      for (const deadTarget of defeatedTargets) {
+        if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+        await handleUnitDefeat(deadTarget, ownTeam, defenderTeam, sessionId);
+      }
+      await battleDelay(220);
+    }
+    return;
+  }
+
   const willCastMagicianSpell = shouldTriggerMagicianSpell(attacker);
   let chosenSpell = null;
   if (willCastMagicianSpell) {
@@ -5802,6 +6001,7 @@ async function executeUnitTurn(
   const attackIsPhysical = chosenSpell || isChristmasLaserShot || isMinionLaserShot ? false : attacker.isPhysical !== false;
   const effectivePiercing = Boolean(attacker.piercing || isMinionLaserShot);
   const multiHitCount = getAttackMultiHitCount(attacker);
+  const baseAtkVal = decodeInfinityToken(attacker.atk, 0);
 
   for (let shotIndex = 0; shotIndex < multiHitCount; shotIndex += 1) {
     if (attacker.dead) break;
@@ -5809,20 +6009,22 @@ async function executeUnitTurn(
     if (!defender) break;
 
     let dmg =
-      attacker.atk *
-      (isPlayerAttacker ? typingMultiplier : 1) *
-      eatenMult *
-      titanAtkDebuffMult *
-      turnAtkDebuffMult *
-      turnAtkBuffMult *
-      turnPresentAtkMult *
-      laserMult *
-      rubberMult *
-      spellMult *
-      getEffectiveIncomingDamageMultiplier(defender);
+      baseAtkVal === Infinity
+        ? Infinity
+        : baseAtkVal *
+          (isPlayerAttacker ? typingMultiplier : 1) *
+          eatenMult *
+          titanAtkDebuffMult *
+          turnAtkDebuffMult *
+          turnAtkBuffMult *
+          turnPresentAtkMult *
+          laserMult *
+          rubberMult *
+          spellMult *
+          getEffectiveIncomingDamageMultiplier(defender);
 
     let wasHalved = false;
-    if (defender.isHardened) {
+    if (defender.isHardened && dmg !== Infinity) {
       dmg *= 0.5;
       wasHalved = true;
     }
@@ -6334,13 +6536,14 @@ function hydratePartyUnitSvg(unit) {
 
 function hydratePartyBattleState(serverBattle) {
   if (!serverBattle) return null;
+  const normalized = rehydrateBattleInfinityStats(serverBattle);
   return {
-    ...serverBattle,
-    playerTeam: Array.isArray(serverBattle.playerTeam)
-      ? serverBattle.playerTeam.map(hydratePartyUnitSvg)
+    ...normalized,
+    playerTeam: Array.isArray(normalized.playerTeam)
+      ? normalized.playerTeam.map(hydratePartyUnitSvg)
       : [],
-    enemyTeam: Array.isArray(serverBattle.enemyTeam)
-      ? serverBattle.enemyTeam.map(hydratePartyUnitSvg)
+    enemyTeam: Array.isArray(normalized.enemyTeam)
+      ? normalized.enemyTeam.map(hydratePartyUnitSvg)
       : [],
   };
 }
@@ -6354,8 +6557,9 @@ function findPartyLocalUnit(uid) {
   );
 }
 
-function syncLocalTeamsFromPartyPayload(serverBattle) {
-  if (!battleState || !serverBattle) return;
+function syncLocalTeamsFromPartyPayload(rawServerBattle) {
+  if (!battleState || !rawServerBattle) return;
+  const serverBattle = rehydrateBattleInfinityStats(rawServerBattle);
   const prevClockTicks = new Map(
     (battleState.playerTeam || []).map((u) => [u.uid, Math.max(0, Number(u.clockTick) || 0)])
   );
@@ -6386,6 +6590,75 @@ function syncLocalTeamsFromPartyPayload(serverBattle) {
     Number(battleState.maxMultiplierReached) || 1,
     Number(serverBattle.maxMultiplierReached) || 1
   );
+}
+
+async function triggerTitanAdminSelfDestruct() {
+  if (!battleState || currentScreen !== 'battle' || battleState.isResolvingTurn || battleState.turn !== 'player') {
+    return;
+  }
+  const frontPlayer = findFrontAttacker(battleState.playerTeam);
+  if (
+    !frontPlayer ||
+    frontPlayer.dead ||
+    getBaseBallId(frontPlayer.ballId) !== 'upgraded_banhammer_titan_admin_ball'
+  ) {
+    return;
+  }
+  const localClientId = typeof getPartyClientId === 'function' ? getPartyClientId() : '';
+  if (battleState.isParty && frontPlayer.ownerMemberId && frontPlayer.ownerMemberId !== localClientId) {
+    return;
+  }
+
+  const sessionId = battleState.sessionId;
+  battleState.isResolvingTurn = true;
+  renderBattleHudStrip();
+
+  if (battleState.isParty) {
+    try {
+      const res = await submitPartySelfDestruct(battleState.partyRoomId, {
+        battleId: battleState.battleId,
+        roundIndex: battleState.roundIndex,
+      });
+      if (!battleState || battleState.sessionId !== sessionId || battleState.turn === 'finished') {
+        return;
+      }
+      if (res.ok && res.data?.selfDestructPayload) {
+        handlePartySseEvent(res.data.selfDestructPayload);
+        return;
+      }
+    } catch {
+      // Ignore transient error and unlock HUD below
+    }
+    if (battleState && battleState.sessionId === sessionId && battleState.turn !== 'finished') {
+      battleState.isResolvingTurn = false;
+      renderBattleHudStrip();
+    }
+    return;
+  }
+
+  frontPlayer.hp = 0;
+  frontPlayer.shieldHp = 0;
+  frontPlayer.dead = true;
+  playKnockoutSound(profile.volume);
+  spawnUnitFxOverlay(frontPlayer.uid, 'burn-burst');
+  renderBattleUnits();
+  showUnitImpactAndPopup(frontPlayer.uid, '💥 自滅!', 'battle-float-boom', true, 'banhammer');
+  await handleUnitDefeat(frontPlayer, battleState.enemyTeam, battleState.playerTeam, sessionId);
+  await battleDelay(320);
+  if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+
+  if (battleState.playerTeam.every((u) => u.dead || u.isWall)) {
+    openBattleResultModal(false);
+    return;
+  }
+
+  battleState.turn = 'player';
+  battleState.isResolvingTurn = false;
+  battleState.typedIndex = 0;
+  Object.assign(battleState, prepareNextTypingWord(battleState));
+  renderBattleTyping();
+  renderBattleUnits();
+  saveActiveBattleSnapshot();
 }
 
 async function animatePartyRoundEvents(payload) {
@@ -7253,6 +7526,89 @@ async function animatePartyRoundEvents(payload) {
       continue;
     }
 
+    if (ev.type === 'titan_admin_first_aoe') {
+      const attacker = findPartyLocalUnit(ev.attackerUid);
+      if (attacker) {
+        attacker.usedFirstAoeAttack = true;
+        attacker.attacksMade = (attacker.attacksMade || 0) + 1;
+        if ((attacker.atkBuffTurns || 0) > 0) {
+          attacker.atkBuffTurns -= 1;
+          if (attacker.atkBuffTurns === 0) attacker.atkBuffMultiplier = 1;
+        }
+        consumePresentAtkBuff(attacker);
+      }
+      const attEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${ev.attackerUid}"]`);
+      if (attEl) {
+        attEl.classList.add(ev.isPlayerAttacker ? 'battle-unit-lunge-left' : 'battle-unit-lunge-right');
+      }
+      for (const hit of ev.hits || []) {
+        spawnProjectileFx(ev.isPlayerAttacker, 'banhammer', ev.attackerUid, hit.targetUid);
+        spawnThunderBoltFx(hit.targetUid);
+      }
+      await battleDelay(240);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+
+      let anyKilled = false;
+      for (const hit of ev.hits || []) {
+        const target = findPartyLocalUnit(hit.targetUid);
+        if (target && !hit.parried) {
+          target.hp = hit.defenderHp;
+          target.shieldHp = hit.defenderShieldHp ?? 0;
+          target.dead = Boolean(hit.defenderDead);
+          if (Array.isArray(hit.defenderPresentQueue)) {
+            target.presentQueue = [...hit.defenderPresentQueue];
+            target.atk = hit.defenderAtk ?? target.atk;
+            target.presentFrontTurnCounter = hit.defenderPresentFrontTurnCounter ?? 0;
+            if (!target.dead && target.presentQueue.length > 0) {
+              target.svg = getPresentBoxSvg(target.presentQueue[0]);
+            }
+          }
+          if (hit.defenderDead) anyKilled = true;
+        } else if (hit.parried && attacker && typeof hit.attackerHp !== 'undefined') {
+          attacker.hp = hit.attackerHp;
+          attacker.shieldHp = hit.attackerShieldHp ?? attacker.shieldHp ?? 0;
+          attacker.dead = Boolean(hit.attackerDead);
+          if (hit.attackerDead) anyKilled = true;
+        }
+      }
+      playAttackHitSound(profile.volume, true);
+      if (anyKilled) playKnockoutSound(profile.volume);
+      renderBattleUnits();
+      showUnitImpactAndPopup(
+        ev.attackerUid,
+        (ev.shotIndex || 0) === 0 ? '💥 バンハンマー全体制裁!' : `⚡ 2連撃目 (${(ev.shotIndex || 0) + 1}/2)!`,
+        'battle-float-crit',
+        false
+      );
+      for (const hit of ev.hits || []) {
+        if (hit.parried) {
+          spawnUnitFxOverlay(hit.targetUid, 'parry-slash');
+          if ((hit.reflectedDmg || 0) > 0) {
+            spawnProjectileFx(!ev.isPlayerAttacker, 'parry', hit.targetUid, ev.attackerUid);
+            showUnitImpactAndPopup(
+              ev.attackerUid,
+              `-${formatStat(hit.reflectedDmg)} (パリィ返し!)`,
+              'battle-float-dmg',
+              true,
+              'parry'
+            );
+          } else {
+            showUnitImpactAndPopup(hit.targetUid, '🛡 パリィ無効!', 'battle-float-parry', false);
+          }
+        } else {
+          showUnitImpactAndPopup(
+            hit.targetUid,
+            `-${formatStat(hit.dmg)} (初回全体!)${hit.wasHalved ? ' (半減)' : ''}`,
+            'battle-float-crit',
+            true,
+            'banhammer'
+          );
+        }
+      }
+      await battleDelay(230);
+      continue;
+    }
+
     if (ev.type === 'parry_expired') {
       for (const uid of ev.unitUids || []) {
         const unit = findPartyLocalUnit(uid);
@@ -7700,6 +8056,55 @@ async function animatePartyRoundEvents(payload) {
   }
 }
 
+async function animatePartySelfDestructEvent(payload) {
+  if (
+    !battleState ||
+    !battleState.isParty ||
+    battleState.battleId !== payload.battleId ||
+    currentScreen !== 'battle'
+  ) {
+    return;
+  }
+  const sessionId = battleState.sessionId;
+  const events = Array.isArray(payload.events) ? payload.events : [];
+  for (const ev of events) {
+    if (ev.type === 'unit_self_destruct' || ev.type === 'titan_admin_self_destruct') {
+      const unit = findPartyLocalUnit(ev.unitUid);
+      if (unit) {
+        unit.hp = 0;
+        unit.shieldHp = 0;
+        unit.dead = true;
+      }
+      playKnockoutSound(profile.volume);
+      if (ev.unitUid) {
+        spawnUnitFxOverlay(ev.unitUid, 'burn-burst');
+      }
+      renderBattleUnits();
+      if (ev.unitUid) {
+        showUnitImpactAndPopup(ev.unitUid, '💥 自滅!', 'battle-float-boom', true, 'banhammer');
+      }
+      await battleDelay(320);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    }
+  }
+  if (payload.battle) {
+    syncLocalTeamsFromPartyPayload(payload.battle);
+  }
+  if (payload.ended) {
+    openPartyBattleResultModal(payload.winner === 'player');
+  } else {
+    battleState.turn = 'player';
+    if (payload.battle?.currentWord && battleState.currentWord?.romaji !== payload.battle.currentWord.romaji) {
+      battleState.currentWord = payload.battle.currentWord;
+      battleState.typedIndex = 0;
+      Object.assign(battleState, prepareNextTypingWord(battleState));
+    }
+    battleState.isResolvingTurn = false;
+    renderBattleTyping();
+    renderBattleUnits();
+  }
+}
+
 async function animatePartyMistakeEvent(payload) {
   if (
     !battleState ||
@@ -8089,6 +8494,7 @@ function enterPartyBattleScreen(serverBattle) {
   partyAnimQueue = Promise.resolve();
   lastHandledPartyRoundKey = '';
   lastHandledPartyMistakeKey = '';
+  lastHandledPartySelfDestructKey = '';
   currentScreen = 'battle';
   applyScreenVisibility();
   battleFxLayer.innerHTML = '';
@@ -8655,8 +9061,9 @@ function renderPartyScreen() {
   }
 }
 
-function handlePartySseEvent(payload) {
-  if (!payload || typeof payload !== 'object') return;
+function handlePartySseEvent(rawPayload) {
+  if (!rawPayload || typeof rawPayload !== 'object') return;
+  const payload = rehydrateBattleInfinityStats(rawPayload);
   switch (payload.type) {
     case 'party_rooms_snapshot':
       partyRoomsList = Array.isArray(payload.rooms) ? payload.rooms : [];
@@ -8748,6 +9155,23 @@ function handlePartySseEvent(payload) {
         partyTurnWatchdogTimer = null;
       }
       partyAnimQueue = partyAnimQueue.then(() => animatePartyRoundEvents(payload)).catch(() => {});
+      break;
+    }
+    case 'party_self_destruct': {
+      if (payload.room) {
+        currentPartyRoom = payload.room;
+      }
+      const firstEv = Array.isArray(payload.events) && payload.events[0] ? payload.events[0] : null;
+      const selfDestructKey = `${payload.battleId || ''}:${payload.roundIndex ?? ''}:${firstEv?.unitUid || ''}:${Boolean(payload.ended)}`;
+      if (lastHandledPartySelfDestructKey === selfDestructKey) {
+        break;
+      }
+      lastHandledPartySelfDestructKey = selfDestructKey;
+      if (partyTurnWatchdogTimer) {
+        clearTimeout(partyTurnWatchdogTimer);
+        partyTurnWatchdogTimer = null;
+      }
+      partyAnimQueue = partyAnimQueue.then(() => animatePartySelfDestructEvent(payload)).catch(() => {});
       break;
     }
     case 'party_battle_mistake': {
@@ -10432,6 +10856,12 @@ if (blizzardModeChargeBtn) {
     renderBattleHudStrip();
     if (!battleState.isParty) saveActiveBattleSnapshot();
     if (!profile.buttonKeyboard && mobileTypingInput) mobileTypingInput.focus();
+  });
+}
+
+if (titanAdminSelfDestructBtn) {
+  titanAdminSelfDestructBtn.addEventListener('click', () => {
+    triggerTitanAdminSelfDestruct();
   });
 }
 
@@ -13218,7 +13648,7 @@ function renderOfflineMarketGrid() {
     const rarityInfo = isCrate
       ? { label: 'クレート', cardBg: '#fef3c7' }
       : RARITY_STYLES[spec.rarity] || RARITY_STYLES.common;
-    const scaled = spec ? computeScaledStatsForLevel(spec, listing.ballLevel) : null;
+    const scaled = spec ? computeScaledStatsForLevel(spec.hp, spec.atk, listing.ballLevel) : null;
     const displayName = isCrate ? crateSpec.name : spec.name;
 
     const card = document.createElement('div');

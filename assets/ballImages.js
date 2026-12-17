@@ -717,6 +717,35 @@ function createUpgradedTitanPresentBallSvg() {
   `.trim();
 }
 
+function createUpgradedBanhammerTitanAdminBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <!-- Golden Admin Crown & Energy Wings -->
+      <polygon points="10,28 2,18 14,21" fill="#A855F7" stroke="#000000" stroke-width="2.4" stroke-linejoin="round" />
+      <polygon points="54,28 62,18 50,21" fill="#A855F7" stroke="#000000" stroke-width="2.4" stroke-linejoin="round" />
+      <polygon points="22,12 27,3 32,9 37,3 42,12 39,17 25,17" fill="#FACC15" stroke="#000000" stroke-width="2.6" stroke-linejoin="round" />
+      <circle cx="32" cy="10" r="2.2" fill="#EC4899" stroke="#000000" stroke-width="1.4" />
+      <!-- Titan Armored Core Sphere -->
+      <circle cx="30" cy="36" r="22" fill="#1E1B4B" stroke="#000000" stroke-width="4" />
+      <path d="M10 42 A20 20 0 0 0 50 42 A21 18 0 0 1 10 42 Z" fill="#4C1D95" opacity="0.72" />
+      <circle cx="26" cy="29" r="14" fill="#6D28D9" opacity="0.45" />
+      <!-- Glowing Titan Visor -->
+      <rect x="15" y="29" width="27" height="11" rx="5.5" fill="#09090B" stroke="#FACC15" stroke-width="2.4" />
+      <circle cx="23" cy="34.5" r="3" fill="#EC4899" />
+      <circle cx="34" cy="34.5" r="3" fill="#38BDF8" />
+      <path d="M21 46 H37" stroke="#FACC15" stroke-width="2.6" stroke-linecap="round" />
+      <!-- Upgraded Banhammer Emblem -->
+      <g transform="rotate(24 47 36)">
+        <rect x="44.5" y="22" width="5" height="32" rx="2" fill="#FACC15" stroke="#000000" stroke-width="2.2" />
+        <rect x="35" y="13" width="24" height="13" rx="3.5" fill="#DC2626" stroke="#000000" stroke-width="2.6" />
+        <rect x="39" y="16" width="16" height="7" rx="1.5" fill="#F97316" stroke="#FEF08A" stroke-width="1.2" />
+        <path d="M47 16 V23 M43.5 19.5 H50.5" stroke="#FEF08A" stroke-width="2" stroke-linecap="round" />
+      </g>
+      <ellipse cx="19" cy="23" rx="5" ry="2.3" transform="rotate(-24 19 23)" fill="#FFFFFF" opacity="0.82" />
+    </svg>
+  `.trim();
+}
+
 export const BALL_CATALOG = {
   sponge_ball: {
     id: 'sponge_ball',
@@ -1319,6 +1348,24 @@ export const BALL_CATALOG = {
       </svg>
     `.trim(),
   },
+  upgraded_banhammer_titan_admin_ball: {
+    id: 'upgraded_banhammer_titan_admin_ball',
+    name: 'バンハンマーをアップグレードしたタイタンアドミンボール',
+    rarity: 'unique',
+    displaySlotRarity: 'legend',
+    level: 1,
+    hp: Infinity,
+    atk: Infinity,
+    sizeScale: 1.2,
+    attributes: ['管理者限定', '初回全体攻撃', '自滅可能', 'Lv50で2回攻撃'],
+    piercing: false,
+    isPhysical: true,
+    excludeFromVs: true,
+    adminOnly: true,
+    abilityTitle: '特殊能力（ユニーク・管理者専用）',
+    ability: 'HP・攻撃力が∞（インフィニティ）。一番最初の攻撃は敵全体攻撃になる。単語入力中に横の「自滅」ボタンで自滅可能。レベル50になると2回連続攻撃が可能になる。',
+    svg: createUpgradedBanhammerTitanAdminBallSvg(),
+  },
 };
 
 export const CHRISTMAS_MINI_RAID_MINION_SVG = `
@@ -1396,7 +1443,8 @@ export function getVsCatalogBallsByRarity(rarity) {
       ball.rarity === rarity &&
       ball.rarity !== 'unique' &&
       ball.rarity !== 'mythic' &&
-      !ball.excludeFromVs
+      !ball.excludeFromVs &&
+      !ball.adminOnly
   );
 }
 

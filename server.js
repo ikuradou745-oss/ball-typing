@@ -29,6 +29,7 @@ import {
   PARTY_LOBBY_SCOPE,
   PARTY_MAX_MEMBERS,
   applyPartyBattleMistake,
+  applyPartyBattleSelfDestruct,
   createPartyBattleState,
   encodeAvatarHex,
   findPartyTypingOwnerUnit,
@@ -1003,7 +1004,7 @@ function serializePartyRoom(room, { includeBattle = true } = {}) {
     status: room.status,
     members,
     chatMessages: Array.isArray(room.chatMessages) ? room.chatMessages.slice(-50) : [],
-    ...(includeBattle && room.battle ? { battle: room.battle } : {}),
+    ...(includeBattle && room.battle ? { battle: stripUndefinedDeep(room.battle) } : {}),
   };
 }
 
@@ -1024,7 +1025,7 @@ function getPublicPartyRoomsList() {
 function sendSsePayload(streamEntry, payload) {
   if (!streamEntry || !streamEntry.res || streamEntry.res.writableEnded) return;
   try {
-    streamEntry.res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    streamEntry.res.write(`data: ${JSON.stringify(stripUndefinedDeep(payload))}\n\n`);
   } catch {
     // Broken SSE pipe cleaned up on close
   }
@@ -1772,7 +1773,7 @@ app.post('/api/party/rooms/:roomId/start', (req, res) => {
   broadcastPartyLobby();
   syncPartyRoomToFirestore(room);
 
-  res.json({ ok: true, room: serialized, battle: room.battle });
+  res.json({ ok: true, room: serialized, battle: stripUndefinedDeep(room.battle) });
 });
 
 app.post('/api/party/rooms/:roomId/chat', (req, res) => {
@@ -1872,7 +1873,7 @@ app.post('/api/party/rooms/:roomId/battle/word', (req, res) => {
   }
 
   const serialized = serializePartyRoom(room, { includeBattle: false });
-  const roundPayload = {
+  const roundPayload = stripUndefinedDeep({
     type: 'party_round_resolved',
     roomId,
     battleId: room.battle.battleId,
@@ -1884,7 +1885,7 @@ app.post('/api/party/rooms/:roomId/battle/word', (req, res) => {
     winner: roundResult.winner,
     battle: structuredClone(room.battle),
     room: serialized,
-  };
+  });
   broadcastToRoom(room, roundPayload);
 
   if (roundResult.finished) {
@@ -1900,6 +1901,88 @@ app.post('/api/party/rooms/:roomId/battle/word', (req, res) => {
     alreadyResolved: false,
     finished: roundResult.finished,
     roundPayload,
+  });
+});
+
+app.post('/api/party/rooms/:roomId/battle/self-destruct', (req, res) => {
+  const roomId = sanitizeClientTokenId(req.params.roomId);
+  const room = roomId ? partyRooms.get(roomId) : null;
+  if (!room || room.status !== 'in_battle' || !room.battle || room.battle.status !== 'active') {
+    res.status(409).json({
+      ok: false,
+      alreadyResolved: true,
+      room: room ? serializePartyRoom(room, { includeBattle: false }) : null,
+      battle: room?.battle ? stripUndefinedDeep(room.battle) : null,
+    });
+    return;
+  }
+
+  const body = req.body || {};
+  const clientId = sanitizeClientTokenId(body.clientId);
+  const member = room.members.find((m) => m.memberId === clientId);
+  if (!member) {
+    res.status(403).json({ ok: false, error: 'パーティーメンバーではありません。' });
+    return;
+  }
+
+  const battleId = sanitizeClientTokenId(body.battleId);
+  const roundIndex = Number(body.roundIndex);
+  if (battleId !== room.battle.battleId || roundIndex !== room.battle.roundIndex) {
+    res.json({
+      ok: true,
+      alreadyResolved: true,
+      room: serializePartyRoom(room, { includeBattle: false }),
+      battle: stripUndefinedDeep(room.battle),
+    });
+    return;
+  }
+
+  const frontUnit = findPartyTypingOwnerUnit(room.battle.playerTeam);
+  if (frontUnit && frontUnit.ownerMemberId && frontUnit.ownerMemberId !== clientId) {
+    res.status(403).json({
+      ok: false,
+      error: `現在は${frontUnit.ownerName || '先頭メンバー'}さんのボールのターンです。`,
+    });
+    return;
+  }
+
+  const selfRes = applyPartyBattleSelfDestruct(room.battle);
+  if (!selfRes.ok) {
+    res.status(400).json({ ok: false, error: selfRes.error || '自滅できません。' });
+    return;
+  }
+
+  if (selfRes.ended) {
+    room.status = 'waiting';
+  }
+
+  const serialized = serializePartyRoom(room, { includeBattle: false });
+  const selfDestructPayload = stripUndefinedDeep({
+    type: 'party_self_destruct',
+    roomId,
+    battleId: room.battle.battleId,
+    roundIndex: room.battle.roundIndex,
+    actorMemberId: member.memberId,
+    actorName: member.username,
+    events: selfRes.events,
+    ended: selfRes.ended,
+    winner: selfRes.winner || null,
+    battle: structuredClone(room.battle),
+    room: serialized,
+  });
+  broadcastToRoom(room, selfDestructPayload);
+
+  if (selfRes.ended) {
+    room.battle = null;
+    broadcastPartyLobby();
+    syncPartyRoomToFirestore(room);
+  }
+
+  res.json({
+    ok: true,
+    alreadyResolved: false,
+    ended: selfRes.ended,
+    selfDestructPayload,
   });
 });
 

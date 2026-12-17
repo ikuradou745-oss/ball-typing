@@ -26,6 +26,7 @@ import {
   PARTY_LOBBY_SCOPE,
   PARTY_ROOM_NAME_MAX,
   applyStaticBattleMistake,
+  applyStaticBattleSelfDestruct,
   applyStaticBattleWord,
   applyStaticJoinPartyRoom,
   applyStaticKickOrBanMember,
@@ -2657,6 +2658,23 @@ function processActiveStaticRoomSnapshot(rawDoc) {
     return;
   }
 
+  if (evType === 'party_self_destruct' && normalizedWithBattle?.battle) {
+    emitStaticPartyEvent({
+      type: 'party_self_destruct',
+      roomId: rawDoc.roomId,
+      battleId: lastEvent.battleId,
+      roundIndex: lastEvent.roundIndex,
+      actorMemberId: lastEvent.actorMemberId,
+      actorName: lastEvent.actorName,
+      events: Array.isArray(lastEvent.events) ? lastEvent.events : [],
+      ended: Boolean(lastEvent.ended),
+      winner: lastEvent.winner || null,
+      battle: normalizedWithBattle.battle,
+      room: normalizedRoom,
+    });
+    return;
+  }
+
   if (evType === 'party_clock_alarm' && normalizedWithBattle?.battle) {
     emitStaticPartyEvent({
       type: 'party_clock_alarm',
@@ -3708,6 +3726,102 @@ export async function submitPartyMistake(roomId, payload) {
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `partyRooms/${cleanRoomId}`);
+  }
+}
+
+export async function submitPartySelfDestruct(roomId, payload) {
+  const mode = await ensurePartyBackendMode();
+  if (mode === 'server') {
+    const res = await callPartyApi(
+      `/api/party/rooms/${encodeURIComponent(roomId)}/battle/self-destruct`,
+      'POST',
+      payload
+    );
+    if (res.backendAvailable) return res;
+  }
+
+  const cleanRoomId = sanitizePartyTokenId(roomId);
+  const clientId = getPartyClientId();
+  try {
+    const { db } = await ensureFirebase();
+    const roomRef = doc(db, 'partyRooms', cleanRoomId);
+    const txOutcome = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) {
+        return { ok: false, status: 404, error: '部屋が見つかりません。' };
+      }
+      const existingRaw = snap.data();
+      const res = applyStaticBattleSelfDestruct(existingRaw, {
+        clientId,
+        battleId: payload?.battleId,
+        roundIndex: payload?.roundIndex,
+      });
+      if (!res.ok) return res;
+      if (res.alreadyResolved) {
+        return { ...res, docData: existingRaw };
+      }
+      tx.update(roomRef, {
+        ...res.nextDoc,
+        updatedAt: serverTimestamp(),
+      });
+      return {
+        ok: true,
+        status: 200,
+        alreadyResolved: false,
+        ended: Boolean(res.ended),
+        docData: res.nextDoc,
+      };
+    });
+
+    if (!txOutcome.ok) {
+      return {
+        ok: false,
+        status: txOutcome.status || 400,
+        data: { ok: false, error: txOutcome.error || '自滅できません。' },
+      };
+    }
+    if (txOutcome.docData) {
+      cachedActiveStaticRoomRaw = txOutcome.docData;
+    }
+    const normalizedRoom = txOutcome.docData
+      ? normalizeStaticPartyRoom(txOutcome.docData, { includeBattle: false })
+      : null;
+    const normalizedWithBattle = txOutcome.docData
+      ? normalizeStaticPartyRoom(txOutcome.docData, { includeBattle: true })
+      : null;
+    let selfDestructPayload = null;
+    if (!txOutcome.alreadyResolved && txOutcome.docData?.lastEvent?.type === 'party_self_destruct') {
+      const ev = txOutcome.docData.lastEvent;
+      lastHandledStaticSeqByRoom.set(cleanRoomId, Number(txOutcome.docData.eventSeq) || 0);
+      selfDestructPayload = {
+        type: 'party_self_destruct',
+        roomId: cleanRoomId,
+        battleId: ev.battleId,
+        roundIndex: ev.roundIndex,
+        actorMemberId: ev.actorMemberId,
+        actorName: ev.actorName,
+        events: Array.isArray(ev.events) ? ev.events : [],
+        ended: Boolean(ev.ended),
+        winner: ev.winner || null,
+        battle: normalizedWithBattle?.battle || null,
+        room: normalizedRoom,
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        ok: true,
+        alreadyResolved: Boolean(txOutcome.alreadyResolved),
+        ended: Boolean(txOutcome.ended),
+        room: normalizedRoom,
+        battle: normalizedWithBattle?.battle || null,
+        selfDestructPayload,
+      },
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `partyRooms/${cleanRoomId}`);
+    return { ok: false, status: 500, data: { ok: false, error: '通信エラーが発生しました。' } };
   }
 }
 
