@@ -429,14 +429,15 @@ service cloud.firestore {
     function isValidTradeOfferMap(o) {
       return o is map &&
         o.keys().hasAll(['balls', 'coins', 'ballLevels']) &&
-        o.keys().hasOnly(['balls', 'coins', 'ballLevels']) &&
+        o.keys().hasOnly(['balls', 'coins', 'ballLevels', 'crates']) &&
         o.balls is list &&
         o.balls.size() <= 4 &&
         o.coins is int &&
         o.coins >= 0 &&
         o.coins <= 1000000000 &&
         o.ballLevels is map &&
-        o.ballLevels.size() <= 4;
+        o.ballLevels.size() <= 4 &&
+        (!('crates' in o) || (o.crates is map && o.crates.size() <= 10));
     }
 
     function isValidTradePlayerMap(p) {
@@ -483,11 +484,12 @@ service cloud.firestore {
 
     function isValidMarketListing(data, listingId) {
       return data.keys().hasAll(['listingId', 'marketScope', 'sellerVisitorId', 'sellerName', 'sellerIsAdminVerified', 'ballId', 'ballLevel', 'ballRarity', 'priceCoins', 'status', 'buyerVisitorId', 'buyerName', 'soldAtMs', 'serverAuth', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['listingId', 'marketScope', 'sellerVisitorId', 'sellerName', 'sellerIsAdminVerified', 'ballId', 'ballLevel', 'ballRarity', 'priceCoins', 'status', 'buyerVisitorId', 'buyerName', 'soldAtMs', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['listingId', 'marketScope', 'itemType', 'sellerVisitorId', 'sellerName', 'sellerIsAdminVerified', 'ballId', 'ballLevel', 'ballRarity', 'priceCoins', 'status', 'buyerVisitorId', 'buyerName', 'soldAtMs', 'serverAuth', 'createdAt', 'updatedAt']) &&
         isValidId(data.listingId) &&
         data.listingId == listingId &&
         data.marketScope is string &&
         data.marketScope == 'public_market' &&
+        (!('itemType' in data) || data.itemType in ['ball', 'crate']) &&
         isValidId(data.sellerVisitorId) &&
         data.sellerName is string &&
         data.sellerName.size() >= 1 &&
@@ -500,10 +502,17 @@ service cloud.firestore {
         data.ballLevel is int &&
         data.ballLevel >= 1 &&
         data.ballLevel <= 50 &&
-        data.ballRarity in ['common', 'uncommon', 'rare', 'super_rare', 'legend', 'mythic', 'unique'] &&
+        data.ballRarity in ['common', 'uncommon', 'rare', 'super_rare', 'legend', 'mythic', 'unique', 'crate'] &&
+        (!('itemType' in data) || data.itemType != 'crate' || data.ballRarity == 'crate') &&
         data.priceCoins is int &&
-        data.priceCoins >= 500 &&
         data.priceCoins <= 1000000000 &&
+        (
+          (data.ballRarity == 'super_rare' && data.priceCoins >= 10000) ||
+          (data.ballRarity == 'unique' && data.priceCoins >= 100000) ||
+          (data.ballRarity == 'legend' && data.priceCoins >= 250000) ||
+          (data.ballRarity == 'mythic' && data.priceCoins >= 800000) ||
+          (data.ballRarity in ['common', 'uncommon', 'rare', 'crate'] && data.priceCoins >= 500)
+        ) &&
         data.status in ['active', 'sold', 'claimed', 'cancelled'] &&
         data.buyerVisitorId is string &&
         data.buyerVisitorId.size() <= 128 &&
@@ -832,6 +841,7 @@ service cloud.firestore {
         isValidMarketListing(incoming(), listingId) &&
         incoming().listingId == existing().listingId &&
         incoming().marketScope == existing().marketScope &&
+        (!('itemType' in existing()) || ('itemType' in incoming() && incoming().itemType == existing().itemType)) &&
         incoming().sellerVisitorId == existing().sellerVisitorId &&
         incoming().ballId == existing().ballId &&
         incoming().ballLevel == existing().ballLevel &&

@@ -754,7 +754,7 @@
     },
     "TradeSession": {
       "title": "TradeSession",
-      "description": "Real-time 2-player trade room state synchronized via Firestore.",
+      "description": "Real-time 2-player trade room state synchronized via Firestore (supporting balls, crates, and coins).",
       "type": "object",
       "properties": {
         "tradeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -787,17 +787,18 @@
     },
     "MarketListing": {
       "title": "MarketListing",
-      "description": "Offline Plaza coin-based marketplace listing for buying and selling balls asynchronously.",
+      "description": "Offline Plaza coin-based marketplace listing for buying and selling balls and crates asynchronously with rarity-tiered price minimums.",
       "type": "object",
       "properties": {
         "listingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "marketScope": { "type": "string", "enum": ["public_market"] },
+        "itemType": { "type": "string", "enum": ["ball", "crate"] },
         "sellerVisitorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "sellerName": { "type": "string", "minLength": 1, "maxLength": 20 },
         "sellerIsAdminVerified": { "type": "boolean" },
         "ballId": { "type": "string", "minLength": 1, "maxLength": 64 },
         "ballLevel": { "type": "integer", "minimum": 1, "maximum": 50 },
-        "ballRarity": { "type": "string", "enum": ["common", "uncommon", "rare", "super_rare", "legend", "mythic", "unique"] },
+        "ballRarity": { "type": "string", "enum": ["common", "uncommon", "rare", "super_rare", "legend", "mythic", "unique", "crate"] },
         "priceCoins": { "type": "integer", "minimum": 500, "maximum": 1000000000 },
         "status": { "type": "string", "enum": ["active", "sold", "claimed", "cancelled"] },
         "buyerVisitorId": { "type": "string", "maxLength": 128 },

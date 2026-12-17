@@ -12,6 +12,7 @@ import {
   WOOD_WALL_SVG,
   getBaseBallId,
   getCatalogBallsByRarity,
+  getCrateSvg,
   getNextRarity,
   getPresentBoxSvg,
   getVsCatalogBallsByRarity,
@@ -101,6 +102,7 @@ import {
   CHRISTMAS_CRATE_DROPS,
   CHRISTMAS_CRATE_ID,
   CHRISTMAS_CRATE_PRICE,
+  CRATE_SPECS,
   FROST_HEAL_CRATE_DROPS,
   FROST_HEAL_CRATE_ID,
   FROST_HEAL_CRATE_PRICE,
@@ -234,14 +236,23 @@ import {
   applyMarketCancelForSeller,
   applyMarketPurchaseForBuyer,
   applyTradeSwapForSelf,
+  canBuyerPurchaseMarketListing,
   countActiveSellerListings,
   deductBallForMarketSale,
+  deductCrateForMarketSale,
   filterAndSortMarketListings,
+  formatMarketCoinShort,
   getAllRarityCounts,
   getClaimableSoldMarketListings,
+  getMarketPricePresetsForMin,
+  getMinMarketPrice,
   getPlayerHighestRarity,
+  isMarketCrateId,
   isTradeBlockedForSender,
+  sanitizeTradeCratesMap,
   validateBallForMarketSale,
+  validateCrateForMarketSale,
+  validateCrateForTrade,
   validateMarketPrice,
 } from './lib/tradeHelpers.js';
 import {
@@ -1010,7 +1021,10 @@ let unsubscribeTradeLifecycle = null;
 let marketListings = [];
 let unclaimedMarketSales = [];
 let unsubscribeMarket = null;
+let marketSellMode = 'ball';
+let selectedMarketSellItemType = 'ball';
 let selectedMarketSellBallId = '';
+let tradePickerMode = 'balls';
 let pendingMarketBuyListing = null;
 let isMarketActionBusy = false;
 let tradeMuteMap = (() => {
@@ -1047,6 +1061,7 @@ const openShopBtn = document.getElementById('open-shop-btn');
 const openTradeBtn = document.getElementById('open-trade-btn');
 const openEquipBtn = document.getElementById('open-equip-btn');
 const tradeBackBtn = document.getElementById('trade-back-btn');
+const tradeGuideBtn = document.getElementById('trade-guide-btn');
 const tradeRefreshBtn = document.getElementById('trade-refresh-btn');
 const tradePlazaSubtitleEl = document.getElementById('trade-plaza-subtitle');
 const tradeTabOnlineBtn = document.getElementById('trade-tab-online-btn');
@@ -1068,10 +1083,13 @@ const marketListingCountEl = document.getElementById('market-listing-count');
 const marketListingsGrid = document.getElementById('market-listings-grid');
 const marketSellModal = document.getElementById('market-sell-modal');
 const marketSellCloseBtn = document.getElementById('market-sell-close-btn');
+const marketSellTabBallsBtn = document.getElementById('market-sell-tab-balls');
+const marketSellTabCratesBtn = document.getElementById('market-sell-tab-crates');
 const marketSellBallGrid = document.getElementById('market-sell-ball-grid');
 const marketSellSelectedPreview = document.getElementById('market-sell-selected-preview');
 const marketSellPriceInput = document.getElementById('market-sell-price-input');
-const marketSellPresetBtns = Array.from(document.querySelectorAll('[data-market-price]'));
+const marketSellMinBadgeEl = document.getElementById('market-sell-min-badge');
+const marketSellPresetsEl = document.getElementById('market-sell-presets');
 const marketSellErrorEl = document.getElementById('market-sell-error');
 const marketSellCancelBtn = document.getElementById('market-sell-cancel-btn');
 const marketSellSubmitBtn = document.getElementById('market-sell-submit-btn');
@@ -1082,6 +1100,16 @@ const marketBuyBalanceInfo = document.getElementById('market-buy-balance-info');
 const marketBuyErrorEl = document.getElementById('market-buy-error');
 const marketBuyCancelBtn = document.getElementById('market-buy-cancel-btn');
 const marketBuyConfirmBtn = document.getElementById('market-buy-confirm-btn');
+const tradeGuideModal = document.getElementById('trade-guide-modal');
+const tradeGuideCloseBtn = document.getElementById('trade-guide-close-btn');
+const tradeGuideOkBtn = document.getElementById('trade-guide-ok-btn');
+const marketCrateDetailModal = document.getElementById('market-crate-detail-modal');
+const marketCrateDetailCloseBtn = document.getElementById('market-crate-detail-close-btn');
+const marketCrateDetailOkBtn = document.getElementById('market-crate-detail-ok-btn');
+const marketCrateDetailNameEl = document.getElementById('market-crate-detail-name');
+const marketCrateDetailSvgEl = document.getElementById('market-crate-detail-svg');
+const marketCrateDetailDescEl = document.getElementById('market-crate-detail-desc');
+const marketCrateDetailDropsEl = document.getElementById('market-crate-detail-drops');
 const tradeRequestBanner = document.getElementById('trade-request-banner');
 const tradeRequestTimerEl = document.getElementById('trade-request-timer');
 const tradeRequestSenderNameEl = document.getElementById('trade-request-sender-name');
@@ -1096,12 +1124,15 @@ const tradePartnerNameEl = document.getElementById('trade-partner-name');
 const tradePartnerRarityPill = document.getElementById('trade-partner-rarity-pill');
 const tradePartnerBubbleEl = document.getElementById('trade-partner-bubble');
 const tradePartnerSlotsEl = document.getElementById('trade-partner-slots');
+const tradePartnerCratesEl = document.getElementById('trade-partner-crates');
 const tradePartnerCoinsValEl = document.getElementById('trade-partner-coins-val');
 const tradePartnerReadyBadge = document.getElementById('trade-partner-ready-badge');
 const tradeSelfNameEl = document.getElementById('trade-self-name');
 const tradeSelfRarityPill = document.getElementById('trade-self-rarity-pill');
 const tradeSelfBubbleEl = document.getElementById('trade-self-bubble');
 const tradeSelfSlotsEl = document.getElementById('trade-self-slots');
+const tradeSelfCratesEl = document.getElementById('trade-self-crates');
+const tradeAddCrateBtn = document.getElementById('trade-add-crate-btn');
 const tradeSelfCoinsInput = document.getElementById('trade-self-coins-input');
 const tradeSelfCoinBalanceEl = document.getElementById('trade-self-coin-balance');
 const tradeSelfReadyBadge = document.getElementById('trade-self-ready-badge');
@@ -1111,6 +1142,9 @@ const tradeDeclineBtn = document.getElementById('trade-decline-btn');
 const tradeAcceptBtn = document.getElementById('trade-accept-btn');
 const tradeBallPickerModal = document.getElementById('trade-ball-picker-modal');
 const tradeBallPickerCloseBtn = document.getElementById('trade-ball-picker-close-btn');
+const tradePickTabBallsBtn = document.getElementById('trade-pick-tab-balls');
+const tradePickTabCratesBtn = document.getElementById('trade-pick-tab-crates');
+const tradePickerNoticeEl = document.getElementById('trade-picker-notice');
 const tradeBallPickerGrid = document.getElementById('trade-ball-picker-grid');
 const tradeWantPickerModal = document.getElementById('trade-want-picker-modal');
 const tradeWantPickerCloseBtn = document.getElementById('trade-want-picker-close-btn');
@@ -9556,10 +9590,12 @@ async function claimMarketSaleReward(listing) {
     if (currentScreen === 'trade' && tradePlazaMode === 'offline') {
       renderOfflineMarketGrid();
     }
-    const spec = resolveBallSpec(listing.ballId, BALL_CATALOG);
-    setGiftFeedback(
-      `「${spec?.name || listing.ballId}」の売上 ${coins.toLocaleString()} コインを受け取りました！`
-    );
+    const isCrateSale =
+      listing.itemType === 'crate' || listing.ballRarity === 'crate' || isMarketCrateId(listing.ballId);
+    const crateSpec = isCrateSale ? getCrateSpec(listing.ballId) : null;
+    const spec = isCrateSale ? null : resolveBallSpec(listing.ballId, BALL_CATALOG);
+    const itemName = isCrateSale ? crateSpec?.name || listing.ballId : spec?.name || listing.ballId;
+    setGiftFeedback(`「${itemName}」の売上 ${coins.toLocaleString()} コインを受け取りました！`);
   } finally {
     isMarketActionBusy = false;
   }
@@ -9572,7 +9608,10 @@ function renderGiftModal() {
   giftEmptyMsg.classList.toggle('hidden', hasRewards);
 
   unclaimedMarketSales.forEach((sale) => {
-    const spec = resolveBallSpec(sale.ballId, BALL_CATALOG);
+    const isCrateSale =
+      sale.itemType === 'crate' || sale.ballRarity === 'crate' || isMarketCrateId(sale.ballId);
+    const crateSpec = isCrateSale ? getCrateSpec(sale.ballId) : null;
+    const spec = isCrateSale ? null : resolveBallSpec(sale.ballId, BALL_CATALOG);
     const card = document.createElement('div');
     card.className = 'gift-card';
 
@@ -9580,7 +9619,9 @@ function renderGiftModal() {
     info.className = 'gift-card-info';
     const title = document.createElement('div');
     title.className = 'gift-card-title';
-    title.textContent = `🏪 オフラインプラザ売却報酬（${spec?.name || sale.ballId} Lv.${sale.ballLevel}）`;
+    title.textContent = isCrateSale
+      ? `🏪 オフラインプラザ売却報酬（${crateSpec?.name || sale.ballId}）`
+      : `🏪 オフラインプラザ売却報酬（${spec?.name || sale.ballId} Lv.${sale.ballLevel}）`;
     const desc = document.createElement('div');
     desc.className = 'gift-card-desc';
     const buyerText = sale.buyerName ? `購入者: ${sale.buyerName} ／ ` : '';
@@ -9675,6 +9716,8 @@ function setScreen(screen) {
   if (!isTrade) {
     closeMarketSellModal({ playSound: false });
     closeMarketBuyConfirmModal({ playSound: false });
+    closeTradeGuideModal({ playSound: false });
+    closeMarketCrateDetailModal({ playSound: false });
   }
   if (!isBattle && !isParty && currentPartyRoom) {
     leaveCurrentPartyRoomIfJoined();
@@ -12874,7 +12917,7 @@ function setTradePlazaMode(mode) {
   if (tradePlazaSubtitleEl) {
     tradePlazaSubtitleEl.textContent = isOnline
       ? 'オンラインのプレイヤーとリアルタイム交換！'
-      : 'コイン（500〜）でボールを売買！売れたコインは🎁から受取れます。';
+      : 'コインでボール・クレートを売買！売れたコインは🎁から受取れます。';
   }
   if (isOnline) {
     renderTradeOnlineList();
@@ -13057,11 +13100,66 @@ function renderTradeOnlineList() {
   });
 }
 
+function openTradeGuideModal() {
+  if (!tradeGuideModal) return;
+  playOpenSound(profile.volume);
+  tradeGuideModal.classList.remove('hidden');
+}
+
+function closeTradeGuideModal({ playSound = true } = {}) {
+  if (!tradeGuideModal || tradeGuideModal.classList.contains('hidden')) return;
+  if (playSound) playClickSound(profile.volume);
+  tradeGuideModal.classList.add('hidden');
+}
+
+function openMarketCrateDetailModal(crateId) {
+  if (!marketCrateDetailModal) return;
+  const spec = getCrateSpec(crateId);
+  if (!spec) return;
+  if (marketCrateDetailNameEl) {
+    marketCrateDetailNameEl.textContent = `${spec.icon || '🎁'} ${spec.name}`;
+  }
+  if (marketCrateDetailSvgEl) {
+    marketCrateDetailSvgEl.innerHTML = getCrateSvg(spec.id);
+  }
+  if (marketCrateDetailDescEl) {
+    marketCrateDetailDescEl.textContent = spec.description || spec.shortDesc || '';
+  }
+  if (marketCrateDetailDropsEl) {
+    marketCrateDetailDropsEl.innerHTML = '';
+    (spec.drops || []).forEach((drop) => {
+      const bSpec = resolveBallSpec(drop.ballId, BALL_CATALOG);
+      const row = document.createElement('div');
+      row.className = 'market-crate-drop-row';
+      row.innerHTML = `
+        <div class="market-crate-drop-left">
+          <div class="market-crate-drop-thumb">${bSpec?.svg || ''}</div>
+          <span>${bSpec?.name || drop.ballId}</span>
+        </div>
+        <span class="market-crate-drop-rate">${drop.label || `${Math.round((drop.rate || 0) * 10000) / 100}%`}</span>
+      `;
+      marketCrateDetailDropsEl.appendChild(row);
+    });
+  }
+  playOpenSound(profile.volume);
+  marketCrateDetailModal.classList.remove('hidden');
+}
+
+function closeMarketCrateDetailModal({ playSound = true } = {}) {
+  if (!marketCrateDetailModal || marketCrateDetailModal.classList.contains('hidden')) return;
+  if (playSound) playClickSound(profile.volume);
+  marketCrateDetailModal.classList.add('hidden');
+}
+
 function getCurrentPriceRangeBounds() {
   const val = marketPriceRangeEl ? marketPriceRangeEl.value : 'all';
   if (val === '500-1000') return { minPrice: 500, maxPrice: 1000 };
   if (val === '1001-5000') return { minPrice: 1001, maxPrice: 5000 };
   if (val === '5001-20000') return { minPrice: 5001, maxPrice: 20000 };
+  if (val === '10000-100000') return { minPrice: 10000, maxPrice: 100000 };
+  if (val === '100000-250000') return { minPrice: 100000, maxPrice: 250000 };
+  if (val === '250000-800000') return { minPrice: 250000, maxPrice: 800000 };
+  if (val === '800000+') return { minPrice: 800000, maxPrice: null };
   if (val === '20001+') return { minPrice: 20001, maxPrice: null };
   return { minPrice: null, maxPrice: null };
 }
@@ -13078,7 +13176,7 @@ function renderOfflineMarketGrid() {
     marketOpenSellBtn.textContent =
       activeCountForMe >= MAX_MARKET_LISTINGS_PER_PLAYER
         ? '出品上限 (5/5)'
-        : '＋ ボールを出品する';
+        : '＋ 出品する';
   }
   if (marketClaimGiftBtn && marketClaimableCountEl) {
     marketClaimableCountEl.textContent = String(unclaimedMarketSales.length);
@@ -13103,17 +13201,25 @@ function renderOfflineMarketGrid() {
   if (filtered.length === 0) {
     const emptyEl = document.createElement('div');
     emptyEl.className = 'trade-empty-online';
-    emptyEl.textContent = '条件に一致する出品ボールがありません。自分で出品してみよう！';
+    emptyEl.textContent = '条件に一致する出品がありません。自分で出品してみよう！';
     marketListingsGrid.appendChild(emptyEl);
     return;
   }
 
   filtered.forEach((listing) => {
-    const spec = resolveBallSpec(listing.ballId, BALL_CATALOG);
-    if (!spec) return;
+    const isCrate =
+      listing.itemType === 'crate' || listing.ballRarity === 'crate' || isMarketCrateId(listing.ballId);
+    const crateSpec = isCrate ? getCrateSpec(listing.ballId) : null;
+    const spec = isCrate ? null : resolveBallSpec(listing.ballId, BALL_CATALOG);
+    if (!isCrate && !spec) return;
+    if (isCrate && !crateSpec) return;
+
     const isMine = listing.sellerVisitorId === selfVisitorId;
-    const rarityInfo = RARITY_STYLES[spec.rarity] || RARITY_STYLES.common;
-    const scaled = computeScaledStatsForLevel(spec, listing.ballLevel);
+    const rarityInfo = isCrate
+      ? { label: 'クレート', cardBg: '#fef3c7' }
+      : RARITY_STYLES[spec.rarity] || RARITY_STYLES.common;
+    const scaled = spec ? computeScaledStatsForLevel(spec, listing.ballLevel) : null;
+    const displayName = isCrate ? crateSpec.name : spec.name;
 
     const card = document.createElement('div');
     card.className = `market-item-card ${isMine ? 'is-mine' : ''}`;
@@ -13129,32 +13235,36 @@ function renderOfflineMarketGrid() {
 
     const lvTag = document.createElement('span');
     lvTag.className = 'market-level-tag';
-    lvTag.textContent = `Lv.${listing.ballLevel}`;
+    lvTag.textContent = isCrate ? '🎁 開封可' : `Lv.${listing.ballLevel}`;
 
     topRow.appendChild(rarityTag);
     topRow.appendChild(lvTag);
     card.appendChild(topRow);
 
-    // Ball image button (clickable -> opens ball description modal)
+    // Item image button (clickable -> opens ball or crate description modal)
     const imgBtn = document.createElement('button');
     imgBtn.type = 'button';
     imgBtn.className = 'market-ball-img-btn';
-    imgBtn.title = `${spec.name} の説明を見る`;
-    imgBtn.setAttribute('aria-label', `${spec.name} の説明を見る`);
-    imgBtn.innerHTML = spec.svg || '';
+    imgBtn.title = `${displayName} の説明を見る`;
+    imgBtn.setAttribute('aria-label', `${displayName} の説明を見る`);
+    imgBtn.innerHTML = isCrate ? getCrateSvg(listing.ballId) : spec.svg || '';
     imgBtn.addEventListener('click', () => {
-      openBallDetailModal({
-        ...spec,
-        hp: scaled.hp,
-        atk: scaled.atk,
-        level: listing.ballLevel,
-        isCloned: false,
-        _forceDisplaySpec: true,
-      });
+      if (isCrate) {
+        openMarketCrateDetailModal(listing.ballId);
+      } else {
+        openBallDetailModal({
+          ...spec,
+          hp: scaled.hp,
+          atk: scaled.atk,
+          level: listing.ballLevel,
+          isCloned: false,
+          _forceDisplaySpec: true,
+        });
+      }
     });
     card.appendChild(imgBtn);
 
-    // Price directly beneath ball image
+    // Price directly beneath image
     const priceEl = document.createElement('div');
     priceEl.className = 'market-price-tag';
     priceEl.textContent = `🪙 ${Number(listing.priceCoins || 0).toLocaleString()} コイン`;
@@ -13162,7 +13272,7 @@ function renderOfflineMarketGrid() {
 
     const nameEl = document.createElement('div');
     nameEl.className = 'market-item-name';
-    nameEl.textContent = spec.name;
+    nameEl.textContent = displayName;
     card.appendChild(nameEl);
 
     const sellerEl = document.createElement('div');
@@ -13176,41 +13286,127 @@ function renderOfflineMarketGrid() {
     const actionBtn = document.createElement('button');
     actionBtn.type = 'button';
     actionBtn.className = `arcade-btn-sm market-item-action-btn ${isMine ? 'btn-danger' : 'btn-green'}`;
+    let lockHintEl = null;
     if (isMine) {
       actionBtn.textContent = '↩️ 取り下げる';
       actionBtn.addEventListener('click', () => handleCancelMarketListing(listing));
     } else {
-      const canAfford = (Number(profile.coins) || 0) >= Number(listing.priceCoins || 0);
-      actionBtn.textContent = canAfford ? '🛒 買う' : 'コイン不足';
-      actionBtn.disabled = !canAfford || isMarketActionBusy;
-      actionBtn.addEventListener('click', () => openMarketBuyConfirmModal(listing));
+      const buyCheck = canBuyerPurchaseMarketListing(profile, listing, selfVisitorId, BALL_CATALOG);
+      if (buyCheck.ok) {
+        actionBtn.textContent = '🛒 買う';
+        actionBtn.disabled = isMarketActionBusy;
+        actionBtn.addEventListener('click', () => openMarketBuyConfirmModal(listing));
+      } else if (buyCheck.reason === 'rarity_count_low') {
+        actionBtn.textContent = `🔒 ${buyCheck.ownedInRarity}/10個未満`;
+        actionBtn.disabled = true;
+        actionBtn.title = buyCheck.error;
+        lockHintEl = document.createElement('div');
+        lockHintEl.className = 'market-rarity-lock-hint';
+        lockHintEl.textContent = '※同レア10個以上で解禁';
+      } else if (buyCheck.reason === 'insufficient_coins') {
+        actionBtn.textContent = 'コイン不足';
+        actionBtn.disabled = true;
+        actionBtn.title = buyCheck.error;
+      } else {
+        actionBtn.textContent = '購入不可';
+        actionBtn.disabled = true;
+      }
     }
     card.appendChild(actionBtn);
+    if (lockHintEl) {
+      card.appendChild(lockHintEl);
+    }
 
     marketListingsGrid.appendChild(card);
   });
 }
 
+function renderMarketSellPresets(minPrice = MIN_MARKET_PRICE) {
+  if (!marketSellPresetsEl) return;
+  const min = Math.max(MIN_MARKET_PRICE, Number(minPrice) || MIN_MARKET_PRICE);
+  const presets = getMarketPricePresetsForMin(min);
+  marketSellPresetsEl.innerHTML = '';
+  presets.forEach((val) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'arcade-btn-sm market-price-preset-btn';
+    btn.dataset.marketPrice = String(val);
+    btn.textContent = val >= 10000 ? `${val.toLocaleString()} (${formatMarketCoinShort(val)})` : val.toLocaleString();
+    btn.addEventListener('click', () => {
+      playClickSound(profile.volume);
+      if (marketSellPriceInput) marketSellPriceInput.value = String(val);
+      setMarketSellError('');
+      updateMarketSellSelectedPreview();
+    });
+    marketSellPresetsEl.appendChild(btn);
+  });
+}
+
+function updateMarketSellMinUi(rarity = 'common', itemType = 'ball', { adjustValue = false } = {}) {
+  const minPrice = getMinMarketPrice(rarity, itemType);
+  if (marketSellMinBadgeEl) {
+    const shortStr = minPrice >= 1000 ? ` (${formatMarketCoinShort(minPrice)})` : '';
+    marketSellMinBadgeEl.textContent = `最低 ${minPrice.toLocaleString()}🪙${shortStr}`;
+  }
+  if (marketSellPriceInput) {
+    marketSellPriceInput.min = String(minPrice);
+    if (adjustValue) {
+      const curr = Number(marketSellPriceInput.value) || 0;
+      if (curr < minPrice) {
+        marketSellPriceInput.value = String(minPrice);
+      }
+    }
+  }
+  renderMarketSellPresets(minPrice);
+  return minPrice;
+}
+
 function updateMarketSellSelectedPreview() {
   if (!marketSellSelectedPreview || !marketSellSubmitBtn) return;
-  const spec = selectedMarketSellBallId ? resolveBallSpec(selectedMarketSellBallId, BALL_CATALOG) : null;
+  if (!selectedMarketSellBallId) {
+    marketSellSelectedPreview.classList.remove('has-ball');
+    marketSellSelectedPreview.innerHTML = '出品する商品を上の一覧から選んでください';
+    marketSellSubmitBtn.disabled = true;
+    return;
+  }
+
+  const isCrate = selectedMarketSellItemType === 'crate' || isMarketCrateId(selectedMarketSellBallId);
+  if (isCrate) {
+    const crateSpec = getCrateSpec(selectedMarketSellBallId);
+    const ownedQty = normalizeCrates(profile.crates)[selectedMarketSellBallId] || 0;
+    const minPrice = getMinMarketPrice('crate', 'crate');
+    marketSellSelectedPreview.classList.add('has-ball');
+    marketSellSelectedPreview.innerHTML = `
+      <div class="market-sell-selected-thumb">${getCrateSvg(selectedMarketSellBallId)}</div>
+      <div>
+        <div>${crateSpec.name} <span style="font-size:11px;color:#475569;">(クレート / 所持 ${ownedQty}個)</span></div>
+        <div style="font-size:11px;color:#64748b;">最低価格 ${minPrice.toLocaleString()}🪙以上で設定してください</div>
+      </div>
+    `;
+    const priceCheck = validateMarketPrice(marketSellPriceInput ? marketSellPriceInput.value : 0, 'crate', 'crate');
+    marketSellSubmitBtn.disabled = !priceCheck.valid || isMarketActionBusy;
+    return;
+  }
+
+  const spec = resolveBallSpec(selectedMarketSellBallId, BALL_CATALOG);
   if (!spec) {
     marketSellSelectedPreview.classList.remove('has-ball');
-    marketSellSelectedPreview.innerHTML = '出品するボールを上の一覧から選んでください';
+    marketSellSelectedPreview.innerHTML = '出品する商品を上の一覧から選んでください';
     marketSellSubmitBtn.disabled = true;
     return;
   }
   const lv = Math.max(1, Math.floor(Number(profile.ballLevels?.[spec.id]) || 1));
   const rarityInfo = RARITY_STYLES[spec.rarity] || RARITY_STYLES.common;
+  const minPrice = getMinMarketPrice(spec.rarity, 'ball');
   marketSellSelectedPreview.classList.add('has-ball');
   marketSellSelectedPreview.innerHTML = `
     <div class="market-sell-selected-thumb">${spec.svg || ''}</div>
     <div>
       <div>${spec.name} <span style="font-size:11px;color:#475569;">(${rarityInfo.label} / Lv.${lv})</span></div>
-      <div style="font-size:11px;color:#64748b;">販売額を設定して「出品する」を押してください</div>
+      <div style="font-size:11px;color:#64748b;">最低価格 ${minPrice.toLocaleString()}🪙以上で設定してください</div>
     </div>
   `;
-  const priceCheck = validateMarketPrice(marketSellPriceInput ? marketSellPriceInput.value : 0);
+  const priceCheck = validateMarketPrice(marketSellPriceInput ? marketSellPriceInput.value : 0, spec.rarity, 'ball');
   marketSellSubmitBtn.disabled = !priceCheck.valid || isMarketActionBusy;
 }
 
@@ -13225,40 +13421,94 @@ function setMarketSellError(msg) {
   marketSellErrorEl.classList.remove('hidden');
 }
 
-function openMarketSellModal() {
-  if (!marketSellModal || !marketSellBallGrid) return;
+function renderMarketSellGrid() {
+  if (!marketSellBallGrid) return;
+  const isCrateTab = marketSellMode === 'crate';
+  if (marketSellTabBallsBtn) {
+    marketSellTabBallsBtn.classList.toggle('is-active', !isCrateTab);
+    marketSellTabBallsBtn.setAttribute('aria-selected', !isCrateTab ? 'true' : 'false');
+  }
+  if (marketSellTabCratesBtn) {
+    marketSellTabCratesBtn.classList.toggle('is-active', isCrateTab);
+    marketSellTabCratesBtn.setAttribute('aria-selected', isCrateTab ? 'true' : 'false');
+  }
+
   const activeCount = countActiveSellerListings(marketListings, getSelfVisitorId());
-  if (activeCount >= MAX_MARKET_LISTINGS_PER_PLAYER) {
-    playErrorSound(profile.volume);
-    showTradeFeedback(`同時に出品できるのは最大${MAX_MARKET_LISTINGS_PER_PLAYER}ボールまでです。`, true);
+  marketSellBallGrid.innerHTML = '';
+
+  if (isCrateTab) {
+    const ownedCrates = normalizeCrates(profile.crates);
+    Object.values(CRATE_SPECS).forEach((crateSpec) => {
+      const qty = ownedCrates[crateSpec.id] || 0;
+      if (qty <= 0) return;
+      const minPrice = getMinMarketPrice('crate', 'crate');
+      const check = validateCrateForMarketSale(crateSpec.id, profile, activeCount, minPrice);
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `trade-pick-ball-card ${check.ok ? '' : 'is-disabled'} ${
+        selectedMarketSellItemType === 'crate' && selectedMarketSellBallId === crateSpec.id ? 'is-selected' : ''
+      }`;
+      card.disabled = !check.ok;
+      card.dataset.marketItemId = crateSpec.id;
+      card.innerHTML = `
+        <div class="card-thumb">${getCrateSvg(crateSpec.id)}</div>
+        <div class="card-name">${crateSpec.name}</div>
+        <span class="card-badge" style="background:#fef3c7;">所持 ${qty}個・最低500🪙</span>
+      `;
+      if (!check.ok && check.error) {
+        card.title = check.error;
+      }
+      if (check.ok) {
+        card.addEventListener('click', () => {
+          playClickSound(profile.volume);
+          selectedMarketSellItemType = 'crate';
+          selectedMarketSellBallId = crateSpec.id;
+          setMarketSellError('');
+          marketSellBallGrid.querySelectorAll('.trade-pick-ball-card').forEach((c) => {
+            c.classList.toggle('is-selected', c.dataset.marketItemId === crateSpec.id);
+          });
+          updateMarketSellMinUi('crate', 'crate', { adjustValue: true });
+          updateMarketSellSelectedPreview();
+        });
+      }
+      marketSellBallGrid.appendChild(card);
+    });
+
+    if (marketSellBallGrid.children.length === 0) {
+      const empty = document.createElement('div');
+      empty.style.gridColumn = '1 / -1';
+      empty.style.textAlign = 'center';
+      empty.style.padding = '20px';
+      empty.style.fontWeight = '800';
+      empty.style.color = '#64748b';
+      empty.textContent = '出品可能なクレートがありません。';
+      marketSellBallGrid.appendChild(empty);
+    }
     return;
   }
-  playOpenSound(profile.volume);
-  selectedMarketSellBallId = '';
-  setMarketSellError('');
-  if (marketSellPriceInput) {
-    marketSellPriceInput.value = String(MIN_MARKET_PRICE);
-  }
-  marketSellBallGrid.innerHTML = '';
 
   const ownedNonCloned = (profile.ownedBalls || []).filter((id) => !isClonedBallId(id));
   ownedNonCloned.forEach((ballId) => {
     const spec = resolveBallSpec(ballId, BALL_CATALOG);
     if (!spec) return;
-    const check = validateBallForMarketSale(profile, ballId, marketListings, getSelfVisitorId());
+    const minPrice = getMinMarketPrice(spec.rarity, 'ball');
+    const check = validateBallForMarketSale(ballId, profile, activeCount, minPrice, BALL_CATALOG);
     const count = Math.max(0, Math.floor(Number(profile.ballCounts?.[ballId]) || 1));
     const lv = Math.max(1, Math.floor(Number(profile.ballLevels?.[ballId]) || 1));
     const rarityInfo = RARITY_STYLES[spec.rarity] || RARITY_STYLES.common;
+    const minLabel = minPrice >= 1000 ? `${formatMarketCoinShort(minPrice)}〜` : `${minPrice}〜`;
 
     const card = document.createElement('button');
     card.type = 'button';
-    card.className = `trade-pick-ball-card ${check.ok ? '' : 'is-disabled'}`;
+    card.className = `trade-pick-ball-card ${check.ok ? '' : 'is-disabled'} ${
+      selectedMarketSellItemType === 'ball' && selectedMarketSellBallId === ballId ? 'is-selected' : ''
+    }`;
     card.disabled = !check.ok;
-    card.dataset.marketBallId = ballId;
+    card.dataset.marketItemId = ballId;
     card.innerHTML = `
       <div class="card-thumb">${spec.svg || ''}</div>
       <div class="card-name">${spec.name}</div>
-      <span class="card-badge" style="background:${rarityInfo.cardBg || '#e2e8f0'};">残${count}・Lv.${lv}</span>
+      <span class="card-badge" style="background:${rarityInfo.cardBg || '#e2e8f0'};">残${count}・Lv.${lv}・${minLabel}</span>
       ${check.ok ? '' : '<span class="card-badge" style="background:#fee2e2;color:#b91c1c;">出品不可</span>'}
     `;
     if (!check.ok && check.error) {
@@ -13267,11 +13517,13 @@ function openMarketSellModal() {
     if (check.ok) {
       card.addEventListener('click', () => {
         playClickSound(profile.volume);
+        selectedMarketSellItemType = 'ball';
         selectedMarketSellBallId = ballId;
         setMarketSellError('');
         marketSellBallGrid.querySelectorAll('.trade-pick-ball-card').forEach((c) => {
-          c.classList.toggle('is-selected', c.dataset.marketBallId === ballId);
+          c.classList.toggle('is-selected', c.dataset.marketItemId === ballId);
         });
+        updateMarketSellMinUi(spec.rarity, 'ball', { adjustValue: true });
         updateMarketSellSelectedPreview();
       });
     }
@@ -13288,7 +13540,39 @@ function openMarketSellModal() {
     empty.textContent = '出品可能な通常ボールがありません（複製ボールは出品不可）。';
     marketSellBallGrid.appendChild(empty);
   }
+}
 
+function setMarketSellTab(mode) {
+  marketSellMode = mode === 'crate' ? 'crate' : 'ball';
+  selectedMarketSellItemType = marketSellMode;
+  selectedMarketSellBallId = '';
+  setMarketSellError('');
+  updateMarketSellMinUi(marketSellMode === 'crate' ? 'crate' : 'common', marketSellMode, { adjustValue: false });
+  if (marketSellPriceInput) {
+    marketSellPriceInput.value = String(MIN_MARKET_PRICE);
+  }
+  renderMarketSellGrid();
+  updateMarketSellSelectedPreview();
+}
+
+function openMarketSellModal() {
+  if (!marketSellModal || !marketSellBallGrid) return;
+  const activeCount = countActiveSellerListings(marketListings, getSelfVisitorId());
+  if (activeCount >= MAX_MARKET_LISTINGS_PER_PLAYER) {
+    playErrorSound(profile.volume);
+    showTradeFeedback(`同時に出品できるのは最大${MAX_MARKET_LISTINGS_PER_PLAYER}件までです。`, true);
+    return;
+  }
+  playOpenSound(profile.volume);
+  marketSellMode = 'ball';
+  selectedMarketSellItemType = 'ball';
+  selectedMarketSellBallId = '';
+  setMarketSellError('');
+  if (marketSellPriceInput) {
+    marketSellPriceInput.value = String(MIN_MARKET_PRICE);
+  }
+  updateMarketSellMinUi('common', 'ball', { adjustValue: false });
+  renderMarketSellGrid();
   updateMarketSellSelectedPreview();
   marketSellModal.classList.remove('hidden');
 }
@@ -13298,37 +13582,42 @@ function closeMarketSellModal({ playSound = true } = {}) {
   if (playSound) playClickSound(profile.volume);
   marketSellModal.classList.add('hidden');
   selectedMarketSellBallId = '';
+  selectedMarketSellItemType = 'ball';
 }
 
 async function handleSubmitMarketSell() {
   if (isMarketActionBusy) return;
-  const ballId = selectedMarketSellBallId;
+  const itemId = selectedMarketSellBallId;
+  const isCrate = selectedMarketSellItemType === 'crate' || isMarketCrateId(itemId);
   const rawPrice = marketSellPriceInput ? marketSellPriceInput.value : 0;
-  const saleCheck = validateBallForMarketSale(profile, ballId, marketListings, getSelfVisitorId());
+  const activeCount = countActiveSellerListings(marketListings, getSelfVisitorId());
+
+  const saleCheck = isCrate
+    ? validateCrateForMarketSale(itemId, profile, activeCount, rawPrice)
+    : validateBallForMarketSale(itemId, profile, activeCount, rawPrice, BALL_CATALOG);
   if (!saleCheck.ok) {
     playErrorSound(profile.volume);
     setMarketSellError(saleCheck.error);
     return;
   }
-  const priceCheck = validateMarketPrice(rawPrice);
-  if (!priceCheck.valid) {
-    playErrorSound(profile.volume);
-    setMarketSellError(priceCheck.error);
-    return;
-  }
 
-  const spec = resolveBallSpec(ballId, BALL_CATALOG);
-  const ballLevel = Math.max(1, Math.floor(Number(profile.ballLevels?.[ballId]) || 1));
+  const crateSpec = isCrate ? getCrateSpec(itemId) : null;
+  const spec = isCrate ? null : resolveBallSpec(itemId, BALL_CATALOG);
+  const ballLevel = isCrate ? 1 : saleCheck.level;
+  const ballRarity = isCrate ? 'crate' : spec?.rarity || 'common';
+  const displayName = isCrate ? crateSpec?.name || itemId : spec?.name || itemId;
+
   isMarketActionBusy = true;
   if (marketSellSubmitBtn) marketSellSubmitBtn.disabled = true;
   setMarketSellError('');
 
   try {
     const res = await createMarketListing({
-      ballId,
+      itemType: isCrate ? 'crate' : 'ball',
+      ballId: itemId,
       ballLevel,
-      ballRarity: spec?.rarity || 'common',
-      priceCoins: priceCheck.price,
+      ballRarity,
+      priceCoins: saleCheck.price,
       sellerName: profile.username,
       sellerIsAdminVerified: isAdminAuthenticated,
     });
@@ -13338,7 +13627,9 @@ async function handleSubmitMarketSell() {
       return;
     }
 
-    profile = deductBallForMarketSale(profile, ballId);
+    profile = isCrate
+      ? deductCrateForMarketSale(profile, itemId)
+      : deductBallForMarketSale(profile, itemId);
     saveProfile(profile);
     renderHud();
     if (currentScreen === 'equip') renderEquipScreen();
@@ -13350,7 +13641,7 @@ async function handleSubmitMarketSell() {
     }
     closeMarketSellModal({ playSound: false });
     playSaveSound(profile.volume);
-    showTradeFeedback(`🏷️ 「${spec?.name || ballId}」を ${priceCheck.price.toLocaleString()} コインで出品しました！`);
+    showTradeFeedback(`🏷️ 「${displayName}」を ${saleCheck.price.toLocaleString()} コインで出品しました！`);
     renderOfflineMarketGrid();
   } finally {
     isMarketActionBusy = false;
@@ -13369,7 +13660,7 @@ async function handleCancelMarketListing(listing) {
       showTradeFeedback(res.error || '出品の取り下げに失敗しました。', true);
       return;
     }
-    profile = applyMarketCancelForSeller(profile, listing.ballId, listing.ballLevel);
+    profile = applyMarketCancelForSeller(profile, listing);
     saveProfile(profile);
     renderHud();
     if (currentScreen === 'equip') renderEquipScreen();
@@ -13380,8 +13671,12 @@ async function handleCancelMarketListing(listing) {
       m.listingId === listing.listingId ? { ...m, status: 'cancelled' } : m
     );
     playClickSound(profile.volume);
-    const spec = resolveBallSpec(listing.ballId, BALL_CATALOG);
-    showTradeFeedback(`↩️ 「${spec?.name || listing.ballId}」の出品を取り下げて手持ちに戻しました。`);
+    const isCrate =
+      listing.itemType === 'crate' || listing.ballRarity === 'crate' || isMarketCrateId(listing.ballId);
+    const displayName = isCrate
+      ? getCrateSpec(listing.ballId)?.name || listing.ballId
+      : resolveBallSpec(listing.ballId, BALL_CATALOG)?.name || listing.ballId;
+    showTradeFeedback(`↩️ 「${displayName}」の出品を取り下げて手持ちに戻しました。`);
     renderOfflineMarketGrid();
   } finally {
     isMarketActionBusy = false;
@@ -13391,19 +13686,32 @@ async function handleCancelMarketListing(listing) {
 
 function openMarketBuyConfirmModal(listing) {
   if (!marketBuyConfirmModal || !listing) return;
-  const spec = resolveBallSpec(listing.ballId, BALL_CATALOG);
-  if (!spec) return;
+  const isCrate =
+    listing.itemType === 'crate' || listing.ballRarity === 'crate' || isMarketCrateId(listing.ballId);
+  const crateSpec = isCrate ? getCrateSpec(listing.ballId) : null;
+  const spec = isCrate ? null : resolveBallSpec(listing.ballId, BALL_CATALOG);
+  if (!isCrate && !spec) return;
+  if (isCrate && !crateSpec) return;
+
   pendingMarketBuyListing = listing;
-  const rarityInfo = RARITY_STYLES[spec.rarity] || RARITY_STYLES.common;
-  const price = Math.max(MIN_MARKET_PRICE, Number(listing.priceCoins) || MIN_MARKET_PRICE);
+  const rarityInfo = isCrate
+    ? { label: 'クレート', cardBg: '#fef3c7' }
+    : RARITY_STYLES[spec.rarity] || RARITY_STYLES.common;
+  const minPrice = getMinMarketPrice(isCrate ? 'crate' : spec.rarity, isCrate ? 'crate' : 'ball');
+  const price = Math.max(minPrice, Number(listing.priceCoins) || minPrice);
   const currentCoins = Math.max(0, Math.floor(Number(profile.coins) || 0));
   const afterCoins = currentCoins - price;
+  const buyCheck = canBuyerPurchaseMarketListing(profile, listing, getSelfVisitorId(), BALL_CATALOG);
 
   if (marketBuyPreview) {
     marketBuyPreview.style.background = rarityInfo.cardBg || '#f1f5f9';
+    const titleStr = isCrate
+      ? `${crateSpec.name}（クレート）`
+      : `${spec.name}（Lv.${listing.ballLevel} / ${rarityInfo.label}）`;
+    const svgHtml = isCrate ? getCrateSvg(listing.ballId) : spec.svg || '';
     marketBuyPreview.innerHTML = `
-      <div class="market-buy-preview-svg">${spec.svg || ''}</div>
-      <div class="market-buy-preview-name">${spec.name}（Lv.${listing.ballLevel} / ${rarityInfo.label}）</div>
+      <div class="market-buy-preview-svg">${svgHtml}</div>
+      <div class="market-buy-preview-name">${titleStr}</div>
       <div class="market-buy-preview-price">🪙 ${price.toLocaleString()} コイン</div>
       <div style="font-size:12px;font-weight:800;color:#334155;">出品者: ${listing.sellerName || 'プレイヤー'}</div>
     `;
@@ -13415,11 +13723,16 @@ function openMarketBuyConfirmModal(listing) {
         : `所持コインが不足しています（所持: ${currentCoins.toLocaleString()} / 必要: ${price.toLocaleString()}）`;
   }
   if (marketBuyErrorEl) {
-    marketBuyErrorEl.classList.add('hidden');
-    marketBuyErrorEl.textContent = '';
+    if (!buyCheck.ok && buyCheck.error) {
+      marketBuyErrorEl.textContent = buyCheck.error;
+      marketBuyErrorEl.classList.remove('hidden');
+    } else {
+      marketBuyErrorEl.classList.add('hidden');
+      marketBuyErrorEl.textContent = '';
+    }
   }
   if (marketBuyConfirmBtn) {
-    marketBuyConfirmBtn.disabled = afterCoins < 0 || isMarketActionBusy;
+    marketBuyConfirmBtn.disabled = !buyCheck.ok || isMarketActionBusy;
   }
   playOpenSound(profile.volume);
   marketBuyConfirmModal.classList.remove('hidden');
@@ -13435,10 +13748,11 @@ function closeMarketBuyConfirmModal({ playSound = true } = {}) {
 async function handleConfirmMarketBuy() {
   const listing = pendingMarketBuyListing;
   if (!listing || isMarketActionBusy) return;
-  const price = Math.max(MIN_MARKET_PRICE, Number(listing.priceCoins) || MIN_MARKET_PRICE);
-  if ((Number(profile.coins) || 0) < price) {
+  const selfVisitorId = getSelfVisitorId();
+  const buyCheck = canBuyerPurchaseMarketListing(profile, listing, selfVisitorId, BALL_CATALOG);
+  if (!buyCheck.ok) {
     if (marketBuyErrorEl) {
-      marketBuyErrorEl.textContent = 'コインが足りません！';
+      marketBuyErrorEl.textContent = buyCheck.error || '購入条件を満たしていません。';
       marketBuyErrorEl.classList.remove('hidden');
     }
     playErrorSound(profile.volume);
@@ -13462,11 +13776,17 @@ async function handleConfirmMarketBuy() {
       return;
     }
 
-    profile = applyMarketPurchaseForBuyer(profile, {
-      ballId: listing.ballId,
-      ballLevel: listing.ballLevel,
-      priceCoins: price,
-    });
+    const purchaseRes = applyMarketPurchaseForBuyer(profile, listing, selfVisitorId, BALL_CATALOG);
+    if (!purchaseRes.ok || !purchaseRes.nextProfile) {
+      playErrorSound(profile.volume);
+      if (marketBuyErrorEl) {
+        marketBuyErrorEl.textContent = purchaseRes.error || '購入反映に失敗しました。';
+        marketBuyErrorEl.classList.remove('hidden');
+      }
+      return;
+    }
+
+    profile = purchaseRes.nextProfile;
     saveProfile(profile);
     renderHud();
     if (currentScreen === 'equip') renderEquipScreen();
@@ -13478,8 +13798,12 @@ async function handleConfirmMarketBuy() {
     );
     closeMarketBuyConfirmModal({ playSound: false });
     playVictoryFanfare(profile.volume);
-    const spec = resolveBallSpec(listing.ballId, BALL_CATALOG);
-    showTradeFeedback(`🎉 「${spec?.name || listing.ballId}」を ${price.toLocaleString()} コインで購入しました！`);
+    const isCrate =
+      listing.itemType === 'crate' || listing.ballRarity === 'crate' || isMarketCrateId(listing.ballId);
+    const displayName = isCrate
+      ? getCrateSpec(listing.ballId)?.name || listing.ballId
+      : resolveBallSpec(listing.ballId, BALL_CATALOG)?.name || listing.ballId;
+    showTradeFeedback(`🎉 「${displayName}」を ${purchaseRes.paidCoins.toLocaleString()} コインで購入しました！`);
     renderOfflineMarketGrid();
   } finally {
     isMarketActionBusy = false;
@@ -13701,6 +14025,60 @@ function showTradeBubble(bubbleEl, text, isSelf) {
   }
 }
 
+function renderTradeCratesContainer(containerEl, cratesMap, interactive) {
+  if (!containerEl) return;
+  const cleanCrates = sanitizeTradeCratesMap(cratesMap);
+  const entries = Object.entries(cleanCrates);
+  containerEl.innerHTML = '';
+  if (entries.length === 0) {
+    const empty = document.createElement('span');
+    empty.className = 'trade-crates-empty';
+    empty.textContent = 'なし';
+    containerEl.appendChild(empty);
+    return;
+  }
+  entries.forEach(([crateId, qty]) => {
+    const spec = getCrateSpec(crateId);
+    const chip = document.createElement(interactive ? 'button' : 'div');
+    if (interactive) chip.type = 'button';
+    chip.className = `trade-crate-chip ${interactive ? 'trade-crate-chip-interactive' : ''}`;
+    chip.innerHTML = `
+      <span class="trade-crate-chip-svg">${getCrateSvg(crateId)}</span>
+      <span>${spec.name} ×${qty}</span>
+      ${interactive ? '<span class="trade-crate-chip-remove">－</span>' : ''}
+    `;
+    if (interactive) {
+      chip.title = `${spec.name} を1個外す`;
+      chip.addEventListener('click', () => {
+        if (!activeTradeSession) return;
+        const { self } = getTradeSelfAndPartner(activeTradeSession);
+        const currentBalls = Array.isArray(self?.offer?.balls) ? [...self.offer.balls] : [];
+        const currentCoins = Math.min(Number(profile.coins) || 0, Number(self?.offer?.coins) || 0);
+        const nextCrates = sanitizeTradeCratesMap(self?.offer?.crates);
+        const nextQty = (nextCrates[crateId] || 0) - 1;
+        if (nextQty > 0) {
+          nextCrates[crateId] = nextQty;
+        } else {
+          delete nextCrates[crateId];
+        }
+        playClickSound(profile.volume);
+        updateTradeOffer({
+          tradeId: activeTradeSession.tradeId,
+          offer: {
+            balls: currentBalls,
+            coins: currentCoins,
+            ballLevels: buildSelfTradeBallLevelsMap(currentBalls),
+            crates: nextCrates,
+          },
+        }).then((res) => {
+          if (res.ok && res.data?.session) handleTradeSessionSync(res.data.session);
+        }).catch(() => {});
+      });
+    }
+    containerEl.appendChild(chip);
+  });
+}
+
 function renderTradeRoomModal() {
   if (!tradeRoomModal || !activeTradeSession) return;
   const { self, partner } = getTradeSelfAndPartner(activeTradeSession);
@@ -13712,6 +14090,7 @@ function renderTradeRoomModal() {
     tradePartnerRarityPill.textContent = `最高: ${partnerRarity.label}`;
   }
   renderTradeSlotsContainer(tradePartnerSlotsEl, partner.offer?.balls, false);
+  renderTradeCratesContainer(tradePartnerCratesEl, partner.offer?.crates, false);
   if (tradePartnerCoinsValEl) {
     tradePartnerCoinsValEl.textContent = (Number(partner.offer?.coins) || 0).toLocaleString();
   }
@@ -13731,6 +14110,15 @@ function renderTradeRoomModal() {
     tradeSelfRarityPill.textContent = `最高: ${selfRarity.label}`;
   }
   renderTradeSlotsContainer(tradeSelfSlotsEl, self.offer?.balls, true);
+  renderTradeCratesContainer(tradeSelfCratesEl, self.offer?.crates, true);
+  if (tradeAddCrateBtn) {
+    const ownedCrates = normalizeCrates(profile.crates);
+    const currentOffered = sanitizeTradeCratesMap(self.offer?.crates);
+    const hasRemainingCrate = Object.keys(ownedCrates).some(
+      (id) => (ownedCrates[id] || 0) - (currentOffered[id] || 0) > 0
+    );
+    tradeAddCrateBtn.disabled = !hasRemainingCrate;
+  }
   if (tradeSelfCoinBalanceEl) {
     tradeSelfCoinBalanceEl.textContent = `/ 所持 ${(Number(profile.coins) || 0).toLocaleString()}`;
   }
@@ -13879,18 +14267,86 @@ function buildSelfTradeBallLevelsMap(ballsList) {
   return map;
 }
 
-function openTradeBallPickerModal() {
-  if (!activeTradeSession || !tradeBallPickerModal || !tradeBallPickerGrid) return;
+function renderTradePickerGrid() {
+  if (!activeTradeSession || !tradeBallPickerGrid) return;
   const { self, partner } = getTradeSelfAndPartner(activeTradeSession);
   if (!self || !partner) return;
 
+  const isCrateMode = tradePickerMode === 'crates';
+  if (tradePickTabBallsBtn) {
+    tradePickTabBallsBtn.classList.toggle('is-active', !isCrateMode);
+    tradePickTabBallsBtn.setAttribute('aria-selected', !isCrateMode ? 'true' : 'false');
+  }
+  if (tradePickTabCratesBtn) {
+    tradePickTabCratesBtn.classList.toggle('is-active', isCrateMode);
+    tradePickTabCratesBtn.setAttribute('aria-selected', isCrateMode ? 'true' : 'false');
+  }
+  if (tradePickerNoticeEl) {
+    tradePickerNoticeEl.textContent = isCrateMode
+      ? '※ 所持しているクレートをタップして1個ずつ追加できます。'
+      : '※ 複製ボールや相手の最高レアリティ（10体未満）を超えるボールは提示できません。';
+  }
+
   const currentBalls = Array.isArray(self.offer?.balls) ? [...self.offer.balls] : [];
+  const currentCrates = sanitizeTradeCratesMap(self.offer?.crates);
+  tradeBallPickerGrid.innerHTML = '';
+
+  if (isCrateMode) {
+    const ownedCrates = normalizeCrates(profile.crates);
+    Object.values(CRATE_SPECS).forEach((crateSpec) => {
+      const totalOwned = ownedCrates[crateSpec.id] || 0;
+      const available = totalOwned - (currentCrates[crateSpec.id] || 0);
+      if (available <= 0) return;
+
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'trade-pick-ball-card';
+      card.innerHTML = `
+        <div class="card-thumb">${getCrateSvg(crateSpec.id)}</div>
+        <div class="card-name">${crateSpec.name}</div>
+        <span class="card-badge" style="background:#fef3c7;">残 ${available}個</span>
+      `;
+      card.addEventListener('click', () => {
+        if (!activeTradeSession) return;
+        const nextQty = (currentCrates[crateSpec.id] || 0) + 1;
+        const check = validateCrateForTrade(crateSpec.id, nextQty, profile);
+        if (!check.valid) return;
+        playClickSound(profile.volume);
+        const nextCrates = { ...currentCrates, [crateSpec.id]: nextQty };
+        const nextCoins = Math.min(Number(profile.coins) || 0, Number(self.offer?.coins) || 0);
+        closeTradeBallPickerModal();
+        updateTradeOffer({
+          tradeId: activeTradeSession.tradeId,
+          offer: {
+            balls: currentBalls,
+            coins: nextCoins,
+            ballLevels: buildSelfTradeBallLevelsMap(currentBalls),
+            crates: nextCrates,
+          },
+        }).then((res) => {
+          if (res.ok && res.data?.session) handleTradeSessionSync(res.data.session);
+        }).catch(() => {});
+      });
+      tradeBallPickerGrid.appendChild(card);
+    });
+
+    if (tradeBallPickerGrid.children.length === 0) {
+      const empty = document.createElement('div');
+      empty.style.gridColumn = '1 / -1';
+      empty.style.textAlign = 'center';
+      empty.style.padding = '24px';
+      empty.style.fontWeight = '800';
+      empty.style.color = '#64748b';
+      empty.textContent = '追加できる所持クレートがありません。';
+      tradeBallPickerGrid.appendChild(empty);
+    }
+    return;
+  }
+
   const usedCounts = {};
   for (const id of currentBalls) {
     usedCounts[id] = (usedCounts[id] || 0) + 1;
   }
-
-  tradeBallPickerGrid.innerHTML = '';
   const ownedIds = (profile.ownedBalls || []).filter((id) => !isClonedBallId(id));
 
   ownedIds.forEach((ballId) => {
@@ -13901,20 +14357,28 @@ function openTradeBallPickerModal() {
     if (available <= 0) return;
 
     const partnerCanReceive = canPartnerReceiveBallSpec(partner, spec);
+    const canAddSlot = currentBalls.length < MAX_TRADE_BALLS;
+    const canSelect = partnerCanReceive && canAddSlot;
     const card = document.createElement('button');
     card.type = 'button';
-    card.className = `trade-pick-ball-card ${partnerCanReceive ? '' : 'is-disabled'}`;
-    card.disabled = !partnerCanReceive;
+    card.className = `trade-pick-ball-card ${canSelect ? '' : 'is-disabled'}`;
+    card.disabled = !canSelect;
 
     const rarityInfo = RARITY_STYLES[spec.rarity] || RARITY_STYLES.common;
     card.innerHTML = `
       <div class="card-thumb">${spec.svg || ''}</div>
       <div class="card-name">${spec.name}</div>
       <span class="card-badge" style="background:${rarityInfo.cardBg || '#e2e8f0'};">残${available}・Lv.${profile.ballLevels?.[ballId] || 1}</span>
-      ${partnerCanReceive ? '' : '<span class="card-badge" style="background:#fee2e2;color:#b91c1c;">相手上限</span>'}
+      ${
+        !partnerCanReceive
+          ? '<span class="card-badge" style="background:#fee2e2;color:#b91c1c;">相手上限</span>'
+          : !canAddSlot
+            ? '<span class="card-badge" style="background:#fee2e2;color:#b91c1c;">枠いっぱい</span>'
+            : ''
+      }
     `;
 
-    if (partnerCanReceive) {
+    if (canSelect) {
       card.addEventListener('click', () => {
         if (!activeTradeSession || currentBalls.length >= MAX_TRADE_BALLS) return;
         playClickSound(profile.volume);
@@ -13927,6 +14391,7 @@ function openTradeBallPickerModal() {
             balls: nextBalls,
             coins: nextCoins,
             ballLevels: buildSelfTradeBallLevelsMap(nextBalls),
+            crates: currentCrates,
           },
         }).then((res) => {
           if (res.ok && res.data?.session) {
@@ -13949,7 +14414,12 @@ function openTradeBallPickerModal() {
     empty.textContent = '追加できる通常ボールがありません（複製ボールは不可）。';
     tradeBallPickerGrid.appendChild(empty);
   }
+}
 
+function openTradeBallPickerModal(initialMode = 'balls') {
+  if (!activeTradeSession || !tradeBallPickerModal || !tradeBallPickerGrid) return;
+  tradePickerMode = initialMode === 'crates' ? 'crates' : 'balls';
+  renderTradePickerGrid();
   playOpenSound(profile.volume);
   tradeBallPickerModal.classList.remove('hidden');
 }
@@ -14001,8 +14471,47 @@ if (tradeTabOfflineBtn) {
     setTradePlazaMode('offline');
   });
 }
+if (tradeGuideBtn) {
+  tradeGuideBtn.addEventListener('click', openTradeGuideModal);
+}
+if (tradeGuideCloseBtn) {
+  tradeGuideCloseBtn.addEventListener('click', () => closeTradeGuideModal({ playSound: true }));
+}
+if (tradeGuideOkBtn) {
+  tradeGuideOkBtn.addEventListener('click', () => closeTradeGuideModal({ playSound: true }));
+}
+if (tradeGuideModal) {
+  tradeGuideModal.addEventListener('click', (e) => {
+    if (e.target === tradeGuideModal) closeTradeGuideModal({ playSound: true });
+  });
+}
+if (marketCrateDetailCloseBtn) {
+  marketCrateDetailCloseBtn.addEventListener('click', () => closeMarketCrateDetailModal({ playSound: true }));
+}
+if (marketCrateDetailOkBtn) {
+  marketCrateDetailOkBtn.addEventListener('click', () => closeMarketCrateDetailModal({ playSound: true }));
+}
+if (marketCrateDetailModal) {
+  marketCrateDetailModal.addEventListener('click', (e) => {
+    if (e.target === marketCrateDetailModal) closeMarketCrateDetailModal({ playSound: true });
+  });
+}
 if (marketOpenSellBtn) {
   marketOpenSellBtn.addEventListener('click', openMarketSellModal);
+}
+if (marketSellTabBallsBtn) {
+  marketSellTabBallsBtn.addEventListener('click', () => {
+    if (marketSellMode === 'ball') return;
+    playClickSound(profile.volume);
+    setMarketSellTab('ball');
+  });
+}
+if (marketSellTabCratesBtn) {
+  marketSellTabCratesBtn.addEventListener('click', () => {
+    if (marketSellMode === 'crate') return;
+    playClickSound(profile.volume);
+    setMarketSellTab('crate');
+  });
 }
 if (marketClaimGiftBtn) {
   marketClaimGiftBtn.addEventListener('click', openGiftModal);
@@ -14033,15 +14542,6 @@ if (marketSellPriceInput) {
     updateMarketSellSelectedPreview();
   });
 }
-marketSellPresetBtns.forEach((btn) => {
-  const val = Number(btn.dataset.marketPrice) || MIN_MARKET_PRICE;
-  btn.addEventListener('click', () => {
-    playClickSound(profile.volume);
-    if (marketSellPriceInput) marketSellPriceInput.value = String(val);
-    setMarketSellError('');
-    updateMarketSellSelectedPreview();
-  });
-});
 if (marketSellSubmitBtn) {
   marketSellSubmitBtn.addEventListener('click', handleSubmitMarketSell);
 }
@@ -14109,6 +14609,31 @@ if (tradeRequestBlock5mBtn) {
   });
 }
 
+if (tradeAddCrateBtn) {
+  tradeAddCrateBtn.addEventListener('click', () => {
+    if (!activeTradeSession) return;
+    openTradeBallPickerModal('crates');
+  });
+}
+
+if (tradePickTabBallsBtn) {
+  tradePickTabBallsBtn.addEventListener('click', () => {
+    if (tradePickerMode === 'balls') return;
+    playClickSound(profile.volume);
+    tradePickerMode = 'balls';
+    renderTradePickerGrid();
+  });
+}
+
+if (tradePickTabCratesBtn) {
+  tradePickTabCratesBtn.addEventListener('click', () => {
+    if (tradePickerMode === 'crates') return;
+    playClickSound(profile.volume);
+    tradePickerMode = 'crates';
+    renderTradePickerGrid();
+  });
+}
+
 if (tradeSelfSlotsEl) {
   tradeSelfSlotsEl.querySelectorAll('.trade-slot-interactive').forEach((slotEl) => {
     slotEl.addEventListener('click', () => {
@@ -14116,6 +14641,7 @@ if (tradeSelfSlotsEl) {
       const idx = Number(slotEl.dataset.slotIndex) || 0;
       const { self } = getTradeSelfAndPartner(activeTradeSession);
       const currentBalls = Array.isArray(self?.offer?.balls) ? [...self.offer.balls] : [];
+      const currentCrates = sanitizeTradeCratesMap(self?.offer?.crates);
       if (idx < currentBalls.length && currentBalls[idx]) {
         playClickSound(profile.volume);
         currentBalls.splice(idx, 1);
@@ -14126,12 +14652,13 @@ if (tradeSelfSlotsEl) {
             balls: currentBalls,
             coins: nextCoins,
             ballLevels: buildSelfTradeBallLevelsMap(currentBalls),
+            crates: currentCrates,
           },
         }).then((res) => {
           if (res.ok && res.data?.session) handleTradeSessionSync(res.data.session);
         }).catch(() => {});
       } else if (currentBalls.length < MAX_TRADE_BALLS) {
-        openTradeBallPickerModal(idx);
+        openTradeBallPickerModal('balls');
       }
     });
   });
@@ -14151,12 +14678,14 @@ if (tradeSelfCoinsInput) {
       if (!activeTradeSession) return;
       const { self } = getTradeSelfAndPartner(activeTradeSession);
       const currentBalls = Array.isArray(self?.offer?.balls) ? [...self.offer.balls] : [];
+      const currentCrates = sanitizeTradeCratesMap(self?.offer?.crates);
       updateTradeOffer({
         tradeId: activeTradeSession.tradeId,
         offer: {
           balls: currentBalls,
           coins: val,
           ballLevels: buildSelfTradeBallLevelsMap(currentBalls),
+          crates: currentCrates,
         },
       }).then((res) => {
         if (res.ok && res.data?.session) handleTradeSessionSync(res.data.session);

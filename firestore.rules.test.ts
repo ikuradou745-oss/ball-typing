@@ -220,5 +220,22 @@ export const DIRTY_DOZEN_CASES = [
     payload: { status: 'completed' },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    id: 28,
+    name: 'Offline Market Rarity Price Floor Bypass Rejected (Legend < 250k)',
+    operation: 'create',
+    path: '/marketListings/mk_low_legend',
+    payload: { listingId: 'mk_low_legend', itemType: 'ball', ballId: 'iron_ball', ballRarity: 'legend', priceCoins: 5000, status: 'active' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 29,
+    name: 'TradeSession Oversized Crates Map Rejected',
+    operation: 'update',
+    path: '/tradeSessions/tr_1',
+    payload: { playerA: { offer: { balls: [], coins: 0, ballLevels: {}, crates: { a: 1, b: 1, c: 1, d: 1, e: 1, f: 1, g: 1, h: 1, i: 1, j: 1, k: 1 } } } },
+    expected: 'PERMISSION_DENIED',
+  },
 ];
+
 

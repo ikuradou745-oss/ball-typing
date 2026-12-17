@@ -85,13 +85,17 @@ import {
   TRADE_REQUEST_SCOPE,
   TRADE_REQUEST_TTL_MS,
   TRADE_SESSION_SCOPE,
+  getMinMarketPrice,
+  isMarketCrateId,
   normalizeMarketListingDoc,
   normalizeTradeProfileDoc,
   normalizeTradeRequestDoc,
   normalizeTradeSessionDoc,
+  sanitizeTradeCratesMap,
   sanitizeTradeDisplayName,
   sanitizeTradeRarityCounts,
   sanitizeTradeTokenId,
+  serializeTradeCratesKey,
   validateMarketPrice,
 } from './lib/tradeHelpers.js';
 
@@ -1937,7 +1941,7 @@ export async function respondTradeRequest({
           name: reqData.senderName,
           highestRarity: reqData.senderHighestRarity,
           rarityCounts: reqData.senderRarityCounts,
-          offer: { balls: [], coins: 0, ballLevels: {} },
+          offer: { balls: [], coins: 0, ballLevels: {}, crates: {} },
           ready: false,
           presetMessage: null,
         },
@@ -1947,7 +1951,7 @@ export async function respondTradeRequest({
           name: cleanResponderName,
           highestRarity: cleanResponderRarity,
           rarityCounts: cleanResponderCounts,
-          offer: { balls: [], coins: 0, ballLevels: {} },
+          offer: { balls: [], coins: 0, ballLevels: {}, crates: {} },
           ready: false,
           presetMessage: null,
         },
@@ -2014,9 +2018,14 @@ export async function updateTradeOffer({ tradeId, offer, ready, presetMessage })
             sanitizedBallLevels[bId] = Math.max(1, Math.min(50, Math.floor(Number(offer.ballLevels[bId]) || 1)));
           }
         }
+        const sanitizedCrates =
+          offer.crates && typeof offer.crates === 'object'
+            ? sanitizeTradeCratesMap(offer.crates)
+            : sanitizeTradeCratesMap(selfPlayer.offer?.crates);
         if (
           selfPlayer.offer.balls.join(',') !== sanitizedBalls.join(',') ||
-          selfPlayer.offer.coins !== sanitizedCoins
+          selfPlayer.offer.coins !== sanitizedCoins ||
+          serializeTradeCratesKey(selfPlayer.offer?.crates) !== serializeTradeCratesKey(sanitizedCrates)
         ) {
           offerChanged = true;
         }
@@ -2024,6 +2033,7 @@ export async function updateTradeOffer({ tradeId, offer, ready, presetMessage })
           balls: sanitizedBalls,
           coins: sanitizedCoins,
           ballLevels: sanitizedBallLevels,
+          crates: sanitizedCrates,
         };
       }
 
@@ -2242,6 +2252,7 @@ export async function subscribeMarketListings(onListings, onError) {
 }
 
 export async function createMarketListing({
+  itemType,
   ballId,
   ballLevel,
   ballRarity,
@@ -2254,13 +2265,22 @@ export async function createMarketListing({
   if (!cleanBallId || cleanBallId.endsWith('__clone')) {
     return { ok: false, error: '複製のボールは出品できません。' };
   }
-  const priceCheck = validateMarketPrice(priceCoins);
+  const isCrate = itemType === 'crate' || ballRarity === 'crate' || isMarketCrateId(cleanBallId);
+  const safeItemType = isCrate ? 'crate' : 'ball';
+  if (safeItemType === 'crate' && !isMarketCrateId(cleanBallId)) {
+    return { ok: false, error: '存在しないクレートです。' };
+  }
+  const safeLevel = safeItemType === 'crate' ? 1 : Math.max(1, Math.min(50, Math.floor(Number(ballLevel) || 1)));
+  const safeRarity = isCrate
+    ? 'crate'
+    : typeof ballRarity === 'string' && RARITY_RANK[ballRarity] !== undefined
+      ? ballRarity
+      : 'common';
+  const priceCheck = validateMarketPrice(priceCoins, safeRarity, safeItemType);
   if (!priceCheck.valid) {
     return { ok: false, error: priceCheck.error };
   }
-  const safeLevel = Math.max(1, Math.min(50, Math.floor(Number(ballLevel) || 1)));
-  const safeRarity =
-    typeof ballRarity === 'string' && RARITY_RANK[ballRarity] !== undefined ? ballRarity : 'common';
+  const minPrice = getMinMarketPrice(safeRarity, safeItemType);
 
   try {
     const { db } = await ensureFirebase();
@@ -2276,7 +2296,7 @@ export async function createMarketListing({
     if (activeSnap.size >= MAX_MARKET_LISTINGS_PER_PLAYER) {
       return {
         ok: false,
-        error: `同時に出品できるのは最大${MAX_MARKET_LISTINGS_PER_PLAYER}ボールまでです。`,
+        error: `同時に出品できるのは最大${MAX_MARKET_LISTINGS_PER_PLAYER}件までです。`,
       };
     }
 
@@ -2284,13 +2304,14 @@ export async function createMarketListing({
     const payload = {
       listingId,
       marketScope: MARKET_SCOPE,
+      itemType: safeItemType,
       sellerVisitorId,
       sellerName: sanitizeTradeDisplayName(sellerName),
       sellerIsAdminVerified: Boolean(sellerIsAdminVerified || knownAdminAuthenticated),
       ballId: cleanBallId,
       ballLevel: safeLevel,
       ballRarity: safeRarity,
-      priceCoins: Math.max(MIN_MARKET_PRICE, priceCheck.price),
+      priceCoins: Math.max(minPrice, priceCheck.price),
       status: 'active',
       buyerVisitorId: '',
       buyerName: '',

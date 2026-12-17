@@ -793,6 +793,9 @@
                     🏪 オフラインプラザ
                   </button>
                 </div>
+                <button id="trade-guide-btn" type="button" class="arcade-btn-sm btn-purple trade-guide-btn">
+                  📖 説明書
+                </button>
                 <button id="trade-refresh-btn" type="button" class="arcade-btn-sm btn-blue trade-refresh-btn">
                   🔄 更新
                 </button>
@@ -805,7 +808,7 @@
           <!-- Online Plaza Panel -->
           <section id="trade-online-panel" class="trade-plaza-content" aria-label="オンラインプラザ">
             <div class="trade-online-header">
-              <span class="trade-online-title">🟢 オンラインプレイヤー一覧（リアルタイム同期）</span>
+              <span class="trade-online-title">🟢 オンラインプレイヤー一覧（ボール・クレート・コイン交換）</span>
               <span id="trade-online-count" class="trade-online-count">0人</span>
             </div>
             <div id="trade-online-list" class="trade-online-list" role="list">
@@ -818,25 +821,25 @@
             <div class="trade-offline-toolbar">
               <div class="trade-offline-status-group">
                 <span class="trade-quota-badge">
-                  📦 出品中: <strong id="market-my-count">0</strong> / 5 ボール
+                  📦 出品中: <strong id="market-my-count">0</strong> / 5 件
                 </span>
                 <button
                   id="market-claim-gift-btn"
                   type="button"
                   class="arcade-btn-sm btn-gold market-claim-gift-btn hidden"
-                  title="売れたボールのコインを受け取る"
+                  title="売れた商品のコインを受け取る"
                 >
                   🎁 売上受取 (<span id="market-claimable-count">0</span>)
                 </button>
               </div>
               <button id="market-open-sell-btn" type="button" class="arcade-btn-sm btn-green market-open-sell-btn">
-                ＋ ボールを出品する
+                ＋ 出品する
               </button>
             </div>
 
             <div class="market-filters-row" role="region" aria-label="マーケット絞り込み">
               <label class="market-filter-field">
-                <span class="market-filter-label">レアリティ別</span>
+                <span class="market-filter-label">レアリティ / 種別</span>
                 <select id="market-rarity-filter" class="arcade-input market-filter-select">
                   <option value="all">すべて</option>
                   <option value="common">コモン</option>
@@ -846,6 +849,7 @@
                   <option value="legend">レジェンド</option>
                   <option value="mythic">ミシック</option>
                   <option value="unique">ユニーク</option>
+                  <option value="crate">🎁 クレート</option>
                 </select>
               </label>
 
@@ -856,7 +860,10 @@
                   <option value="500-1000">500〜1,000 🪙</option>
                   <option value="1001-5000">1,001〜5,000 🪙</option>
                   <option value="5001-20000">5,001〜20,000 🪙</option>
-                  <option value="20001+">20,001 🪙〜</option>
+                  <option value="10000-100000">10k〜100k 🪙</option>
+                  <option value="100000-250000">100k〜250k 🪙</option>
+                  <option value="250000-800000">250k〜800k 🪙</option>
+                  <option value="800000+">800k 🪙〜</option>
                 </select>
               </label>
 
@@ -877,7 +884,7 @@
             </div>
 
             <div class="trade-online-header">
-              <span class="trade-online-title">🏷️ 売られているボール（画像タップで説明表示）</span>
+              <span class="trade-online-title">🏷️ 出品一覧（画像タップで説明・購入には各レア10個以上 ※ユニーク/クレート制限なし）</span>
               <span id="market-listing-count" class="trade-online-count market-count-badge">0件</span>
             </div>
 
@@ -2854,6 +2861,11 @@
               <div class="trade-slot trade-slot-empty"></div>
               <div class="trade-slot trade-slot-empty"></div>
             </div>
+            <!-- Partner Offered Crates -->
+            <div class="trade-section-label">提示クレート</div>
+            <div id="trade-partner-crates" class="trade-crates-row">
+              <span class="trade-crates-empty">なし</span>
+            </div>
             <!-- Partner Coins -->
             <div class="trade-coin-display-row">
               <span class="trade-coin-ico">💰</span>
@@ -2885,6 +2897,16 @@
               <div class="trade-slot trade-slot-empty trade-slot-interactive" data-slot-index="1"></div>
               <div class="trade-slot trade-slot-empty trade-slot-interactive" data-slot-index="2"></div>
               <div class="trade-slot trade-slot-empty trade-slot-interactive" data-slot-index="3"></div>
+            </div>
+            <!-- Self Offered Crates -->
+            <div class="trade-section-label trade-crate-label-row">
+              <span>提示クレート</span>
+              <button id="trade-add-crate-btn" type="button" class="arcade-btn-sm btn-gold trade-add-crate-btn">
+                ＋ クレート追加
+              </button>
+            </div>
+            <div id="trade-self-crates" class="trade-crates-row">
+              <span class="trade-crates-empty">なし</span>
             </div>
             <!-- Self Coins Input -->
             <div class="trade-coin-display-row trade-coin-input-row">
@@ -2928,7 +2950,7 @@
       </div>
     </div>
 
-    <!-- Trade Ball Select Modal (Pick ball from self inventory) -->
+    <!-- Trade Ball / Crate Select Modal -->
     <div
       id="trade-ball-picker-modal"
       class="modal-backdrop hidden"
@@ -2938,10 +2960,18 @@
     >
       <div class="arcade-card trade-picker-dialog">
         <div class="modal-header modal-header-between">
-          <h3 id="trade-ball-picker-title" class="modal-title arcade-outline-white">提示するボールを選択</h3>
+          <h3 id="trade-ball-picker-title" class="modal-title arcade-outline-white">提示する商品を選択</h3>
           <button id="trade-ball-picker-close-btn" type="button" class="arcade-btn-sm btn-close-x" aria-label="閉じる">✕</button>
         </div>
-        <p class="trade-picker-notice">※ 複製ボールや相手の最高レアリティ（10体未満）を超えるボールは提示できません。</p>
+        <div class="trade-picker-tabs" role="tablist" aria-label="提示種別">
+          <button id="trade-pick-tab-balls" type="button" role="tab" aria-selected="true" class="arcade-btn-sm trade-picker-tab is-active">
+            ⚽ ボール
+          </button>
+          <button id="trade-pick-tab-crates" type="button" role="tab" aria-selected="false" class="arcade-btn-sm trade-picker-tab">
+            🎁 クレート
+          </button>
+        </div>
+        <p id="trade-picker-notice" class="trade-picker-notice">※ 複製ボールや相手の最高レアリティ（10体未満）を超えるボールは提示できません。</p>
         <div id="trade-ball-picker-grid" class="trade-picker-grid"></div>
       </div>
     </div>
@@ -2963,7 +2993,7 @@
       </div>
     </div>
 
-    <!-- Offline Plaza: Sell Ball Modal -->
+    <!-- Offline Plaza: Sell Ball / Crate Modal -->
     <div
       id="market-sell-modal"
       class="modal-backdrop hidden"
@@ -2977,13 +3007,21 @@
           <button id="market-sell-close-btn" type="button" class="arcade-btn-sm btn-close-x" aria-label="閉じる">✕</button>
         </div>
         <p class="market-sell-note">
-          売るボールを1つ選び、販売価格（<strong>500コイン以上</strong>）を入力してください（最大5ボールまで出品可・売れると右上の🎁から受取れます）。
+          売るボールまたはクレートを1つ選び、レアリティ別の最低価格以上のコイン額を設定してください（最大5件まで出品可・売れると🎁から受取れます）。
         </p>
+        <div class="trade-picker-tabs" role="tablist" aria-label="出品種別">
+          <button id="market-sell-tab-balls" type="button" role="tab" aria-selected="true" class="arcade-btn-sm trade-picker-tab is-active">
+            ⚽ ボール
+          </button>
+          <button id="market-sell-tab-crates" type="button" role="tab" aria-selected="false" class="arcade-btn-sm trade-picker-tab">
+            🎁 クレート
+          </button>
+        </div>
         <div id="market-sell-ball-grid" class="trade-picker-grid market-sell-ball-grid"></div>
 
         <div id="market-sell-form-box" class="market-sell-form-box">
           <div id="market-sell-selected-preview" class="market-sell-selected-preview">
-            出品するボールを上の一覧から選んでください
+            出品する商品を上の一覧から選んでください
           </div>
           <div class="market-sell-price-row">
             <label for="market-sell-price-input" class="market-sell-price-label">販売価格 (コイン):</label>
@@ -2991,14 +3029,14 @@
               id="market-sell-price-input"
               type="number"
               min="500"
-              max="999999999"
+              max="1000000000"
               step="100"
               value="500"
               class="arcade-input market-sell-price-input"
             />
-            <span class="market-sell-min-badge">最低 500🪙</span>
+            <span id="market-sell-min-badge" class="market-sell-min-badge">最低 500🪙</span>
           </div>
-          <div class="market-price-presets">
+          <div id="market-sell-presets" class="market-price-presets">
             <button type="button" class="arcade-btn-sm market-price-preset-btn" data-market-price="500">500</button>
             <button type="button" class="arcade-btn-sm market-price-preset-btn" data-market-price="1000">1,000</button>
             <button type="button" class="arcade-btn-sm market-price-preset-btn" data-market-price="3000">3,000</button>
@@ -3034,6 +3072,84 @@
         <div class="trade-modal-footer">
           <button id="market-buy-cancel-btn" type="button" class="arcade-btn btn-gray trade-footer-btn">キャンセル</button>
           <button id="market-buy-confirm-btn" type="button" class="arcade-btn btn-green trade-footer-btn">✅ 買う</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Trade Plaza Manual / Guide Modal -->
+    <div
+      id="trade-guide-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="trade-guide-title"
+    >
+      <div class="arcade-card trade-picker-dialog trade-guide-dialog">
+        <div class="modal-header modal-header-between">
+          <h3 id="trade-guide-title" class="modal-title arcade-outline-white">📖 トレード広場の説明書</h3>
+          <button id="trade-guide-close-btn" type="button" class="arcade-btn-sm btn-close-x" aria-label="閉じる">✕</button>
+        </div>
+        <div class="trade-guide-body">
+          <section class="trade-guide-section">
+            <h4 class="trade-guide-heading">🟢 オンラインプラザ（リアルタイム交換）</h4>
+            <ul class="trade-guide-list">
+              <li>オンライン中のプレイヤーとリアルタイムで <strong>ボール（最大4体）・クレート・コイン</strong> を交換できます。</li>
+              <li>双方が「許可」を押すと5秒カウントダウン後に交換が成立します（複製ボールは不可）。</li>
+            </ul>
+          </section>
+          <section class="trade-guide-section">
+            <h4 class="trade-guide-heading">🏪 オフラインプラザ（コイン売買マーケット）</h4>
+            <ul class="trade-guide-list">
+              <li>自分がオフラインの間も他のプレイヤーが購入できます（1プレイヤー <strong>最大5件</strong> まで出品可能）。</li>
+              <li>商品が売れたら、右上またはマーケット内の <strong>🎁（プレゼント）ボタン</strong> から売上コインを受取れます。</li>
+              <li>出品中のボール・クレートの画像をタップすると能力や排出率の説明を確認できます。</li>
+            </ul>
+          </section>
+          <section class="trade-guide-section trade-guide-highlight">
+            <h4 class="trade-guide-heading">🔒 オフラインプラザ 購入ルール（10個制限）</h4>
+            <ul class="trade-guide-list">
+              <li><strong>ボールを購入する場合</strong>：購入したいボールと<strong>同じレアリティのボールを合計10個以上所持</strong>している必要があります。</li>
+              <li><strong>✨ 例外（制限なし）</strong>：<strong>ユニーク（Unique）</strong>のボールと<strong>クレート</strong>は所持数の制限なく誰でも購入できます！</li>
+            </ul>
+          </section>
+          <section class="trade-guide-section">
+            <h4 class="trade-guide-heading">🪙 出品の最低価格ルール（レアリティ別）</h4>
+            <div class="trade-guide-price-grid">
+              <div class="trade-guide-price-row"><span>コモン / アンコモン / レア</span><strong>500 🪙〜</strong></div>
+              <div class="trade-guide-price-row"><span>クレート（各種）</span><strong>500 🪙〜</strong></div>
+              <div class="trade-guide-price-row"><span>スーパーレア</span><strong>10,000 🪙 (10k)〜</strong></div>
+              <div class="trade-guide-price-row"><span>ユニーク</span><strong>100,000 🪙 (100k)〜</strong></div>
+              <div class="trade-guide-price-row"><span>レジェンド</span><strong>250,000 🪙 (250k)〜</strong></div>
+              <div class="trade-guide-price-row"><span>ミシック</span><strong>800,000 🪙 (800k)〜</strong></div>
+            </div>
+          </section>
+        </div>
+        <div class="trade-modal-footer">
+          <button id="trade-guide-ok-btn" type="button" class="arcade-btn btn-blue trade-footer-btn">わかりました！</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Offline Plaza: Crate Detail Preview Modal -->
+    <div
+      id="market-crate-detail-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="market-crate-detail-name"
+    >
+      <div class="arcade-card notice-dialog market-buy-dialog">
+        <div class="modal-header modal-header-between">
+          <h3 id="market-crate-detail-name" class="modal-title arcade-outline-white">🎁 クレート詳細</h3>
+          <button id="market-crate-detail-close-btn" type="button" class="arcade-btn-sm btn-close-x" aria-label="閉じる">✕</button>
+        </div>
+        <div id="market-crate-detail-hero" class="market-buy-preview" style="background: #fef3c7;">
+          <div id="market-crate-detail-svg" class="market-buy-preview-svg"></div>
+          <div id="market-crate-detail-desc" style="font-size:12px;font-weight:800;color:#1e293b;line-height:1.45;"></div>
+        </div>
+        <div id="market-crate-detail-drops" class="market-crate-detail-drops"></div>
+        <div class="trade-modal-footer">
+          <button id="market-crate-detail-ok-btn" type="button" class="arcade-btn btn-blue trade-footer-btn">閉じる</button>
         </div>
       </div>
     </div>

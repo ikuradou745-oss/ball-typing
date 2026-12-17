@@ -1417,3 +1417,40 @@ export const NPC_ENEMY_BALLS = [
     svg: createRivalBallSvg(),
   },
 ];
+
+const CRATE_SVGS = Object.freeze({
+  christmas_crate: `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <rect x="10" y="20" width="44" height="36" rx="5" fill="#DC2626" stroke="#000000" stroke-width="3.2" />
+      <rect x="7" y="14" width="50" height="10" rx="4" fill="#EF4444" stroke="#000000" stroke-width="3.2" />
+      <rect x="27" y="14" width="10" height="42" fill="#FACC15" stroke="#000000" stroke-width="2.6" />
+      <rect x="10" y="34" width="44" height="9" fill="#FACC15" stroke="#000000" stroke-width="2.6" />
+      <path d="M32 14 Q20 2 21 14 Q26 16 32 14 Z" fill="#FACC15" stroke="#000000" stroke-width="2.8" stroke-linejoin="round" />
+      <path d="M32 14 Q44 2 43 14 Q38 16 32 14 Z" fill="#FACC15" stroke="#000000" stroke-width="2.8" stroke-linejoin="round" />
+      <circle cx="32" cy="14" r="3.2" fill="#16A34A" stroke="#000000" stroke-width="2" />
+    </svg>
+  `.trim(),
+  frost_heal_crate: `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <rect x="10" y="20" width="44" height="36" rx="5" fill="#0284C7" stroke="#000000" stroke-width="3.2" />
+      <rect x="7" y="14" width="50" height="10" rx="4" fill="#38BDF8" stroke="#000000" stroke-width="3.2" />
+      <rect x="27" y="14" width="10" height="42" fill="#E0F2FE" stroke="#000000" stroke-width="2.6" />
+      <rect x="10" y="34" width="44" height="9" fill="#E0F2FE" stroke="#000000" stroke-width="2.6" />
+      <polygon points="32,4 35,11 42,11 36,15 38,21 32,17 26,21 28,15 22,11 29,11" fill="#BAE6FD" stroke="#000000" stroke-width="2.2" stroke-linejoin="round" />
+    </svg>
+  `.trim(),
+  christmas_raid_crate: `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <rect x="10" y="20" width="44" height="36" rx="5" fill="#7C3AED" stroke="#000000" stroke-width="3.2" />
+      <rect x="7" y="14" width="50" height="10" rx="4" fill="#A855F7" stroke="#000000" stroke-width="3.2" />
+      <rect x="27" y="14" width="10" height="42" fill="#FACC15" stroke="#000000" stroke-width="2.6" />
+      <rect x="10" y="34" width="44" height="9" fill="#FACC15" stroke="#000000" stroke-width="2.6" />
+      <polygon points="24,14 32,4 40,14" fill="#FACC15" stroke="#000000" stroke-width="2.6" stroke-linejoin="round" />
+    </svg>
+  `.trim(),
+});
+
+export function getCrateSvg(crateId = 'christmas_crate') {
+  return CRATE_SVGS[crateId] || CRATE_SVGS.christmas_crate;
+}
+

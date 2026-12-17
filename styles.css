@@ -6984,10 +6984,20 @@ body {
   min-width: 0;
 }
 
-/* Admin Character Delete Confirmation */
+/* Admin Character Delete Confirmation & Shared Button Colors */
 .btn-danger {
   background-color: #ef4444;
   color: #ffffff;
+}
+
+.btn-blue {
+  background-color: #3b82f6;
+  color: #ffffff;
+}
+
+.btn-gray {
+  background-color: #e2e8f0;
+  color: #1e293b;
 }
 
 .admin-delete-dialog {
@@ -8882,6 +8892,8 @@ body {
   border: 2px solid #000000;
   font-size: 12px;
   font-weight: 900;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .market-count-badge {
@@ -9100,6 +9112,7 @@ body {
   border: 1.5px solid #000000;
   border-radius: 5px;
   color: #0f172a;
+  white-space: nowrap;
 }
 
 .market-level-tag {
@@ -9109,6 +9122,7 @@ body {
   background: #0f172a;
   color: #facc15;
   border-radius: 5px;
+  white-space: nowrap;
 }
 
 .market-ball-img-btn {
@@ -9203,6 +9217,7 @@ body {
 
 .market-sell-ball-grid {
   max-height: 240px !important;
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr)) !important;
 }
 
 .trade-pick-ball-card.is-selected {
@@ -9354,17 +9369,26 @@ body {
 
   .trade-header-right {
     margin-left: 0;
-    justify-content: space-between;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
   .trade-plaza-switcher {
-    flex: 1;
+    flex: 1 1 100%;
   }
 
   .trade-tab-btn {
     flex: 1;
-    padding: 6px 6px !important;
+    padding: 7px 6px !important;
     font-size: 11px !important;
+    white-space: nowrap;
+  }
+
+  .trade-guide-btn,
+  .trade-refresh-btn {
+    flex: 1;
+    white-space: nowrap;
   }
 
   .market-filters-row {
@@ -9379,6 +9403,12 @@ body {
   .market-listings-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
+  }
+
+  .market-rarity-tag,
+  .market-level-tag {
+    font-size: 9px;
+    padding: 2px 4px;
   }
 }
 
@@ -9735,9 +9765,262 @@ body {
 .trade-pick-ball-card .card-badge {
   font-size: 9px;
   font-weight: 800;
-  padding: 1px 4px;
+  padding: 2px 5px;
   border-radius: 4px;
   border: 1px solid #000000;
+  text-align: center;
+  line-height: 1.25;
+}
+
+/* Trade Guide Button & Modal */
+.trade-guide-btn {
+  background: #8b5cf6 !important;
+  color: #ffffff !important;
+  border-color: #000000 !important;
+}
+
+.trade-guide-dialog {
+  max-width: 660px !important;
+  max-height: 88vh !important;
+}
+
+.trade-guide-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.trade-guide-section {
+  background: #ffffff;
+  border: 2.5px solid #000000;
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.trade-guide-highlight {
+  background: #fef3c7;
+  border-color: #000000;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.2);
+}
+
+.trade-guide-heading {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.trade-guide-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #334155;
+  line-height: 1.45;
+}
+
+.trade-guide-price-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (max-width: 560px) {
+  .trade-guide-price-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.trade-guide-price-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #f8fafc;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #1e293b;
+}
+
+.trade-guide-price-row strong {
+  color: #b45309;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+/* Picker & Sell Tabs (Balls / Crates) */
+.trade-picker-tabs {
+  display: flex;
+  gap: 8px;
+}
+
+.trade-picker-tab {
+  flex: 1;
+  background: #e2e8f0 !important;
+  color: #334155 !important;
+  font-weight: 900 !important;
+}
+
+.trade-picker-tab.is-active {
+  background: #3b82f6 !important;
+  color: #ffffff !important;
+  box-shadow: 0 3px 0 #000000 !important;
+}
+
+/* Online Trade Room Crates */
+.trade-crate-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.trade-add-crate-btn {
+  font-size: 11px !important;
+  padding: 3px 8px !important;
+  min-height: 26px !important;
+  min-width: auto !important;
+}
+
+.trade-crates-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 36px;
+  align-items: center;
+  background: #f8fafc;
+  border: 2px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
+.trade-crates-empty {
+  font-size: 11px;
+  font-weight: 800;
+  color: #94a3b8;
+}
+
+.trade-crate-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #fef3c7;
+  border: 2px solid #000000;
+  border-radius: 8px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.trade-crate-chip-interactive {
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.1s ease;
+}
+
+.trade-crate-chip-interactive:hover {
+  background: #fde68a;
+  transform: translateY(-1px);
+}
+
+.trade-crate-chip-svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.trade-crate-chip-svg svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.trade-crate-chip-remove {
+  color: #dc2626;
+  margin-left: 2px;
+}
+
+/* Offline Market Rarity Lock Hint & Crate Drop Details */
+.market-item-action-btn:disabled {
+  background: #e2e8f0 !important;
+  color: #334155 !important;
+  opacity: 0.92 !important;
+  cursor: not-allowed;
+}
+
+.market-rarity-lock-hint {
+  font-size: 10px;
+  font-weight: 900;
+  color: #b91c1c;
+  background: rgba(254, 226, 226, 0.92);
+  border: 1.5px solid #fca5a5;
+  border-radius: 6px;
+  padding: 2px 6px;
+  text-align: center;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.market-crate-detail-drops {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 270px;
+  overflow-y: auto;
+}
+
+.market-crate-drop-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #ffffff;
+  border: 2px solid #000000;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.market-crate-drop-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.market-crate-drop-thumb {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+.market-crate-drop-thumb svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.market-crate-drop-rate {
+  background: #0f172a;
+  color: #facc15;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 900;
+  flex-shrink: 0;
 }
 
 /* Battle Party Chat Floating Panel */
