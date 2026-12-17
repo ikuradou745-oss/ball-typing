@@ -677,6 +677,154 @@
         "serverAuth",
         "createdAt"
       ]
+    },
+    "TradeProfile": {
+      "title": "TradeProfile",
+      "description": "Real-time online trading metadata (rarity unlocks, request preferences, active client) for a player.",
+      "type": "object",
+      "properties": {
+        "visitorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "isAdminVerified": { "type": "boolean" },
+        "highestRarity": { "type": "string", "enum": ["common", "uncommon", "rare", "super_rare", "legend", "mythic", "unique"] },
+        "rarityCounts": { "type": "object" },
+        "tradeRequestsEnabled": { "type": "boolean" },
+        "partyInvitesEnabled": { "type": "boolean" },
+        "tradeScope": { "type": "string", "enum": ["public_trade"] },
+        "serverAuth": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "lastSeenAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "visitorId",
+        "clientId",
+        "username",
+        "isAdminVerified",
+        "highestRarity",
+        "rarityCounts",
+        "tradeRequestsEnabled",
+        "partyInvitesEnabled",
+        "tradeScope",
+        "serverAuth",
+        "lastSeenAt"
+      ]
+    },
+    "TradeRequest": {
+      "title": "TradeRequest",
+      "description": "Real-time 2-player online trade request between players.",
+      "type": "object",
+      "properties": {
+        "tradeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestScope": { "type": "string", "enum": ["public_trade_req"] },
+        "senderClientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderVisitorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "senderHighestRarity": { "type": "string", "enum": ["common", "uncommon", "rare", "super_rare", "legend", "mythic", "unique"] },
+        "senderRarityCounts": { "type": "object" },
+        "targetClientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetVisitorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined", "expired"] },
+        "block5m": { "type": "boolean" },
+        "responderId": { "type": "string", "maxLength": 128 },
+        "responderName": { "type": "string", "maxLength": 20 },
+        "expiresAtMs": { "type": "integer" },
+        "serverAuth": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "tradeId",
+        "requestScope",
+        "senderClientId",
+        "senderVisitorId",
+        "senderName",
+        "senderHighestRarity",
+        "senderRarityCounts",
+        "targetClientId",
+        "targetVisitorId",
+        "status",
+        "block5m",
+        "responderId",
+        "responderName",
+        "expiresAtMs",
+        "serverAuth",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TradeSession": {
+      "title": "TradeSession",
+      "description": "Real-time 2-player trade room state synchronized via Firestore.",
+      "type": "object",
+      "properties": {
+        "tradeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionScope": { "type": "string", "enum": ["public_trade_session"] },
+        "status": { "type": "string", "enum": ["trading", "countdown", "completed", "cancelled"] },
+        "playerAVisitorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerBVisitorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerA": { "type": "object" },
+        "playerB": { "type": "object" },
+        "countdownEndsAt": { "type": "integer" },
+        "cancelledBy": { "type": "string", "maxLength": 128 },
+        "serverAuth": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "tradeId",
+        "sessionScope",
+        "status",
+        "playerAVisitorId",
+        "playerBVisitorId",
+        "playerA",
+        "playerB",
+        "countdownEndsAt",
+        "cancelledBy",
+        "serverAuth",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MarketListing": {
+      "title": "MarketListing",
+      "description": "Offline Plaza coin-based marketplace listing for buying and selling balls asynchronously.",
+      "type": "object",
+      "properties": {
+        "listingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "marketScope": { "type": "string", "enum": ["public_market"] },
+        "sellerVisitorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerName": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "sellerIsAdminVerified": { "type": "boolean" },
+        "ballId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "ballLevel": { "type": "integer", "minimum": 1, "maximum": 50 },
+        "ballRarity": { "type": "string", "enum": ["common", "uncommon", "rare", "super_rare", "legend", "mythic", "unique"] },
+        "priceCoins": { "type": "integer", "minimum": 500, "maximum": 1000000000 },
+        "status": { "type": "string", "enum": ["active", "sold", "claimed", "cancelled"] },
+        "buyerVisitorId": { "type": "string", "maxLength": 128 },
+        "buyerName": { "type": "string", "maxLength": 20 },
+        "soldAtMs": { "type": "integer", "minimum": 0 },
+        "serverAuth": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "listingId",
+        "marketScope",
+        "sellerVisitorId",
+        "sellerName",
+        "sellerIsAdminVerified",
+        "ballId",
+        "ballLevel",
+        "ballRarity",
+        "priceCoins",
+        "status",
+        "buyerVisitorId",
+        "buyerName",
+        "soldAtMs",
+        "serverAuth",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -719,6 +867,22 @@
     "/endlessScores/{scoreId}": {
       "schema": { "$ref": "#/entities/EndlessScore" },
       "description": "Weekly Endless Mode player leaderboard scores resetting every Saturday JST."
+    },
+    "/tradeProfiles/{visitorId}": {
+      "schema": { "$ref": "#/entities/TradeProfile" },
+      "description": "Real-time online trade eligibility and rarity profile per active player."
+    },
+    "/tradeRequests/{tradeId}": {
+      "schema": { "$ref": "#/entities/TradeRequest" },
+      "description": "Real-time online trade invitations between players."
+    },
+    "/tradeSessions/{tradeId}": {
+      "schema": { "$ref": "#/entities/TradeSession" },
+      "description": "Real-time 2-player online trade room sessions."
+    },
+    "/marketListings/{listingId}": {
+      "schema": { "$ref": "#/entities/MarketListing" },
+      "description": "Offline Plaza asynchronous coin-based ball marketplace listings and claimable sales."
     }
   }
 }

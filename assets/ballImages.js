@@ -1264,7 +1264,125 @@ export const BALL_CATALOG = {
       </svg>
     `.trim(),
   },
+  christmas_raid_laser_ball: {
+    id: 'christmas_raid_laser_ball',
+    name: 'クリスマスレイドレーザーボール',
+    rarity: 'super_rare',
+    level: 1,
+    hp: 26,
+    atk: 6,
+    attributes: ['クリスマスレーザー'],
+    piercing: false,
+    isPhysical: false,
+    excludeFromVs: true,
+    abilityTitle: '特殊能力',
+    ability: '2ターンに1度しか通常攻撃できません。5ターンに1度クリスマスレーザーを撃ちます（2ターン凍る＋攻撃力1.5倍）。',
+    svg: `
+      <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+        <circle cx="32" cy="32" r="27" fill="#DC2626" stroke="#000000" stroke-width="4" />
+        <path d="M10 38 A24 24 0 0 0 54 38 A26 22 0 0 1 10 38 Z" fill="#15803D" opacity="0.72" />
+        <circle cx="32" cy="32" r="18" fill="#1E293B" stroke="#FACC15" stroke-width="2.5" />
+        <circle cx="32" cy="32" r="11" fill="#38BDF8" stroke="#FFFFFF" stroke-width="2" />
+        <path d="M32 16 L34 28 L46 32 L34 36 L32 48 L30 36 L18 32 L30 28 Z" fill="#FEF08A" stroke="#000000" stroke-width="1.4" />
+        <circle cx="16" cy="18" r="3" fill="#22C55E" stroke="#000000" stroke-width="1.5" />
+        <circle cx="48" cy="18" r="3" fill="#22C55E" stroke="#000000" stroke-width="1.5" />
+        <ellipse cx="20" cy="14.5" rx="6.5" ry="2.8" transform="rotate(-24 20 14.5)" fill="#FFFFFF" opacity="0.82" />
+      </svg>
+    `.trim(),
+  },
+  christmas_mini_raid_boss: {
+    id: 'christmas_mini_raid_boss',
+    name: 'クリスマスミニレイドボス',
+    rarity: 'unique',
+    displaySlotRarity: 'legend',
+    level: 1,
+    hp: 50,
+    atk: 3.2,
+    sizeScale: 1.25,
+    attributes: ['ミニボス', '全体攻撃', 'パリィ'],
+    piercing: false,
+    isPhysical: true,
+    excludeFromVs: true,
+    abilityTitle: '特殊能力（ユニーク）',
+    ability: '通常より1.25倍の大型サイズ。6ターンに1度敵を全体攻撃。HPが半分以下になると1ターンのみ攻撃をパリィ可能（貫通は不可）。死亡時に子分を3体召喚する（HP0.2倍・攻撃0.25倍・2T毎1.2倍パリィ貫通レーザー）。',
+    svg: `
+      <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+        <polygon points="18,12 24,3 32,10 40,3 46,12 43,18 21,18" fill="#FACC15" stroke="#000000" stroke-width="2.6" stroke-linejoin="round" />
+        <circle cx="32" cy="35" r="25" fill="#B91C1C" stroke="#000000" stroke-width="4" />
+        <path d="M10 40 A22 22 0 0 0 54 40 A24 20 0 0 1 10 40 Z" fill="#14532D" opacity="0.7" />
+        <rect x="14" y="27" width="36" height="12" rx="6" fill="#0F172A" stroke="#FACC15" stroke-width="2.4" />
+        <circle cx="24" cy="33" r="3.4" fill="#FACC15" />
+        <circle cx="40" cy="33" r="3.4" fill="#FACC15" />
+        <path d="M23 47 Q32 52 41 47" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+        <circle cx="32" cy="11" r="2.6" fill="#EF4444" stroke="#000000" stroke-width="1.5" />
+        <ellipse cx="20" cy="21" rx="5.5" ry="2.5" transform="rotate(-24 20 21)" fill="#FFFFFF" opacity="0.78" />
+      </svg>
+    `.trim(),
+  },
 };
+
+export const CHRISTMAS_MINI_RAID_MINION_SVG = `
+  <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+    <circle cx="32" cy="34" r="23" fill="#16A34A" stroke="#000000" stroke-width="4" />
+    <path d="M12 38 A21 21 0 0 0 52 38 A22 18 0 0 1 12 38 Z" fill="#14532D" opacity="0.6" />
+    <polygon points="22,12 32,3 42,12" fill="#EF4444" stroke="#000000" stroke-width="2.6" stroke-linejoin="round" />
+    <circle cx="32" cy="4" r="3" fill="#FFFFFF" stroke="#000000" stroke-width="1.5" />
+    <rect x="18" y="27" width="28" height="10" rx="5" fill="#0F172A" stroke="#38BDF8" stroke-width="2" />
+    <circle cx="26" cy="32" r="2.5" fill="#38BDF8" />
+    <circle cx="38" cy="32" r="2.5" fill="#38BDF8" />
+    <ellipse cx="21" cy="20" rx="4.5" ry="2" transform="rotate(-24 21 20)" fill="#FFFFFF" opacity="0.72" />
+  </svg>
+`.trim();
+
+export const CHRISTMAS_RAID_BOSS_SPEC = Object.freeze({
+  id: 'christmas_raid_boss',
+  name: 'クリスマスレイドボス',
+  rarity: 'unique',
+  level: 1,
+  hp: 5000,
+  atk: 5,
+  sizeScale: 1.35,
+  attributes: ['レイドボス', '全体攻撃'],
+  piercing: false,
+  isPhysical: true,
+  excludeFromVs: true,
+  abilityTitle: 'レイドボス能力',
+  ability: 'HP5000の共通ボス。3ターンに1度、味方全員に5ダメージの全体攻撃を行う。',
+  svg: `
+    <svg viewBox="0 0 80 80" class="ball-vector-svg christmas-boss-svg" aria-hidden="true">
+      <defs>
+        <radialGradient id="bossGlow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#fef08a" stop-opacity="0.8"/>
+          <stop offset="70%" stop-color="#ef4444" stop-opacity="0.3"/>
+          <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="bossCrown" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#fde047"/>
+          <stop offset="50%" stop-color="#f59e0b"/>
+          <stop offset="100%" stop-color="#b45309"/>
+        </linearGradient>
+        <linearGradient id="bossBody" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#dc2626"/>
+          <stop offset="50%" stop-color="#991b1b"/>
+          <stop offset="100%" stop-color="#450a0a"/>
+        </linearGradient>
+      </defs>
+      <circle cx="40" cy="42" r="34" fill="url(#bossGlow)"/>
+      <path d="M22 24 L28 8 L40 18 L52 8 L58 24 Z" fill="url(#bossCrown)" stroke="#000000" stroke-width="3" stroke-linejoin="round"/>
+      <circle cx="28" cy="8" r="3.5" fill="#38bdf8" stroke="#000000" stroke-width="1.5"/>
+      <circle cx="40" cy="18" r="3.5" fill="#22c55e" stroke="#000000" stroke-width="1.5"/>
+      <circle cx="52" cy="8" r="3.5" fill="#38bdf8" stroke="#000000" stroke-width="1.5"/>
+      <circle cx="40" cy="45" r="28" fill="url(#bossBody)" stroke="#000000" stroke-width="4"/>
+      <path d="M16 38 Q40 50 64 38 L62 46 Q40 56 18 46 Z" fill="#15803d" stroke="#000000" stroke-width="2.5"/>
+      <rect x="22" y="38" width="36" height="14" rx="7" fill="#09090b" stroke="#facc15" stroke-width="2.5"/>
+      <circle cx="31" cy="45" r="4.5" fill="#ef4444"/>
+      <circle cx="31" cy="45" r="2" fill="#fef08a"/>
+      <circle cx="49" cy="45" r="4.5" fill="#ef4444"/>
+      <circle cx="49" cy="45" r="2" fill="#fef08a"/>
+      <path d="M30 58 L34 62 L38 58 L42 62 L46 58" fill="none" stroke="#fef08a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  `.trim(),
+});
 
 export function getCatalogBallsByRarity(rarity) {
   return Object.values(BALL_CATALOG).filter((ball) => ball.rarity === rarity);

@@ -1,0 +1,863 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Primitive Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isServerAuth(val) {
+      return val is string && val == 'bt_srv_auth_8f4c29a7d1e63b0594127a6c8e3d9f1b';
+    }
+
+    function isAdminChannel(val) {
+      return val is string && val == 'bt_adm_ch_3e91b5c47a08d2f61495b3c7e0a2d84f';
+    }
+
+    function jstTime() {
+      return request.time + duration.value(9, 'h');
+    }
+
+    function isValidSurvey(data) {
+      return data.keys().hasAll(['visitorId', 'authorName', 'content', 'isAdminVerified', 'adminChannel', 'createdAt']) &&
+        data.keys().hasOnly(['visitorId', 'authorName', 'content', 'isAdminVerified', 'adminChannel', 'createdAt']) &&
+        isValidId(data.visitorId) &&
+        data.authorName is string &&
+        data.authorName.size() >= 1 &&
+        data.authorName.size() <= 20 &&
+        data.content is string &&
+        data.content.size() >= 1 &&
+        data.content.size() <= 300 &&
+        data.isAdminVerified is bool &&
+        isAdminChannel(data.adminChannel) &&
+        data.createdAt is timestamp &&
+        data.createdAt == request.time;
+    }
+
+    function isValidSurveyQuota(data, visitorId) {
+      let jst = jstTime();
+      return data.keys().hasAll(['visitorId', 'year', 'month', 'day', 'count', 'lastSurveyId', 'serverAuth', 'updatedAt']) &&
+        data.keys().hasOnly(['visitorId', 'year', 'month', 'day', 'count', 'lastSurveyId', 'serverAuth', 'updatedAt']) &&
+        isValidId(data.visitorId) &&
+        data.visitorId == visitorId &&
+        data.year is int &&
+        data.month is int &&
+        data.day is int &&
+        data.year == jst.year() &&
+        data.month == jst.month() &&
+        data.day == jst.day() &&
+        data.count is int &&
+        data.count >= 1 &&
+        data.count <= 3 &&
+        isValidId(data.lastSurveyId) &&
+        isServerAuth(data.serverAuth) &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isSameJstDay(oldData) {
+      let jst = jstTime();
+      return oldData.year == jst.year() &&
+        oldData.month == jst.month() &&
+        oldData.day == jst.day();
+    }
+
+    function isQuotaBatchSynchronized(surveyId, visitorId) {
+      let quotaAfter = getAfter(/databases/$(database)/documents/surveyQuotas/$(visitorId)).data;
+      return quotaAfter.visitorId == visitorId &&
+        isServerAuth(quotaAfter.serverAuth) &&
+        quotaAfter.updatedAt == request.time &&
+        quotaAfter.lastSurveyId == surveyId &&
+        quotaAfter.count >= 1 &&
+        quotaAfter.count <= 3;
+    }
+
+    function isValidAdmin(data, visitorId) {
+      return data.keys().hasAll(['visitorId', 'username', 'verified', 'serverAuth', 'verifiedAt', 'updatedAt']) &&
+        data.keys().hasOnly(['visitorId', 'username', 'verified', 'serverAuth', 'verifiedAt', 'updatedAt']) &&
+        isValidId(data.visitorId) &&
+        data.visitorId == visitorId &&
+        data.username is string &&
+        data.username.size() >= 1 &&
+        data.username.size() <= 20 &&
+        data.verified is bool &&
+        isServerAuth(data.serverAuth) &&
+        data.verifiedAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidPresenceGate(data, visitorId) {
+      return data.keys().hasAll(['visitorId', 'serverAuth', 'updatedAt']) &&
+        data.keys().hasOnly(['visitorId', 'serverAuth', 'updatedAt']) &&
+        isValidId(data.visitorId) &&
+        data.visitorId == visitorId &&
+        isServerAuth(data.serverAuth) &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidPresence(data, visitorId) {
+      return data.keys().hasAll(['visitorId', 'username', 'isAdminVerified', 'dayKey', 'isOnline', 'presenceScope', 'lastLoginAt', 'lastSeenAt']) &&
+        data.keys().hasOnly(['visitorId', 'username', 'isAdminVerified', 'dayKey', 'isOnline', 'presenceScope', 'lastLoginAt', 'lastSeenAt']) &&
+        isValidId(data.visitorId) &&
+        data.visitorId == visitorId &&
+        data.username is string &&
+        data.username.size() >= 1 &&
+        data.username.size() <= 20 &&
+        data.isAdminVerified is bool &&
+        data.dayKey is string &&
+        data.dayKey.size() == 10 &&
+        data.dayKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.isOnline is bool &&
+        data.presenceScope is string &&
+        data.presenceScope == 'public_lobby' &&
+        data.lastLoginAt is timestamp &&
+        data.lastSeenAt is timestamp &&
+        data.lastSeenAt == request.time;
+    }
+
+    function isPresenceGateSynchronized(visitorId) {
+      let gateAfter = getAfter(/databases/$(database)/documents/presenceGates/$(visitorId)).data;
+      return gateAfter.visitorId == visitorId &&
+        isServerAuth(gateAfter.serverAuth) &&
+        gateAfter.updatedAt == request.time;
+    }
+
+    function isValidPartyMemberEntry(m) {
+      return m is map &&
+        m.keys().hasAll(['memberId', 'tabProfileKey', 'visitorId', 'username', 'isAdminVerified', 'avatarHex', 'equippedBalls', 'highestRarity']) &&
+        m.keys().hasOnly(['memberId', 'tabProfileKey', 'visitorId', 'username', 'isAdminVerified', 'avatarHex', 'equippedBalls', 'ballLevels', 'highestRarity', 'lastActiveAtMs']) &&
+        isValidId(m.memberId) &&
+        m.tabProfileKey is string &&
+        m.tabProfileKey.size() >= 1 &&
+        m.tabProfileKey.size() <= 128 &&
+        m.visitorId is string &&
+        m.visitorId.size() <= 128 &&
+        m.username is string &&
+        m.username.size() >= 1 &&
+        m.username.size() <= 20 &&
+        m.isAdminVerified is bool &&
+        m.avatarHex is string &&
+        m.avatarHex.size() <= 1600 &&
+        m.equippedBalls is list &&
+        m.equippedBalls.size() >= 1 &&
+        m.equippedBalls.size() <= 4 &&
+        m.equippedBalls[0] is string &&
+        m.equippedBalls[0].size() >= 1 &&
+        m.equippedBalls[0].size() <= 64 &&
+        (!('ballLevels' in m) || (m.ballLevels is map && m.ballLevels.size() <= 40)) &&
+        m.highestRarity in ['common', 'uncommon', 'rare', 'super_rare', 'legend'];
+    }
+
+    function isIdlePartyBattle(b) {
+      return b is map &&
+        b.keys().hasAll(['status']) &&
+        b.keys().hasOnly(['status']) &&
+        b.status == 'none';
+    }
+
+    function isActivePartyBattle(b) {
+      return b is map &&
+        b.keys().hasAll(['battleId', 'isParty', 'status', 'roundIndex', 'turn', 'enemyRarity', 'playerTeam', 'enemyTeam', 'currentWord', 'wordsCompleted', 'perfectWordsCount', 'maxMultiplierReached']) &&
+        b.keys().hasOnly(['battleId', 'isParty', 'isEndless', 'wave', 'partyMemberCount', 'initialPlayerRoster', 'status', 'roundIndex', 'turn', 'enemyRarity', 'playerTeam', 'enemyTeam', 'currentWord', 'wordsCompleted', 'perfectWordsCount', 'maxMultiplierReached', 'pendingPresentRewards', 'winner', 'abortedReason', 'leftMemberName']) &&
+        b.status in ['active', 'finished', 'aborted'] &&
+        b.battleId is string &&
+        b.battleId.size() >= 1 &&
+        b.battleId.size() <= 128 &&
+        b.isParty == true &&
+        b.roundIndex is int &&
+        b.roundIndex >= 0 &&
+        b.roundIndex <= 10000 &&
+        b.turn is string &&
+        b.turn.size() >= 1 &&
+        b.turn.size() <= 32 &&
+        b.enemyRarity in ['common', 'uncommon', 'rare', 'super_rare', 'legend'] &&
+        b.playerTeam is list &&
+        b.playerTeam.size() >= 1 &&
+        b.playerTeam.size() <= 40 &&
+        b.enemyTeam is list &&
+        b.enemyTeam.size() >= 1 &&
+        b.enemyTeam.size() <= 40 &&
+        b.currentWord is map &&
+        (!('isEndless' in b) || b.isEndless is bool) &&
+        (!('wave' in b) || (b.wave is int && b.wave >= 1 && b.wave <= 10000)) &&
+        (!('pendingPresentRewards' in b) || (b.pendingPresentRewards is list && b.pendingPresentRewards.size() <= 40));
+    }
+
+    function isValidPartyBattleMap(b) {
+      return isIdlePartyBattle(b) || isActivePartyBattle(b);
+    }
+
+    function isValidPartyEventMap(ev) {
+      return ev is map &&
+        ev.keys().hasAll(['seq', 'type']) &&
+        ev.keys().hasOnly(['seq', 'type', 'event', 'mode', 'wave', 'clearedWave', 'nextWave', 'memberName', 'targetMemberId', 'actorMemberId', 'actorName', 'battleId', 'roundIndex', 'events', 'finished', 'ended', 'winner', 'leftMemberName', 'reason', 'roomName']) &&
+        ev.seq is int &&
+        ev.seq >= 0 &&
+        ev.type is string &&
+        ev.type.size() >= 1 &&
+        ev.type.size() <= 40 &&
+        (!('events' in ev) || (ev.events is list && ev.events.size() <= 50));
+    }
+
+    function isValidPartyRoom(data, roomId) {
+      return data.keys().hasAll(['roomId', 'roomName', 'leaderId', 'leaderName', 'maxMembers', 'memberCount', 'memberNames', 'members', 'bannedIds', 'status', 'lobbyScope', 'battle', 'eventSeq', 'lastEvent', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['roomId', 'roomName', 'leaderId', 'leaderName', 'maxMembers', 'memberCount', 'memberNames', 'members', 'bannedIds', 'status', 'lobbyScope', 'battle', 'eventSeq', 'lastEvent', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        data.roomId == roomId &&
+        data.roomName is string &&
+        data.roomName.size() >= 1 &&
+        data.roomName.size() <= 24 &&
+        isValidId(data.leaderId) &&
+        data.leaderName is string &&
+        data.leaderName.size() >= 1 &&
+        data.leaderName.size() <= 20 &&
+        data.maxMembers == 4 &&
+        data.memberCount is int &&
+        data.memberCount >= 0 &&
+        data.memberCount <= 4 &&
+        data.memberNames is list &&
+        data.memberNames.size() == data.memberCount &&
+        (data.memberCount == 0 || (data.memberNames[0] is string && data.memberNames[0].size() >= 1 && data.memberNames[0].size() <= 20)) &&
+        data.members is list &&
+        data.members.size() == data.memberCount &&
+        (data.memberCount == 0 || (isValidPartyMemberEntry(data.members[0]) && data.members[0].memberId == data.leaderId)) &&
+        data.bannedIds is list &&
+        data.bannedIds.size() <= 50 &&
+        (data.bannedIds.size() == 0 || (data.bannedIds[0] is string && data.bannedIds[0].size() >= 1 && data.bannedIds[0].size() <= 128)) &&
+        data.status in ['waiting', 'in_battle', 'closed'] &&
+        data.lobbyScope in ['public_party', 'closed_party'] &&
+        ((data.status == 'closed' && data.lobbyScope == 'closed_party' && data.memberCount == 0) ||
+          (data.status != 'closed' && data.lobbyScope == 'public_party' && data.memberCount >= 1)) &&
+        isValidPartyBattleMap(data.battle) &&
+        data.eventSeq is int &&
+        data.eventSeq >= 0 &&
+        isValidPartyEventMap(data.lastEvent) &&
+        isServerAuth(data.serverAuth) &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidPartyChatMessage(data, roomId, messageId) {
+      return data.keys().hasAll(['msgId', 'roomId', 'memberId', 'username', 'isAdminVerified', 'text', 'createdAtMs', 'serverAuth', 'createdAt']) &&
+        data.keys().hasOnly(['msgId', 'roomId', 'memberId', 'username', 'isAdminVerified', 'text', 'createdAtMs', 'serverAuth', 'createdAt']) &&
+        isValidId(data.msgId) &&
+        data.msgId == messageId &&
+        isValidId(data.roomId) &&
+        data.roomId == roomId &&
+        isValidId(data.memberId) &&
+        data.username is string &&
+        data.username.size() >= 1 &&
+        data.username.size() <= 20 &&
+        data.isAdminVerified is bool &&
+        data.text is string &&
+        data.text.size() >= 1 &&
+        data.text.size() <= 80 &&
+        data.createdAtMs is int &&
+        data.createdAtMs >= 0 &&
+        isServerAuth(data.serverAuth) &&
+        data.createdAt is timestamp &&
+        data.createdAt == request.time;
+    }
+
+    function isValidAdminCommand(data, commandId) {
+      return data.keys().hasAll(['commandId', 'type', 'selectorType', 'targetVisitorId', 'targetName', 'ballId', 'ballName', 'titleText', 'durationSec', 'issuerVisitorId', 'issuerName', 'commandScope', 'adminChannel', 'serverAuth', 'createdAt']) &&
+        data.keys().hasOnly(['commandId', 'type', 'selectorType', 'targetVisitorId', 'targetName', 'ballId', 'ballName', 'titleText', 'durationSec', 'issuerVisitorId', 'issuerName', 'commandScope', 'adminChannel', 'serverAuth', 'createdAt']) &&
+        isValidId(data.commandId) &&
+        data.commandId == commandId &&
+        data.type in ['giveball', 'title', 'remove', 'givecoin', 'ban'] &&
+        data.selectorType in ['self', 'all', 'player'] &&
+        ((data.targetVisitorId == '*' && data.selectorType == 'all') ||
+          (isValidId(data.targetVisitorId) && data.selectorType != 'all')) &&
+        data.targetName is string &&
+        data.targetName.size() >= 1 &&
+        data.targetName.size() <= 20 &&
+        data.ballId is string &&
+        data.ballId.size() <= 64 &&
+        data.ballName is string &&
+        data.ballName.size() <= 40 &&
+        data.titleText is string &&
+        data.titleText.size() <= 120 &&
+        data.durationSec is int &&
+        data.durationSec >= 0 &&
+        data.durationSec <= 100000000 &&
+        (((data.type == 'giveball' || data.type == 'remove') &&
+          data.ballId.size() >= 1 &&
+          data.ballName.size() >= 1 &&
+          data.titleText.size() == 0 &&
+          data.durationSec == 0) ||
+         ((data.type == 'givecoin' || data.type == 'ban') &&
+          data.titleText.size() >= 1 &&
+          data.durationSec >= 0 &&
+          data.ballId.size() == 0 &&
+          data.ballName.size() == 0) ||
+         (data.type == 'title' &&
+          data.titleText.size() >= 1 &&
+          data.durationSec >= 1 &&
+          data.durationSec <= 15 &&
+          data.ballId.size() == 0 &&
+          data.ballName.size() == 0)) &&
+        isValidId(data.issuerVisitorId) &&
+        data.issuerName is string &&
+        data.issuerName.size() >= 1 &&
+        data.issuerName.size() <= 20 &&
+        data.commandScope is string &&
+        data.commandScope == 'public_command' &&
+        isAdminChannel(data.adminChannel) &&
+        isServerAuth(data.serverAuth) &&
+        data.createdAt is timestamp &&
+        data.createdAt == request.time;
+    }
+
+    function isValidEndlessScore(data, scoreId) {
+      return data.keys().hasAll(['weekId', 'visitorId', 'username', 'bestWave', 'boardScope', 'serverAuth', 'updatedAt']) &&
+        data.keys().hasOnly(['weekId', 'visitorId', 'username', 'bestWave', 'boardScope', 'serverAuth', 'updatedAt', 'deletedByAdminId']) &&
+        data.weekId is string &&
+        data.weekId.size() == 10 &&
+        data.weekId.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        isValidId(data.visitorId) &&
+        scoreId == data.weekId + '_' + data.visitorId &&
+        data.username is string &&
+        data.username.size() >= 1 &&
+        data.username.size() <= 20 &&
+        data.bestWave is int &&
+        data.bestWave >= 1 &&
+        data.bestWave <= 10000 &&
+        data.boardScope is string &&
+        data.boardScope in ['public_endless', 'deleted_endless'] &&
+        ((data.boardScope == 'public_endless' && !('deletedByAdminId' in data)) ||
+         (data.boardScope == 'deleted_endless' && 'deletedByAdminId' in data && isValidId(data.deletedByAdminId))) &&
+        isServerAuth(data.serverAuth) &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidPartyInvite(data, inviteId) {
+      return data.keys().hasAll(['inviteId', 'roomId', 'roomName', 'inviterVisitorId', 'inviterName', 'targetVisitorId', 'targetName', 'status', 'inviteScope', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['inviteId', 'roomId', 'roomName', 'inviterVisitorId', 'inviterName', 'targetVisitorId', 'targetName', 'status', 'inviteScope', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        isValidId(data.inviteId) &&
+        data.inviteId == inviteId &&
+        isValidId(data.roomId) &&
+        data.roomName is string &&
+        data.roomName.size() >= 1 &&
+        data.roomName.size() <= 24 &&
+        isValidId(data.inviterVisitorId) &&
+        data.inviterName is string &&
+        data.inviterName.size() >= 1 &&
+        data.inviterName.size() <= 20 &&
+        isValidId(data.targetVisitorId) &&
+        data.inviterVisitorId != data.targetVisitorId &&
+        data.targetName is string &&
+        data.targetName.size() >= 1 &&
+        data.targetName.size() <= 20 &&
+        data.status in ['pending', 'accepted', 'declined'] &&
+        data.inviteScope is string &&
+        data.inviteScope == 'public_invite' &&
+        isServerAuth(data.serverAuth) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidTradeProfile(data, profileId) {
+      return data.keys().hasAll(['visitorId', 'clientId', 'username', 'isAdminVerified', 'highestRarity', 'rarityCounts', 'tradeRequestsEnabled', 'partyInvitesEnabled', 'tradeScope', 'serverAuth', 'lastSeenAt']) &&
+        data.keys().hasOnly(['visitorId', 'clientId', 'username', 'isAdminVerified', 'highestRarity', 'rarityCounts', 'tradeRequestsEnabled', 'partyInvitesEnabled', 'tradeScope', 'serverAuth', 'lastSeenAt']) &&
+        isValidId(data.visitorId) &&
+        data.visitorId == profileId &&
+        isValidId(data.clientId) &&
+        data.username is string &&
+        data.username.size() >= 1 &&
+        data.username.size() <= 20 &&
+        data.isAdminVerified is bool &&
+        data.highestRarity in ['common', 'uncommon', 'rare', 'super_rare', 'legend', 'mythic', 'unique'] &&
+        data.rarityCounts is map &&
+        data.rarityCounts.size() <= 10 &&
+        data.tradeRequestsEnabled is bool &&
+        data.partyInvitesEnabled is bool &&
+        data.tradeScope is string &&
+        data.tradeScope == 'public_trade' &&
+        isServerAuth(data.serverAuth) &&
+        data.lastSeenAt is timestamp &&
+        data.lastSeenAt == request.time;
+    }
+
+    function isValidTradeRequest(data, tradeId) {
+      return data.keys().hasAll(['tradeId', 'requestScope', 'senderClientId', 'senderVisitorId', 'senderName', 'senderHighestRarity', 'senderRarityCounts', 'targetClientId', 'targetVisitorId', 'status', 'block5m', 'responderId', 'responderName', 'expiresAtMs', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['tradeId', 'requestScope', 'senderClientId', 'senderVisitorId', 'senderName', 'senderHighestRarity', 'senderRarityCounts', 'targetClientId', 'targetVisitorId', 'status', 'block5m', 'responderId', 'responderName', 'expiresAtMs', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        isValidId(data.tradeId) &&
+        data.tradeId == tradeId &&
+        data.requestScope is string &&
+        data.requestScope == 'public_trade_req' &&
+        isValidId(data.senderClientId) &&
+        isValidId(data.senderVisitorId) &&
+        data.senderName is string &&
+        data.senderName.size() >= 1 &&
+        data.senderName.size() <= 20 &&
+        data.senderHighestRarity in ['common', 'uncommon', 'rare', 'super_rare', 'legend', 'mythic', 'unique'] &&
+        data.senderRarityCounts is map &&
+        data.senderRarityCounts.size() <= 10 &&
+        isValidId(data.targetClientId) &&
+        isValidId(data.targetVisitorId) &&
+        data.senderVisitorId != data.targetVisitorId &&
+        data.status in ['pending', 'accepted', 'declined', 'expired'] &&
+        data.block5m is bool &&
+        data.responderId is string &&
+        data.responderId.size() <= 128 &&
+        data.responderName is string &&
+        data.responderName.size() <= 20 &&
+        data.expiresAtMs is int &&
+        data.expiresAtMs >= 0 &&
+        isServerAuth(data.serverAuth) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidTradeOfferMap(o) {
+      return o is map &&
+        o.keys().hasAll(['balls', 'coins', 'ballLevels']) &&
+        o.keys().hasOnly(['balls', 'coins', 'ballLevels']) &&
+        o.balls is list &&
+        o.balls.size() <= 4 &&
+        o.coins is int &&
+        o.coins >= 0 &&
+        o.coins <= 1000000000 &&
+        o.ballLevels is map &&
+        o.ballLevels.size() <= 4;
+    }
+
+    function isValidTradePlayerMap(p) {
+      return p is map &&
+        p.keys().hasAll(['id', 'visitorId', 'name', 'highestRarity', 'rarityCounts', 'offer', 'ready']) &&
+        p.keys().hasOnly(['id', 'visitorId', 'name', 'highestRarity', 'rarityCounts', 'offer', 'ready', 'presetMessage']) &&
+        isValidId(p.id) &&
+        isValidId(p.visitorId) &&
+        p.name is string &&
+        p.name.size() >= 1 &&
+        p.name.size() <= 20 &&
+        p.highestRarity in ['common', 'uncommon', 'rare', 'super_rare', 'legend', 'mythic', 'unique'] &&
+        p.rarityCounts is map &&
+        p.rarityCounts.size() <= 10 &&
+        isValidTradeOfferMap(p.offer) &&
+        p.ready is bool &&
+        (!('presetMessage' in p) || p.presetMessage == null || (p.presetMessage is map && p.presetMessage.keys().hasOnly(['text', 'sentAtMs']) && p.presetMessage.text is string && p.presetMessage.text.size() <= 60 && p.presetMessage.sentAtMs is int && p.presetMessage.sentAtMs >= 0));
+    }
+
+    function isValidTradeSession(data, tradeId) {
+      return data.keys().hasAll(['tradeId', 'sessionScope', 'status', 'playerAVisitorId', 'playerBVisitorId', 'playerA', 'playerB', 'countdownEndsAt', 'cancelledBy', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['tradeId', 'sessionScope', 'status', 'playerAVisitorId', 'playerBVisitorId', 'playerA', 'playerB', 'countdownEndsAt', 'cancelledBy', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        isValidId(data.tradeId) &&
+        data.tradeId == tradeId &&
+        data.sessionScope is string &&
+        data.sessionScope == 'public_trade_session' &&
+        data.status in ['trading', 'countdown', 'completed', 'cancelled'] &&
+        isValidId(data.playerAVisitorId) &&
+        isValidId(data.playerBVisitorId) &&
+        data.playerAVisitorId != data.playerBVisitorId &&
+        isValidTradePlayerMap(data.playerA) &&
+        isValidTradePlayerMap(data.playerB) &&
+        data.playerA.visitorId == data.playerAVisitorId &&
+        data.playerB.visitorId == data.playerBVisitorId &&
+        data.countdownEndsAt is int &&
+        data.countdownEndsAt >= 0 &&
+        data.cancelledBy is string &&
+        data.cancelledBy.size() <= 128 &&
+        isServerAuth(data.serverAuth) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidMarketListing(data, listingId) {
+      return data.keys().hasAll(['listingId', 'marketScope', 'sellerVisitorId', 'sellerName', 'sellerIsAdminVerified', 'ballId', 'ballLevel', 'ballRarity', 'priceCoins', 'status', 'buyerVisitorId', 'buyerName', 'soldAtMs', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['listingId', 'marketScope', 'sellerVisitorId', 'sellerName', 'sellerIsAdminVerified', 'ballId', 'ballLevel', 'ballRarity', 'priceCoins', 'status', 'buyerVisitorId', 'buyerName', 'soldAtMs', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        isValidId(data.listingId) &&
+        data.listingId == listingId &&
+        data.marketScope is string &&
+        data.marketScope == 'public_market' &&
+        isValidId(data.sellerVisitorId) &&
+        data.sellerName is string &&
+        data.sellerName.size() >= 1 &&
+        data.sellerName.size() <= 20 &&
+        data.sellerIsAdminVerified is bool &&
+        data.ballId is string &&
+        data.ballId.size() >= 1 &&
+        data.ballId.size() <= 64 &&
+        !data.ballId.matches('.*__clone$') &&
+        data.ballLevel is int &&
+        data.ballLevel >= 1 &&
+        data.ballLevel <= 50 &&
+        data.ballRarity in ['common', 'uncommon', 'rare', 'super_rare', 'legend', 'mythic', 'unique'] &&
+        data.priceCoins is int &&
+        data.priceCoins >= 500 &&
+        data.priceCoins <= 1000000000 &&
+        data.status in ['active', 'sold', 'claimed', 'cancelled'] &&
+        data.buyerVisitorId is string &&
+        data.buyerVisitorId.size() <= 128 &&
+        data.buyerName is string &&
+        data.buyerName.size() <= 20 &&
+        data.soldAtMs is int &&
+        data.soldAtMs >= 0 &&
+        isServerAuth(data.serverAuth) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    // Connection validation probe (get only for exact 'connection' doc)
+    match /test/{docId} {
+      allow get: if isValidId(docId) && docId == 'connection';
+      allow list, create, update, delete: if false;
+    }
+
+    // Admin registry (never get-able directly, server-gated list & write)
+    match /admins/{visitorId} {
+      allow get: if false;
+      allow list: if resource.data.serverAuth == 'bt_srv_auth_8f4c29a7d1e63b0594127a6c8e3d9f1b';
+      allow create: if isValidId(visitorId) &&
+        isValidAdmin(incoming(), visitorId) &&
+        incoming().verifiedAt == request.time;
+      allow update: if isValidId(visitorId) &&
+        isValidAdmin(incoming(), visitorId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['username', 'verified', 'updatedAt']) &&
+        incoming().visitorId == existing().visitorId &&
+        incoming().serverAuth == existing().serverAuth &&
+        incoming().verifiedAt == existing().verifiedAt;
+      allow delete: if false;
+    }
+
+    // Per-visitor daily JST survey quota (max 3 per day, 1 survey per atomic batch)
+    match /surveyQuotas/{visitorId} {
+      allow get: if false;
+      allow list: if resource.data.serverAuth == 'bt_srv_auth_8f4c29a7d1e63b0594127a6c8e3d9f1b';
+      allow create: if isValidId(visitorId) &&
+        isValidSurveyQuota(incoming(), visitorId) &&
+        incoming().count == 1;
+      allow update: if isValidId(visitorId) &&
+        isValidSurveyQuota(incoming(), visitorId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['year', 'month', 'day', 'count', 'lastSurveyId', 'updatedAt']) &&
+        incoming().visitorId == existing().visitorId &&
+        incoming().serverAuth == existing().serverAuth &&
+        (
+          (isSameJstDay(existing()) && incoming().count == existing().count + 1 && incoming().count <= 3) ||
+          (!isSameJstDay(existing()) && incoming().count == 1)
+        );
+      allow delete: if false;
+    }
+
+    // Survey submissions: atomic write gated by server quota batch; real-time list gated by adminChannel
+    match /surveys/{surveyId} {
+      allow get: if false;
+      allow list: if resource.data.adminChannel == 'bt_adm_ch_3e91b5c47a08d2f61495b3c7e0a2d84f';
+      allow create: if isValidId(surveyId) &&
+        isValidSurvey(incoming()) &&
+        isQuotaBatchSynchronized(surveyId, incoming().visitorId);
+      allow update, delete: if false;
+    }
+
+    // Server-only presence write gate (never readable by browsers)
+    match /presenceGates/{visitorId} {
+      allow get, list: if false;
+      allow create: if isValidId(visitorId) &&
+        isValidPresenceGate(incoming(), visitorId);
+      allow update: if isValidId(visitorId) &&
+        isValidPresenceGate(incoming(), visitorId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt']) &&
+        incoming().visitorId == existing().visitorId &&
+        incoming().serverAuth == existing().serverAuth;
+      allow delete: if false;
+    }
+
+    // Real-time online & daily JST login presence (server batch OR unprivileged browser fallback)
+    match /presence/{visitorId} {
+      allow get: if false;
+      allow list: if resource.data.presenceScope == 'public_lobby';
+      allow create: if isValidId(visitorId) &&
+        isValidPresence(incoming(), visitorId) &&
+        incoming().lastLoginAt == request.time &&
+        (isPresenceGateSynchronized(visitorId) || incoming().isAdminVerified == false);
+      allow update: if isValidId(visitorId) &&
+        isValidPresence(incoming(), visitorId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['username', 'isAdminVerified', 'dayKey', 'isOnline', 'lastLoginAt', 'lastSeenAt']) &&
+        incoming().visitorId == existing().visitorId &&
+        incoming().presenceScope == existing().presenceScope &&
+        ((incoming().dayKey == existing().dayKey && incoming().lastLoginAt == existing().lastLoginAt) ||
+          (incoming().dayKey != existing().dayKey && incoming().lastLoginAt == request.time)) &&
+        (isPresenceGateSynchronized(visitorId) || incoming().isAdminVerified == existing().isAdminVerified);
+      allow delete: if false;
+    }
+
+    // Real-time multiplayer party rooms (supports both Express server sync and direct browser Firestore sync)
+    match /partyRooms/{roomId} {
+      allow get: if isValidId(roomId) &&
+        (resource == null || resource.data.lobbyScope in ['public_party', 'closed_party']);
+      allow list: if resource.data.lobbyScope == 'public_party';
+      allow create: if isValidId(roomId) &&
+        isValidPartyRoom(incoming(), roomId) &&
+        incoming().createdAt == request.time &&
+        incoming().status == 'waiting' &&
+        incoming().lobbyScope == 'public_party' &&
+        incoming().memberCount == 1 &&
+        incoming().eventSeq == 0;
+      allow update: if isValidId(roomId) &&
+        isValidPartyRoom(incoming(), roomId) &&
+        existing().status != 'closed' &&
+        incoming().roomId == existing().roomId &&
+        incoming().maxMembers == existing().maxMembers &&
+        incoming().serverAuth == existing().serverAuth &&
+        incoming().createdAt == existing().createdAt && (
+          // Action: Room membership, kick/ban, profile sync, battle finish/abort, or closing empty room
+          (incoming().status in ['waiting', 'closed'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'roomName',
+              'leaderId',
+              'leaderName',
+              'memberCount',
+              'memberNames',
+              'members',
+              'bannedIds',
+              'status',
+              'lobbyScope',
+              'battle',
+              'eventSeq',
+              'lastEvent',
+              'updatedAt'
+            ])) ||
+          // Action: Start battle or resolve cooperative typing combat round / mistake
+          (incoming().status == 'in_battle' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'battle',
+              'eventSeq',
+              'lastEvent',
+              'updatedAt'
+            ]))
+        );
+      allow delete: if false;
+    }
+
+    // Real-time party room chat messages (append-only inside active party rooms)
+    match /partyRooms/{roomId}/messages/{messageId} {
+      allow get: if false;
+      allow list: if resource.data.roomId == roomId;
+      allow create: if isValidId(roomId) &&
+        isValidId(messageId) &&
+        isValidPartyChatMessage(incoming(), roomId, messageId) &&
+        exists(/databases/$(database)/documents/partyRooms/$(roomId)) &&
+        get(/databases/$(database)/documents/partyRooms/$(roomId)).data.status != 'closed';
+      allow update, delete: if false;
+    }
+
+    // Real-time administrator command events (/giveball, /title)
+    match /adminCommands/{commandId} {
+      allow get: if false;
+      allow list: if resource.data.commandScope == 'public_command';
+      allow create: if isValidId(commandId) &&
+        isValidAdminCommand(incoming(), commandId) &&
+        exists(/databases/$(database)/documents/admins/$(incoming().issuerVisitorId)) &&
+        get(/databases/$(database)/documents/admins/$(incoming().issuerVisitorId)).data.verified == true;
+      allow update, delete: if false;
+    }
+
+    // Weekly Endless Mode leaderboard scores (resetting weekly every Saturday JST)
+    match /endlessScores/{scoreId} {
+      allow get: if isValidId(scoreId) &&
+        (resource == null || resource.data.boardScope == 'public_endless');
+      allow list: if resource.data.boardScope == 'public_endless';
+      allow create: if isValidId(scoreId) &&
+        isValidEndlessScore(incoming(), scoreId) &&
+        incoming().boardScope == 'public_endless';
+      allow update: if isValidId(scoreId) &&
+        isValidEndlessScore(incoming(), scoreId) &&
+        existing().boardScope == 'public_endless' &&
+        incoming().weekId == existing().weekId &&
+        incoming().visitorId == existing().visitorId &&
+        incoming().serverAuth == existing().serverAuth && (
+          (incoming().diff(existing()).affectedKeys().hasOnly(['username', 'bestWave', 'updatedAt']) &&
+           incoming().boardScope == 'public_endless' &&
+           incoming().bestWave > existing().bestWave) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['boardScope', 'deletedByAdminId', 'updatedAt']) &&
+           incoming().boardScope == 'deleted_endless' &&
+           incoming().username == existing().username &&
+           incoming().bestWave == existing().bestWave &&
+           exists(/databases/$(database)/documents/admins/$(incoming().deletedByAdminId)) &&
+           get(/databases/$(database)/documents/admins/$(incoming().deletedByAdminId)).data.verified == true)
+        );
+      allow delete: if false;
+    }
+
+    // Real-time party invitations delivered to online players
+    match /partyInvites/{inviteId} {
+      allow get: if isValidId(inviteId) &&
+        (resource == null || resource.data.inviteScope == 'public_invite');
+      allow list: if resource.data.inviteScope == 'public_invite' &&
+        resource.data.status == 'pending';
+      allow create: if isValidId(inviteId) &&
+        isValidPartyInvite(incoming(), inviteId) &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/partyRooms/$(incoming().roomId)) &&
+        get(/databases/$(database)/documents/partyRooms/$(incoming().roomId)).data.status == 'waiting';
+      allow update: if isValidId(inviteId) &&
+        isValidPartyInvite(incoming(), inviteId) &&
+        existing().status == 'pending' &&
+        incoming().status in ['accepted', 'declined'] &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+        incoming().inviteId == existing().inviteId &&
+        incoming().roomId == existing().roomId &&
+        incoming().roomName == existing().roomName &&
+        incoming().inviterVisitorId == existing().inviterVisitorId &&
+        incoming().inviterName == existing().inviterName &&
+        incoming().targetVisitorId == existing().targetVisitorId &&
+        incoming().targetName == existing().targetName &&
+        incoming().inviteScope == existing().inviteScope &&
+        incoming().serverAuth == existing().serverAuth &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    // Real-time online trade profiles (for GitHub Pages & server cross-client sync)
+    match /tradeProfiles/{profileId} {
+      allow get: if isValidId(profileId) &&
+        (resource == null || resource.data.tradeScope == 'public_trade');
+      allow list: if resource.data.tradeScope == 'public_trade';
+      allow create: if isValidId(profileId) &&
+        isValidTradeProfile(incoming(), profileId);
+      allow update: if isValidId(profileId) &&
+        isValidTradeProfile(incoming(), profileId) &&
+        incoming().visitorId == existing().visitorId &&
+        incoming().tradeScope == existing().tradeScope &&
+        incoming().serverAuth == existing().serverAuth &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'clientId',
+          'username',
+          'isAdminVerified',
+          'highestRarity',
+          'rarityCounts',
+          'tradeRequestsEnabled',
+          'partyInvitesEnabled',
+          'lastSeenAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Real-time 2-player trade requests
+    match /tradeRequests/{tradeId} {
+      allow get: if isValidId(tradeId) &&
+        (resource == null || resource.data.requestScope == 'public_trade_req');
+      allow list: if resource.data.requestScope == 'public_trade_req' &&
+        resource.data.status == 'pending';
+      allow create: if isValidId(tradeId) &&
+        isValidTradeRequest(incoming(), tradeId) &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().block5m == false &&
+        incoming().responderId == '' &&
+        incoming().responderName == '';
+      allow update: if isValidId(tradeId) &&
+        isValidTradeRequest(incoming(), tradeId) &&
+        existing().status == 'pending' &&
+        incoming().status in ['accepted', 'declined', 'expired'] &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'block5m', 'responderId', 'responderName', 'updatedAt']) &&
+        incoming().tradeId == existing().tradeId &&
+        incoming().requestScope == existing().requestScope &&
+        incoming().senderClientId == existing().senderClientId &&
+        incoming().senderVisitorId == existing().senderVisitorId &&
+        incoming().targetClientId == existing().targetClientId &&
+        incoming().targetVisitorId == existing().targetVisitorId &&
+        incoming().serverAuth == existing().serverAuth &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    // Real-time 2-player trade sessions
+    match /tradeSessions/{tradeId} {
+      allow get: if isValidId(tradeId) &&
+        (resource == null || resource.data.sessionScope == 'public_trade_session');
+      allow list: if resource.data.sessionScope == 'public_trade_session' &&
+        resource.data.status in ['trading', 'countdown'];
+      allow create: if isValidId(tradeId) &&
+        isValidTradeSession(incoming(), tradeId) &&
+        incoming().status == 'trading' &&
+        incoming().createdAt == request.time &&
+        incoming().countdownEndsAt == 0 &&
+        incoming().cancelledBy == '';
+      allow update: if isValidId(tradeId) &&
+        isValidTradeSession(incoming(), tradeId) &&
+        existing().status in ['trading', 'countdown'] &&
+        incoming().tradeId == existing().tradeId &&
+        incoming().sessionScope == existing().sessionScope &&
+        incoming().playerAVisitorId == existing().playerAVisitorId &&
+        incoming().playerBVisitorId == existing().playerBVisitorId &&
+        incoming().serverAuth == existing().serverAuth &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'playerA', 'playerB', 'countdownEndsAt', 'cancelledBy', 'updatedAt']) &&
+        (
+          (incoming().status == 'completed' &&
+            existing().status == 'countdown' &&
+            incoming().playerA.ready == true &&
+            incoming().playerB.ready == true) ||
+          incoming().status in ['trading', 'countdown', 'cancelled']
+        );
+      allow delete: if false;
+    }
+
+    // Offline Plaza coin-based marketplace listings
+    match /marketListings/{listingId} {
+      allow get: if isValidId(listingId) &&
+        (resource == null || resource.data.marketScope == 'public_market');
+      allow list: if resource.data.marketScope == 'public_market' &&
+        resource.data.status in ['active', 'sold'];
+      allow create: if isValidId(listingId) &&
+        isValidMarketListing(incoming(), listingId) &&
+        incoming().status == 'active' &&
+        incoming().buyerVisitorId == '' &&
+        incoming().buyerName == '' &&
+        incoming().soldAtMs == 0 &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(listingId) &&
+        isValidMarketListing(incoming(), listingId) &&
+        incoming().listingId == existing().listingId &&
+        incoming().marketScope == existing().marketScope &&
+        incoming().sellerVisitorId == existing().sellerVisitorId &&
+        incoming().ballId == existing().ballId &&
+        incoming().ballLevel == existing().ballLevel &&
+        incoming().ballRarity == existing().ballRarity &&
+        incoming().priceCoins == existing().priceCoins &&
+        incoming().serverAuth == existing().serverAuth &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (existing().status == 'active' &&
+            incoming().status == 'sold' &&
+            isValidId(incoming().buyerVisitorId) &&
+            incoming().buyerVisitorId != existing().sellerVisitorId &&
+            incoming().buyerName.size() >= 1 &&
+            incoming().soldAtMs > 0 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'buyerVisitorId', 'buyerName', 'soldAtMs', 'updatedAt'])) ||
+          (existing().status == 'active' &&
+            incoming().status == 'cancelled' &&
+            incoming().buyerVisitorId == '' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (existing().status == 'sold' &&
+            incoming().status == 'claimed' &&
+            incoming().buyerVisitorId == existing().buyerVisitorId &&
+            incoming().soldAtMs == existing().soldAtMs &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+  }
+}

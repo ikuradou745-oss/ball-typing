@@ -1,4 +1,34 @@
 {
+  "2026-12-12_cd49fa01a52d632413345dd6": {
+    "id": "2026-12-12_cd49fa01a52d632413345dd6",
+    "weekId": "2026-12-12",
+    "visitorId": "cd49fa01a52d632413345dd6",
+    "username": "プレイヤー2",
+    "bestWave": 25,
+    "boardScope": "public_endless",
+    "updatedAtMs": 1797058879136,
+    "existsInFirestore": true
+  },
+  "2026-12-12_ab8c1c0ccdab1b227bc5910b": {
+    "id": "2026-12-12_ab8c1c0ccdab1b227bc5910b",
+    "weekId": "2026-12-12",
+    "visitorId": "ab8c1c0ccdab1b227bc5910b",
+    "username": "Rioto_1007",
+    "bestWave": 47,
+    "boardScope": "public_endless",
+    "updatedAtMs": 1797153199012,
+    "existsInFirestore": true
+  },
+  "2026-12-12_801ebf0c47d97ab8fddc32a5": {
+    "id": "2026-12-12_801ebf0c47d97ab8fddc32a5",
+    "weekId": "2026-12-12",
+    "visitorId": "801ebf0c47d97ab8fddc32a5",
+    "username": "黒鉱フィーバー_管理者",
+    "bestWave": 46,
+    "boardScope": "public_endless",
+    "updatedAtMs": 1797084370281,
+    "existsInFirestore": true
+  },
   "2026-12-05_4397f32f0ccfbf8b5f1cac80": {
     "id": "2026-12-05_4397f32f0ccfbf8b5f1cac80",
     "weekId": "2026-12-05",
@@ -13,10 +43,20 @@
     "id": "2026-12-05_0137c3db1907da778ae88019",
     "weekId": "2026-12-05",
     "visitorId": "0137c3db1907da778ae88019",
-    "username": "プレイヤー1",
-    "bestWave": 4,
+    "username": "そんんう",
+    "bestWave": 26,
     "boardScope": "public_endless",
-    "updatedAtMs": 1796778798994,
+    "updatedAtMs": 1796994450067,
+    "existsInFirestore": true
+  },
+  "2026-12-12_66b3d357dd201be6150eb987": {
+    "id": "2026-12-12_66b3d357dd201be6150eb987",
+    "weekId": "2026-12-12",
+    "visitorId": "66b3d357dd201be6150eb987",
+    "username": "たかはしたかし",
+    "bestWave": 5,
+    "boardScope": "public_endless",
+    "updatedAtMs": 1797381024455,
     "existsInFirestore": true
   },
   "2026-12-05_69c601db4b6b8cc7d10e6a8c": {
@@ -49,14 +89,24 @@
     "updatedAtMs": 1796974633139,
     "existsInFirestore": true
   },
+  "2026-12-05_d7ba9b2940e2a1d4873058e4": {
+    "id": "2026-12-05_d7ba9b2940e2a1d4873058e4",
+    "weekId": "2026-12-05",
+    "visitorId": "d7ba9b2940e2a1d4873058e4",
+    "username": "つと",
+    "bestWave": 6,
+    "boardScope": "public_endless",
+    "updatedAtMs": 1796983220986,
+    "existsInFirestore": true
+  },
   "2026-12-05_801ebf0c47d97ab8fddc32a5": {
     "id": "2026-12-05_801ebf0c47d97ab8fddc32a5",
     "weekId": "2026-12-05",
     "visitorId": "801ebf0c47d97ab8fddc32a5",
     "username": "黒鉱フィーバー_管理者",
-    "bestWave": 38,
+    "bestWave": 39,
     "boardScope": "public_endless",
-    "updatedAtMs": 1796893233176,
+    "updatedAtMs": 1796982910141,
     "existsInFirestore": true
   },
   "2026-12-05_1af11dd6ec2e628bc53b2e1b": {

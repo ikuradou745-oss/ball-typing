@@ -325,9 +325,20 @@ test('static Firestore room lifecycle supports create, join (max 4), kick vs ban
   assert.equal(roomDoc.status, 'in_battle');
   assert.equal(roomDoc.lastEvent.type, 'party_battle_started');
 
-  // Duplicate roundIndex submission resolves idempotently
-  const round0Res = applyStaticBattleWord(roomDoc, {
+  // Non-front member pc_b cannot submit round 0 (returns 403), while front member pc_leader succeeds
+  const blockedRound0 = applyStaticBattleWord(roomDoc, {
     clientId: 'pc_b',
+    battleId: 'pb_static_1',
+    roundIndex: 0,
+    typingMultiplier: 1.5,
+    hadMistake: false,
+    rng: () => 0.5,
+  });
+  assert.equal(blockedRound0.ok, false);
+  assert.equal(blockedRound0.status, 403);
+
+  const round0Res = applyStaticBattleWord(roomDoc, {
+    clientId: 'pc_leader',
     battleId: 'pb_static_1',
     roundIndex: 0,
     typingMultiplier: 1.5,
@@ -345,7 +356,15 @@ test('static Firestore room lifecycle supports create, join (max 4), kick vs ban
   });
   assert.equal(staleRes.alreadyResolved, true);
 
-  // Mistake check executes safely even if front unit isn't one-shot (triggered false cleanly)
+  // Mistake check executes cleanly for front owner (triggered false since sponge_ball != one_shot_ball) and rejects non-front
+  const blockedMistake = applyStaticBattleMistake(roomDoc, {
+    clientId: 'pc_b',
+    battleId: 'pb_static_1',
+    roundIndex: roomDoc.battle.roundIndex,
+  });
+  assert.equal(blockedMistake.ok, false);
+  assert.equal(blockedMistake.status, 403);
+
   const mistakeRes = applyStaticBattleMistake(roomDoc, {
     clientId: 'pc_leader',
     battleId: 'pb_static_1',
@@ -1018,7 +1037,68 @@ test('party combat executes Santa bench support, Present Ball pending reward rec
   assert.equal(titanBattle.enemyTeam[0].titanMissChancePct, 0);
 });
 
+test('party front-player-only typing transfers activeTypingMemberId when front member balls fall', () => {
+  const m1 = buildStaticPartyMemberRecord(
+    { clientId: 'pc_m1', memberId: 'pc_m1', username: 'Aさん', equippedBalls: ['sponge_ball'] },
+    BALL_CATALOG
+  );
+  const m2 = buildStaticPartyMemberRecord(
+    { clientId: 'pc_m2', memberId: 'pc_m2', username: 'Bさん', equippedBalls: ['rubber_ball'] },
+    BALL_CATALOG
+  );
+  let roomDoc = createStaticPartyRoomDoc({
+    roomId: 'room_front_owner',
+    roomName: '先頭交代テスト',
+    leaderMember: m1,
+  });
+  roomDoc = applyStaticJoinPartyRoom(roomDoc, m2).nextDoc;
+  roomDoc = applyStaticStartBattle(roomDoc, {
+    actorClientId: 'pc_m1',
+    battleId: 'pb_front_handoff',
+    catalog: BALL_CATALOG,
+    rng: () => 0,
+  }).nextDoc;
 
+  assert.equal(roomDoc.battle.activeTypingMemberId, 'pc_m1');
+  assert.equal(roomDoc.battle.activeTypingMemberName, 'Aさん');
 
+  // Make Aさん's ball die on enemy counterattack while Bさん survives
+  roomDoc.battle.playerTeam[0].hp = 1;
+  roomDoc.battle.playerTeam[0].revived = true;
+  roomDoc.battle.enemyTeam[0].maxHp = 200;
+  roomDoc.battle.enemyTeam[0].hp = 200;
+  roomDoc.battle.enemyTeam[0].atk = 50;
 
+  const r1 = applyStaticBattleWord(roomDoc, {
+    clientId: 'pc_m1',
+    battleId: 'pb_front_handoff',
+    roundIndex: 0,
+    typingMultiplier: 1,
+    hadMistake: false,
+    rng: () => 0.99,
+  });
+  assert.equal(r1.ok, true);
+  roomDoc = r1.nextDoc;
+  assert.equal(roomDoc.battle.playerTeam[0].dead, true);
+  assert.equal(roomDoc.battle.activeTypingMemberId, 'pc_m2');
+  assert.equal(roomDoc.battle.activeTypingMemberName, 'Bさん');
 
+  // Now Aさん is blocked and Bさん can type
+  const blockedM1 = applyStaticBattleWord(roomDoc, {
+    clientId: 'pc_m1',
+    battleId: 'pb_front_handoff',
+    roundIndex: roomDoc.battle.roundIndex,
+    typingMultiplier: 1,
+  });
+  assert.equal(blockedM1.ok, false);
+  assert.equal(blockedM1.status, 403);
+
+  const allowedM2 = applyStaticBattleWord(roomDoc, {
+    clientId: 'pc_m2',
+    battleId: 'pb_front_handoff',
+    roundIndex: roomDoc.battle.roundIndex,
+    typingMultiplier: 1,
+    rng: () => 0.99,
+  });
+  assert.equal(allowedM2.ok, true);
+});

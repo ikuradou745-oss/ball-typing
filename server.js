@@ -31,6 +31,7 @@ import {
   applyPartyBattleMistake,
   createPartyBattleState,
   encodeAvatarHex,
+  findPartyTypingOwnerUnit,
   resolveMemberHighestRarity,
   sanitizeBallLevels,
   sanitizeEquippedBalls,
@@ -1850,6 +1851,15 @@ app.post('/api/party/rooms/:roomId/battle/word', (req, res) => {
     return;
   }
 
+  const frontUnit = findPartyTypingOwnerUnit(room.battle.playerTeam);
+  if (frontUnit && frontUnit.ownerMemberId && frontUnit.ownerMemberId !== clientId) {
+    res.status(403).json({
+      ok: false,
+      error: `現在は${frontUnit.ownerName || '先頭メンバー'}さんのボールのターンです。`,
+    });
+    return;
+  }
+
   const roundResult = simulatePartyCombatRound(room.battle, {
     typingMultiplier: Number(body.typingMultiplier) || 1,
     hadMistake: Boolean(body.hadMistake),
@@ -1912,6 +1922,14 @@ app.post('/api/party/rooms/:roomId/battle/clock-alarm', (req, res) => {
     res.json({ ok: true, alreadyResolved: true });
     return;
   }
+  const frontUnit = findPartyTypingOwnerUnit(room.battle.playerTeam);
+  if (frontUnit && frontUnit.ownerMemberId && frontUnit.ownerMemberId !== clientId) {
+    res.status(403).json({
+      ok: false,
+      error: `現在は${frontUnit.ownerName || '先頭メンバー'}さんのボールのターンです。`,
+    });
+    return;
+  }
   const enemyFront = room.battle.enemyTeam.find((u) => u && !u.dead);
   if (enemyFront) {
     enemyFront.stunTurns = Math.max(Number(enemyFront.stunTurns) || 0, 1);
@@ -1950,6 +1968,15 @@ app.post('/api/party/rooms/:roomId/battle/mistake', (req, res) => {
   const roundIndex = Number(body.roundIndex);
   if (battleId !== room.battle.battleId || roundIndex !== room.battle.roundIndex) {
     res.json({ ok: true, triggered: false });
+    return;
+  }
+
+  const frontUnit = findPartyTypingOwnerUnit(room.battle.playerTeam);
+  if (frontUnit && frontUnit.ownerMemberId && frontUnit.ownerMemberId !== clientId) {
+    res.status(403).json({
+      ok: false,
+      error: `現在は${frontUnit.ownerName || '先頭メンバー'}さんのボールのターンです。`,
+    });
     return;
   }
 

@@ -196,6 +196,29 @@ export const DIRTY_DOZEN_CASES = [
     payload: { text: 'edited' },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    id: 25,
+    name: 'Offline Market Underpriced Or Cloned Ball Rejected',
+    operation: 'create',
+    path: '/marketListings/mk_bad',
+    payload: { listingId: 'mk_bad', ballId: 'sponge_ball__clone', priceCoins: 100, status: 'active' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 26,
+    name: 'Offline Market Self-Purchase Rejected',
+    operation: 'update',
+    path: '/marketListings/mk_1',
+    payload: { status: 'sold', buyerVisitorId: 'seller_v1' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 27,
+    name: 'TradeSession Unready Completion Rejected',
+    operation: 'update',
+    path: '/tradeSessions/tr_1',
+    payload: { status: 'completed' },
+    expected: 'PERMISSION_DENIED',
+  },
 ];
-
 

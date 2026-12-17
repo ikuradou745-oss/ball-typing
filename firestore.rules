@@ -372,6 +372,151 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
+    function isValidTradeProfile(data, profileId) {
+      return data.keys().hasAll(['visitorId', 'clientId', 'username', 'isAdminVerified', 'highestRarity', 'rarityCounts', 'tradeRequestsEnabled', 'partyInvitesEnabled', 'tradeScope', 'serverAuth', 'lastSeenAt']) &&
+        data.keys().hasOnly(['visitorId', 'clientId', 'username', 'isAdminVerified', 'highestRarity', 'rarityCounts', 'tradeRequestsEnabled', 'partyInvitesEnabled', 'tradeScope', 'serverAuth', 'lastSeenAt']) &&
+        isValidId(data.visitorId) &&
+        data.visitorId == profileId &&
+        isValidId(data.clientId) &&
+        data.username is string &&
+        data.username.size() >= 1 &&
+        data.username.size() <= 20 &&
+        data.isAdminVerified is bool &&
+        data.highestRarity in ['common', 'uncommon', 'rare', 'super_rare', 'legend', 'mythic', 'unique'] &&
+        data.rarityCounts is map &&
+        data.rarityCounts.size() <= 10 &&
+        data.tradeRequestsEnabled is bool &&
+        data.partyInvitesEnabled is bool &&
+        data.tradeScope is string &&
+        data.tradeScope == 'public_trade' &&
+        isServerAuth(data.serverAuth) &&
+        data.lastSeenAt is timestamp &&
+        data.lastSeenAt == request.time;
+    }
+
+    function isValidTradeRequest(data, tradeId) {
+      return data.keys().hasAll(['tradeId', 'requestScope', 'senderClientId', 'senderVisitorId', 'senderName', 'senderHighestRarity', 'senderRarityCounts', 'targetClientId', 'targetVisitorId', 'status', 'block5m', 'responderId', 'responderName', 'expiresAtMs', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['tradeId', 'requestScope', 'senderClientId', 'senderVisitorId', 'senderName', 'senderHighestRarity', 'senderRarityCounts', 'targetClientId', 'targetVisitorId', 'status', 'block5m', 'responderId', 'responderName', 'expiresAtMs', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        isValidId(data.tradeId) &&
+        data.tradeId == tradeId &&
+        data.requestScope is string &&
+        data.requestScope == 'public_trade_req' &&
+        isValidId(data.senderClientId) &&
+        isValidId(data.senderVisitorId) &&
+        data.senderName is string &&
+        data.senderName.size() >= 1 &&
+        data.senderName.size() <= 20 &&
+        data.senderHighestRarity in ['common', 'uncommon', 'rare', 'super_rare', 'legend', 'mythic', 'unique'] &&
+        data.senderRarityCounts is map &&
+        data.senderRarityCounts.size() <= 10 &&
+        isValidId(data.targetClientId) &&
+        isValidId(data.targetVisitorId) &&
+        data.senderVisitorId != data.targetVisitorId &&
+        data.status in ['pending', 'accepted', 'declined', 'expired'] &&
+        data.block5m is bool &&
+        data.responderId is string &&
+        data.responderId.size() <= 128 &&
+        data.responderName is string &&
+        data.responderName.size() <= 20 &&
+        data.expiresAtMs is int &&
+        data.expiresAtMs >= 0 &&
+        isServerAuth(data.serverAuth) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidTradeOfferMap(o) {
+      return o is map &&
+        o.keys().hasAll(['balls', 'coins', 'ballLevels']) &&
+        o.keys().hasOnly(['balls', 'coins', 'ballLevels']) &&
+        o.balls is list &&
+        o.balls.size() <= 4 &&
+        o.coins is int &&
+        o.coins >= 0 &&
+        o.coins <= 1000000000 &&
+        o.ballLevels is map &&
+        o.ballLevels.size() <= 4;
+    }
+
+    function isValidTradePlayerMap(p) {
+      return p is map &&
+        p.keys().hasAll(['id', 'visitorId', 'name', 'highestRarity', 'rarityCounts', 'offer', 'ready']) &&
+        p.keys().hasOnly(['id', 'visitorId', 'name', 'highestRarity', 'rarityCounts', 'offer', 'ready', 'presetMessage']) &&
+        isValidId(p.id) &&
+        isValidId(p.visitorId) &&
+        p.name is string &&
+        p.name.size() >= 1 &&
+        p.name.size() <= 20 &&
+        p.highestRarity in ['common', 'uncommon', 'rare', 'super_rare', 'legend', 'mythic', 'unique'] &&
+        p.rarityCounts is map &&
+        p.rarityCounts.size() <= 10 &&
+        isValidTradeOfferMap(p.offer) &&
+        p.ready is bool &&
+        (!('presetMessage' in p) || p.presetMessage == null || (p.presetMessage is map && p.presetMessage.keys().hasOnly(['text', 'sentAtMs']) && p.presetMessage.text is string && p.presetMessage.text.size() <= 60 && p.presetMessage.sentAtMs is int && p.presetMessage.sentAtMs >= 0));
+    }
+
+    function isValidTradeSession(data, tradeId) {
+      return data.keys().hasAll(['tradeId', 'sessionScope', 'status', 'playerAVisitorId', 'playerBVisitorId', 'playerA', 'playerB', 'countdownEndsAt', 'cancelledBy', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['tradeId', 'sessionScope', 'status', 'playerAVisitorId', 'playerBVisitorId', 'playerA', 'playerB', 'countdownEndsAt', 'cancelledBy', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        isValidId(data.tradeId) &&
+        data.tradeId == tradeId &&
+        data.sessionScope is string &&
+        data.sessionScope == 'public_trade_session' &&
+        data.status in ['trading', 'countdown', 'completed', 'cancelled'] &&
+        isValidId(data.playerAVisitorId) &&
+        isValidId(data.playerBVisitorId) &&
+        data.playerAVisitorId != data.playerBVisitorId &&
+        isValidTradePlayerMap(data.playerA) &&
+        isValidTradePlayerMap(data.playerB) &&
+        data.playerA.visitorId == data.playerAVisitorId &&
+        data.playerB.visitorId == data.playerBVisitorId &&
+        data.countdownEndsAt is int &&
+        data.countdownEndsAt >= 0 &&
+        data.cancelledBy is string &&
+        data.cancelledBy.size() <= 128 &&
+        isServerAuth(data.serverAuth) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidMarketListing(data, listingId) {
+      return data.keys().hasAll(['listingId', 'marketScope', 'sellerVisitorId', 'sellerName', 'sellerIsAdminVerified', 'ballId', 'ballLevel', 'ballRarity', 'priceCoins', 'status', 'buyerVisitorId', 'buyerName', 'soldAtMs', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['listingId', 'marketScope', 'sellerVisitorId', 'sellerName', 'sellerIsAdminVerified', 'ballId', 'ballLevel', 'ballRarity', 'priceCoins', 'status', 'buyerVisitorId', 'buyerName', 'soldAtMs', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        isValidId(data.listingId) &&
+        data.listingId == listingId &&
+        data.marketScope is string &&
+        data.marketScope == 'public_market' &&
+        isValidId(data.sellerVisitorId) &&
+        data.sellerName is string &&
+        data.sellerName.size() >= 1 &&
+        data.sellerName.size() <= 20 &&
+        data.sellerIsAdminVerified is bool &&
+        data.ballId is string &&
+        data.ballId.size() >= 1 &&
+        data.ballId.size() <= 64 &&
+        !data.ballId.matches('.*__clone$') &&
+        data.ballLevel is int &&
+        data.ballLevel >= 1 &&
+        data.ballLevel <= 50 &&
+        data.ballRarity in ['common', 'uncommon', 'rare', 'super_rare', 'legend', 'mythic', 'unique'] &&
+        data.priceCoins is int &&
+        data.priceCoins >= 500 &&
+        data.priceCoins <= 1000000000 &&
+        data.status in ['active', 'sold', 'claimed', 'cancelled'] &&
+        data.buyerVisitorId is string &&
+        data.buyerVisitorId.size() <= 128 &&
+        data.buyerName is string &&
+        data.buyerName.size() <= 20 &&
+        data.soldAtMs is int &&
+        data.soldAtMs >= 0 &&
+        isServerAuth(data.serverAuth) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
     // Connection validation probe (get only for exact 'connection' doc)
     match /test/{docId} {
       allow get: if isValidId(docId) && docId == 'connection';
@@ -581,6 +726,137 @@ service cloud.firestore {
         incoming().inviteScope == existing().inviteScope &&
         incoming().serverAuth == existing().serverAuth &&
         incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    // Real-time online trade profiles (for GitHub Pages & server cross-client sync)
+    match /tradeProfiles/{profileId} {
+      allow get: if isValidId(profileId) &&
+        (resource == null || resource.data.tradeScope == 'public_trade');
+      allow list: if resource.data.tradeScope == 'public_trade';
+      allow create: if isValidId(profileId) &&
+        isValidTradeProfile(incoming(), profileId);
+      allow update: if isValidId(profileId) &&
+        isValidTradeProfile(incoming(), profileId) &&
+        incoming().visitorId == existing().visitorId &&
+        incoming().tradeScope == existing().tradeScope &&
+        incoming().serverAuth == existing().serverAuth &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'clientId',
+          'username',
+          'isAdminVerified',
+          'highestRarity',
+          'rarityCounts',
+          'tradeRequestsEnabled',
+          'partyInvitesEnabled',
+          'lastSeenAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Real-time 2-player trade requests
+    match /tradeRequests/{tradeId} {
+      allow get: if isValidId(tradeId) &&
+        (resource == null || resource.data.requestScope == 'public_trade_req');
+      allow list: if resource.data.requestScope == 'public_trade_req' &&
+        resource.data.status == 'pending';
+      allow create: if isValidId(tradeId) &&
+        isValidTradeRequest(incoming(), tradeId) &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().block5m == false &&
+        incoming().responderId == '' &&
+        incoming().responderName == '';
+      allow update: if isValidId(tradeId) &&
+        isValidTradeRequest(incoming(), tradeId) &&
+        existing().status == 'pending' &&
+        incoming().status in ['accepted', 'declined', 'expired'] &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'block5m', 'responderId', 'responderName', 'updatedAt']) &&
+        incoming().tradeId == existing().tradeId &&
+        incoming().requestScope == existing().requestScope &&
+        incoming().senderClientId == existing().senderClientId &&
+        incoming().senderVisitorId == existing().senderVisitorId &&
+        incoming().targetClientId == existing().targetClientId &&
+        incoming().targetVisitorId == existing().targetVisitorId &&
+        incoming().serverAuth == existing().serverAuth &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    // Real-time 2-player trade sessions
+    match /tradeSessions/{tradeId} {
+      allow get: if isValidId(tradeId) &&
+        (resource == null || resource.data.sessionScope == 'public_trade_session');
+      allow list: if resource.data.sessionScope == 'public_trade_session' &&
+        resource.data.status in ['trading', 'countdown'];
+      allow create: if isValidId(tradeId) &&
+        isValidTradeSession(incoming(), tradeId) &&
+        incoming().status == 'trading' &&
+        incoming().createdAt == request.time &&
+        incoming().countdownEndsAt == 0 &&
+        incoming().cancelledBy == '';
+      allow update: if isValidId(tradeId) &&
+        isValidTradeSession(incoming(), tradeId) &&
+        existing().status in ['trading', 'countdown'] &&
+        incoming().tradeId == existing().tradeId &&
+        incoming().sessionScope == existing().sessionScope &&
+        incoming().playerAVisitorId == existing().playerAVisitorId &&
+        incoming().playerBVisitorId == existing().playerBVisitorId &&
+        incoming().serverAuth == existing().serverAuth &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'playerA', 'playerB', 'countdownEndsAt', 'cancelledBy', 'updatedAt']) &&
+        (
+          (incoming().status == 'completed' &&
+            existing().status == 'countdown' &&
+            incoming().playerA.ready == true &&
+            incoming().playerB.ready == true) ||
+          incoming().status in ['trading', 'countdown', 'cancelled']
+        );
+      allow delete: if false;
+    }
+
+    // Offline Plaza coin-based marketplace listings
+    match /marketListings/{listingId} {
+      allow get: if isValidId(listingId) &&
+        (resource == null || resource.data.marketScope == 'public_market');
+      allow list: if resource.data.marketScope == 'public_market' &&
+        resource.data.status in ['active', 'sold'];
+      allow create: if isValidId(listingId) &&
+        isValidMarketListing(incoming(), listingId) &&
+        incoming().status == 'active' &&
+        incoming().buyerVisitorId == '' &&
+        incoming().buyerName == '' &&
+        incoming().soldAtMs == 0 &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(listingId) &&
+        isValidMarketListing(incoming(), listingId) &&
+        incoming().listingId == existing().listingId &&
+        incoming().marketScope == existing().marketScope &&
+        incoming().sellerVisitorId == existing().sellerVisitorId &&
+        incoming().ballId == existing().ballId &&
+        incoming().ballLevel == existing().ballLevel &&
+        incoming().ballRarity == existing().ballRarity &&
+        incoming().priceCoins == existing().priceCoins &&
+        incoming().serverAuth == existing().serverAuth &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (existing().status == 'active' &&
+            incoming().status == 'sold' &&
+            isValidId(incoming().buyerVisitorId) &&
+            incoming().buyerVisitorId != existing().sellerVisitorId &&
+            incoming().buyerName.size() >= 1 &&
+            incoming().soldAtMs > 0 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'buyerVisitorId', 'buyerName', 'soldAtMs', 'updatedAt'])) ||
+          (existing().status == 'active' &&
+            incoming().status == 'cancelled' &&
+            incoming().buyerVisitorId == '' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (existing().status == 'sold' &&
+            incoming().status == 'claimed' &&
+            incoming().buyerVisitorId == existing().buyerVisitorId &&
+            incoming().soldAtMs == existing().soldAtMs &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
       allow delete: if false;
     }
   }

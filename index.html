@@ -763,26 +763,128 @@
         <div class="arcade-card trade-board">
           <div class="trade-header">
             <div class="trade-header-row">
-              <button id="trade-back-btn" type="button" class="arcade-btn-sm btn-yellow trade-back-btn">
-                ← 戻る
-              </button>
-              <h1 class="trade-title arcade-outline-white">🤝 トレード広場</h1>
-              <button id="trade-refresh-btn" type="button" class="arcade-btn-sm btn-blue trade-refresh-btn">
-                🔄 更新
-              </button>
+              <div class="trade-header-left">
+                <button id="trade-back-btn" type="button" class="arcade-btn-sm btn-yellow trade-back-btn">
+                  ← 戻る
+                </button>
+                <div class="trade-title-block">
+                  <h1 class="trade-title arcade-outline-white">🤝 トレード広場</h1>
+                  <p id="trade-plaza-subtitle" class="trade-subtitle">オンラインのプレイヤーとリアルタイム交換！</p>
+                </div>
+              </div>
+              <div class="trade-header-right">
+                <div id="trade-plaza-switcher" class="trade-plaza-switcher" role="tablist" aria-label="プラザ切り替え">
+                  <button
+                    id="trade-tab-online-btn"
+                    type="button"
+                    role="tab"
+                    aria-selected="true"
+                    class="arcade-btn-sm trade-tab-btn is-active"
+                  >
+                    🟢 オンラインプラザ
+                  </button>
+                  <button
+                    id="trade-tab-offline-btn"
+                    type="button"
+                    role="tab"
+                    aria-selected="false"
+                    class="arcade-btn-sm trade-tab-btn"
+                  >
+                    🏪 オフラインプラザ
+                  </button>
+                </div>
+                <button id="trade-refresh-btn" type="button" class="arcade-btn-sm btn-blue trade-refresh-btn">
+                  🔄 更新
+                </button>
+              </div>
             </div>
-            <p class="trade-subtitle">オンラインのプレイヤーにトレードリクエストを送ろう！</p>
           </div>
+
           <p id="trade-status-msg" class="equip-feedback hidden" role="status" aria-live="polite"></p>
-          <div class="trade-plaza-content">
+
+          <!-- Online Plaza Panel -->
+          <section id="trade-online-panel" class="trade-plaza-content" aria-label="オンラインプラザ">
             <div class="trade-online-header">
-              <span class="trade-online-title">🟢 オンラインプレイヤー一覧</span>
+              <span class="trade-online-title">🟢 オンラインプレイヤー一覧（リアルタイム同期）</span>
               <span id="trade-online-count" class="trade-online-count">0人</span>
             </div>
             <div id="trade-online-list" class="trade-online-list" role="list">
               <!-- Dynamically populated -->
             </div>
-          </div>
+          </section>
+
+          <!-- Offline Plaza Panel (Coin Marketplace) -->
+          <section id="trade-offline-panel" class="trade-plaza-content trade-offline-panel hidden" aria-label="オフラインプラザ">
+            <div class="trade-offline-toolbar">
+              <div class="trade-offline-status-group">
+                <span class="trade-quota-badge">
+                  📦 出品中: <strong id="market-my-count">0</strong> / 5 ボール
+                </span>
+                <button
+                  id="market-claim-gift-btn"
+                  type="button"
+                  class="arcade-btn-sm btn-gold market-claim-gift-btn hidden"
+                  title="売れたボールのコインを受け取る"
+                >
+                  🎁 売上受取 (<span id="market-claimable-count">0</span>)
+                </button>
+              </div>
+              <button id="market-open-sell-btn" type="button" class="arcade-btn-sm btn-green market-open-sell-btn">
+                ＋ ボールを出品する
+              </button>
+            </div>
+
+            <div class="market-filters-row" role="region" aria-label="マーケット絞り込み">
+              <label class="market-filter-field">
+                <span class="market-filter-label">レアリティ別</span>
+                <select id="market-rarity-filter" class="arcade-input market-filter-select">
+                  <option value="all">すべて</option>
+                  <option value="common">コモン</option>
+                  <option value="uncommon">アンコモン</option>
+                  <option value="rare">レア</option>
+                  <option value="super_rare">スーパーレア</option>
+                  <option value="legend">レジェンド</option>
+                  <option value="mythic">ミシック</option>
+                  <option value="unique">ユニーク</option>
+                </select>
+              </label>
+
+              <label class="market-filter-field">
+                <span class="market-filter-label">価格帯別</span>
+                <select id="market-price-range" class="arcade-input market-filter-select">
+                  <option value="all">全価格 (500🪙〜)</option>
+                  <option value="500-1000">500〜1,000 🪙</option>
+                  <option value="1001-5000">1,001〜5,000 🪙</option>
+                  <option value="5001-20000">5,001〜20,000 🪙</option>
+                  <option value="20001+">20,001 🪙〜</option>
+                </select>
+              </label>
+
+              <label class="market-filter-field">
+                <span class="market-filter-label">並び替え</span>
+                <select id="market-price-sort" class="arcade-input market-filter-select">
+                  <option value="newest">新着順</option>
+                  <option value="price_asc">価格が安い順</option>
+                  <option value="price_desc">価格が高い順</option>
+                  <option value="rarity_desc">レアリティ高い順</option>
+                </select>
+              </label>
+
+              <label class="market-mine-check">
+                <input id="market-mine-only-toggle" type="checkbox" />
+                <span>自分の出品のみ</span>
+              </label>
+            </div>
+
+            <div class="trade-online-header">
+              <span class="trade-online-title">🏷️ 売られているボール（画像タップで説明表示）</span>
+              <span id="market-listing-count" class="trade-online-count market-count-badge">0件</span>
+            </div>
+
+            <div id="market-listings-grid" class="market-listings-grid" role="list">
+              <!-- Dynamically populated -->
+            </div>
+          </section>
         </div>
       </main>
 
@@ -824,6 +926,7 @@
                 <span id="battle-turn-badge" class="battle-turn-badge">あなたのターン</span>
                 <span id="typing-combo-badge" class="typing-combo-badge">攻撃倍率 ×1.0</span>
               </div>
+              <div id="party-typing-owner-badge" class="party-typing-owner-badge hidden" role="status" aria-live="polite"></div>
               <div class="typing-word-with-shield">
                 <div class="typing-word-stack">
                   <div id="typing-kana" class="typing-kana"></div>
@@ -923,83 +1026,99 @@
             <!-- Christmas Horizon Trees (Shown in Christmas UI instead of building blocks) -->
             <div class="battle-christmas-horizon-trees" aria-hidden="true">
               <div class="tree-item tree-1">
-                <svg viewBox="0 0 40 60" class="horizon-tree-svg">
-                  <polygon points="20,2 10,22 30,22" fill="#15803d" />
+                <svg viewBox="0 0 40 60" width="54" height="82" class="horizon-tree-svg">
+                  <polygon points="20,2 10,22 30,22" fill="#15803d" stroke="#052e16" stroke-width="1.5" />
                   <path d="M10,22 Q20,18 30,22" fill="#ffffff" />
-                  <polygon points="20,16 6,38 34,38" fill="#166534" />
+                  <polygon points="20,16 6,38 34,38" fill="#166534" stroke="#052e16" stroke-width="1.5" />
                   <path d="M6,38 Q20,34 34,38" fill="#ffffff" />
-                  <polygon points="20,30 2,54 38,54" fill="#14532d" />
+                  <polygon points="20,30 2,54 38,54" fill="#14532d" stroke="#052e16" stroke-width="1.5" />
                   <path d="M2,54 Q20,50 38,54" fill="#ffffff" />
                   <rect x="17" y="54" width="6" height="6" fill="#78350f" />
                   <polygon points="20,0 22,6 28,6 23,10 25,16 20,12 15,16 17,10 12,6 18,6" fill="#facc15" />
-                  <circle cx="16" cy="20" r="2" fill="#ef4444" />
-                  <circle cx="24" cy="30" r="2" fill="#38bdf8" />
-                  <circle cx="14" cy="42" r="2.2" fill="#f59e0b" />
-                  <circle cx="26" cy="48" r="2.2" fill="#ec4899" />
+                  <circle cx="16" cy="20" r="2.2" fill="#ef4444" />
+                  <circle cx="24" cy="30" r="2.2" fill="#38bdf8" />
+                  <circle cx="14" cy="42" r="2.4" fill="#f59e0b" />
+                  <circle cx="26" cy="48" r="2.4" fill="#ec4899" />
                 </svg>
               </div>
               <div class="tree-item tree-2">
-                <svg viewBox="0 0 50 75" class="horizon-tree-svg">
-                  <polygon points="25,2 12,26 38,26" fill="#15803d" />
+                <svg viewBox="0 0 50 75" width="74" height="110" class="horizon-tree-svg">
+                  <polygon points="25,2 12,26 38,26" fill="#15803d" stroke="#052e16" stroke-width="1.5" />
                   <path d="M12,26 Q25,22 38,26" fill="#ffffff" />
-                  <polygon points="25,18 7,46 43,46" fill="#166534" />
+                  <polygon points="25,18 7,46 43,46" fill="#166534" stroke="#052e16" stroke-width="1.5" />
                   <path d="M7,46 Q25,41 43,46" fill="#ffffff" />
-                  <polygon points="25,36 2,68 48,68" fill="#14532d" />
+                  <polygon points="25,36 2,68 48,68" fill="#14532d" stroke="#052e16" stroke-width="1.5" />
                   <path d="M2,68 Q25,62 48,68" fill="#ffffff" />
                   <rect x="21" y="68" width="8" height="7" fill="#78350f" />
                   <polygon points="25,0 27,6 33,6 28,10 30,16 25,12 20,16 22,10 17,6 23,6" fill="#facc15" />
-                  <circle cx="20" cy="24" r="2.2" fill="#e11d48" />
-                  <circle cx="30" cy="36" r="2.5" fill="#facc15" />
-                  <circle cx="16" cy="52" r="2.5" fill="#06b6d4" />
-                  <circle cx="34" cy="58" r="2.5" fill="#a855f7" />
+                  <circle cx="20" cy="24" r="2.4" fill="#e11d48" />
+                  <circle cx="30" cy="36" r="2.6" fill="#facc15" />
+                  <circle cx="16" cy="52" r="2.6" fill="#06b6d4" />
+                  <circle cx="34" cy="58" r="2.6" fill="#a855f7" />
                 </svg>
               </div>
               <div class="tree-item tree-3">
-                <svg viewBox="0 0 36 52" class="horizon-tree-svg">
-                  <polygon points="18,2 9,18 27,18" fill="#15803d" />
+                <svg viewBox="0 0 36 52" width="48" height="70" class="horizon-tree-svg">
+                  <polygon points="18,2 9,18 27,18" fill="#15803d" stroke="#052e16" stroke-width="1.5" />
                   <path d="M9,18 Q18,15 27,18" fill="#ffffff" />
-                  <polygon points="18,14 5,34 31,34" fill="#166534" />
+                  <polygon points="18,14 5,34 31,34" fill="#166534" stroke="#052e16" stroke-width="1.5" />
                   <path d="M5,34 Q18,30 31,34" fill="#ffffff" />
-                  <polygon points="18,28 2,47 34,47" fill="#14532d" />
+                  <polygon points="18,28 2,47 34,47" fill="#14532d" stroke="#052e16" stroke-width="1.5" />
                   <path d="M2,47 Q18,43 34,47" fill="#ffffff" />
                   <rect x="15" y="47" width="6" height="5" fill="#78350f" />
                   <polygon points="18,0 20,5 25,5 21,8 23,13 18,10 13,13 15,8 11,5 16,5" fill="#facc15" />
-                  <circle cx="15" cy="18" r="1.8" fill="#f43f5e" />
-                  <circle cx="22" cy="28" r="2" fill="#38bdf8" />
-                  <circle cx="12" cy="38" r="2" fill="#fbbf24" />
-                  <circle cx="24" cy="42" r="2" fill="#10b981" />
+                  <circle cx="15" cy="18" r="2" fill="#f43f5e" />
+                  <circle cx="22" cy="28" r="2.2" fill="#38bdf8" />
+                  <circle cx="12" cy="38" r="2.2" fill="#fbbf24" />
+                  <circle cx="24" cy="42" r="2.2" fill="#10b981" />
                 </svg>
               </div>
               <div class="tree-item tree-4">
-                <svg viewBox="0 0 44 65" class="horizon-tree-svg">
-                  <polygon points="22,2 11,24 33,24" fill="#15803d" />
+                <svg viewBox="0 0 44 65" width="64" height="96" class="horizon-tree-svg">
+                  <polygon points="22,2 11,24 33,24" fill="#15803d" stroke="#052e16" stroke-width="1.5" />
                   <path d="M11,24 Q22,20 33,24" fill="#ffffff" />
-                  <polygon points="22,17 6,42 38,42" fill="#166534" />
+                  <polygon points="22,17 6,42 38,42" fill="#166534" stroke="#052e16" stroke-width="1.5" />
                   <path d="M6,42 Q22,37 38,42" fill="#ffffff" />
-                  <polygon points="22,33 2,59 42,59" fill="#14532d" />
+                  <polygon points="22,33 2,59 42,59" fill="#14532d" stroke="#052e16" stroke-width="1.5" />
                   <path d="M2,59 Q22,54 42,59" fill="#ffffff" />
                   <rect x="19" y="59" width="6" height="6" fill="#78350f" />
                   <polygon points="22,0 24,6 30,6 25,10 27,15 22,12 17,15 19,10 14,6 20,6" fill="#facc15" />
-                  <circle cx="18" cy="22" r="2" fill="#f59e0b" />
-                  <circle cx="27" cy="34" r="2.2" fill="#ec4899" />
-                  <circle cx="15" cy="48" r="2.5" fill="#38bdf8" />
-                  <circle cx="29" cy="54" r="2.2" fill="#ef4444" />
+                  <circle cx="18" cy="22" r="2.2" fill="#f59e0b" />
+                  <circle cx="27" cy="34" r="2.4" fill="#ec4899" />
+                  <circle cx="15" cy="48" r="2.6" fill="#38bdf8" />
+                  <circle cx="29" cy="54" r="2.4" fill="#ef4444" />
                 </svg>
               </div>
               <div class="tree-item tree-5">
-                <svg viewBox="0 0 38 56" class="horizon-tree-svg">
-                  <polygon points="19,2 10,20 28,20" fill="#15803d" />
+                <svg viewBox="0 0 38 56" width="54" height="80" class="horizon-tree-svg">
+                  <polygon points="19,2 10,20 28,20" fill="#15803d" stroke="#052e16" stroke-width="1.5" />
                   <path d="M10,20 Q19,17 28,20" fill="#ffffff" />
-                  <polygon points="19,15 6,36 32,36" fill="#166534" />
+                  <polygon points="19,15 6,36 32,36" fill="#166534" stroke="#052e16" stroke-width="1.5" />
                   <path d="M6,36 Q19,32 32,36" fill="#ffffff" />
-                  <polygon points="19,28 2,50 36,50" fill="#14532d" />
+                  <polygon points="19,28 2,50 36,50" fill="#14532d" stroke="#052e16" stroke-width="1.5" />
                   <path d="M2,50 Q19,46 36,50" fill="#ffffff" />
                   <rect x="16" y="50" width="6" height="6" fill="#78350f" />
                   <polygon points="19,0 21,5 26,5 22,9 24,14 19,11 14,14 16,9 12,5 17,5" fill="#facc15" />
-                  <circle cx="16" cy="18" r="2" fill="#38bdf8" />
-                  <circle cx="23" cy="28" r="2.2" fill="#ef4444" />
-                  <circle cx="13" cy="40" r="2.2" fill="#facc15" />
-                  <circle cx="25" cy="44" r="2" fill="#a855f7" />
+                  <circle cx="16" cy="18" r="2.2" fill="#38bdf8" />
+                  <circle cx="23" cy="28" r="2.4" fill="#ef4444" />
+                  <circle cx="13" cy="40" r="2.4" fill="#facc15" />
+                  <circle cx="25" cy="44" r="2.2" fill="#a855f7" />
+                </svg>
+              </div>
+              <div class="tree-item tree-6">
+                <svg viewBox="0 0 50 75" width="68" height="102" class="horizon-tree-svg">
+                  <polygon points="25,2 12,26 38,26" fill="#15803d" stroke="#052e16" stroke-width="1.5" />
+                  <path d="M12,26 Q25,22 38,26" fill="#ffffff" />
+                  <polygon points="25,18 7,46 43,46" fill="#166534" stroke="#052e16" stroke-width="1.5" />
+                  <path d="M7,46 Q25,41 43,46" fill="#ffffff" />
+                  <polygon points="25,36 2,68 48,68" fill="#14532d" stroke="#052e16" stroke-width="1.5" />
+                  <path d="M2,68 Q25,62 48,68" fill="#ffffff" />
+                  <rect x="21" y="68" width="8" height="7" fill="#78350f" />
+                  <polygon points="25,0 27,6 33,6 28,10 30,16 25,12 20,16 22,10 17,6 23,6" fill="#facc15" />
+                  <circle cx="20" cy="24" r="2.4" fill="#fbbf24" />
+                  <circle cx="30" cy="36" r="2.6" fill="#ef4444" />
+                  <circle cx="16" cy="52" r="2.6" fill="#ec4899" />
+                  <circle cx="34" cy="58" r="2.6" fill="#38bdf8" />
                 </svg>
               </div>
             </div>
@@ -2841,6 +2960,81 @@
           <button id="trade-want-picker-close-btn" type="button" class="arcade-btn-sm btn-close-x" aria-label="閉じる">✕</button>
         </div>
         <div id="trade-want-picker-grid" class="trade-picker-grid"></div>
+      </div>
+    </div>
+
+    <!-- Offline Plaza: Sell Ball Modal -->
+    <div
+      id="market-sell-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="market-sell-title"
+    >
+      <div class="arcade-card trade-picker-dialog market-sell-dialog">
+        <div class="modal-header modal-header-between">
+          <h3 id="market-sell-title" class="modal-title arcade-outline-white">🏷️ オフラインプラザに出品</h3>
+          <button id="market-sell-close-btn" type="button" class="arcade-btn-sm btn-close-x" aria-label="閉じる">✕</button>
+        </div>
+        <p class="market-sell-note">
+          売るボールを1つ選び、販売価格（<strong>500コイン以上</strong>）を入力してください（最大5ボールまで出品可・売れると右上の🎁から受取れます）。
+        </p>
+        <div id="market-sell-ball-grid" class="trade-picker-grid market-sell-ball-grid"></div>
+
+        <div id="market-sell-form-box" class="market-sell-form-box">
+          <div id="market-sell-selected-preview" class="market-sell-selected-preview">
+            出品するボールを上の一覧から選んでください
+          </div>
+          <div class="market-sell-price-row">
+            <label for="market-sell-price-input" class="market-sell-price-label">販売価格 (コイン):</label>
+            <input
+              id="market-sell-price-input"
+              type="number"
+              min="500"
+              max="999999999"
+              step="100"
+              value="500"
+              class="arcade-input market-sell-price-input"
+            />
+            <span class="market-sell-min-badge">最低 500🪙</span>
+          </div>
+          <div class="market-price-presets">
+            <button type="button" class="arcade-btn-sm market-price-preset-btn" data-market-price="500">500</button>
+            <button type="button" class="arcade-btn-sm market-price-preset-btn" data-market-price="1000">1,000</button>
+            <button type="button" class="arcade-btn-sm market-price-preset-btn" data-market-price="3000">3,000</button>
+            <button type="button" class="arcade-btn-sm market-price-preset-btn" data-market-price="5000">5,000</button>
+            <button type="button" class="arcade-btn-sm market-price-preset-btn" data-market-price="10000">10,000</button>
+          </div>
+          <p id="market-sell-error" class="survey-feedback field-hint-error hidden" role="alert"></p>
+        </div>
+
+        <div class="trade-modal-footer">
+          <button id="market-sell-cancel-btn" type="button" class="arcade-btn btn-gray trade-footer-btn">キャンセル</button>
+          <button id="market-sell-submit-btn" type="button" class="arcade-btn btn-green trade-footer-btn" disabled>🏷️ 出品する</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Offline Plaza: Buy Confirmation Modal -->
+    <div
+      id="market-buy-confirm-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="market-buy-confirm-title"
+    >
+      <div class="arcade-card notice-dialog market-buy-dialog">
+        <div class="modal-header modal-header-between">
+          <h3 id="market-buy-confirm-title" class="modal-title arcade-outline-white">🛒 本当に買いますか？</h3>
+          <button id="market-buy-close-btn" type="button" class="arcade-btn-sm btn-close-x" aria-label="閉じる">✕</button>
+        </div>
+        <div id="market-buy-preview" class="market-buy-preview"></div>
+        <p id="market-buy-balance-info" class="market-buy-balance-info"></p>
+        <p id="market-buy-error" class="survey-feedback field-hint-error hidden" role="alert"></p>
+        <div class="trade-modal-footer">
+          <button id="market-buy-cancel-btn" type="button" class="arcade-btn btn-gray trade-footer-btn">キャンセル</button>
+          <button id="market-buy-confirm-btn" type="button" class="arcade-btn btn-green trade-footer-btn">✅ 買う</button>
+        </div>
       </div>
     </div>
 

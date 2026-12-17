@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BALL_CATALOG,
+  CHRISTMAS_MINI_RAID_MINION_SVG,
+  CHRISTMAS_RAID_BOSS_SPEC,
   CLONE_BALL_ID_SUFFIX,
   FLOWER_UNIT_SVG,
   PRESENT_BOX_SVGS,
@@ -25,10 +27,13 @@ import {
   applyHealToUnit,
   applyOneShotMistake,
   applyOneShotPerfect,
+  checkAndActivateMiniRaidBossParry,
   clearTreeGrowthOnDefeat,
   computeBandageAllyHeal,
   computeBandageSelfHeal,
   computeSpearDeathStrike,
+  consumeIncomingParryTurnAfterAttack,
+  createMiniRaidMinionUnitsData,
   doesFrontAbilitySkipAttack,
   getNextMagicianSpell,
   getRarityUpgradeChance,
@@ -36,8 +41,13 @@ import {
   resolveEnemyTargetRarity,
   resolveParryOnDefender,
   roundStat,
+  shouldTriggerChristmasLaser,
+  shouldTriggerChristmasRaidBossAoe,
   shouldTriggerMagicianSpell,
+  shouldTriggerMiniRaidBossAoe,
+  shouldTriggerMinionPiercingLaser,
 } from '../lib/ballCombatHelpers.js';
+import { createPartyBattleState, simulatePartyCombatRound } from '../lib/partyHelpers.js';
 
 test('bandage_ball does NOT skip front attack on turn 4 heal turn (while stone/laser charge on turn 3)', () => {
   assert.equal(doesFrontAbilitySkipAttack('bandage_ball', 4), false);
@@ -274,6 +284,7 @@ test('super_rare rarity follows rare in yellow-green and registers red_laser_bal
   const superRares = getCatalogBallsByRarity('super_rare').map((b) => b.id).sort();
   assert.deepEqual(superRares, [
     'axe_ball',
+    'christmas_raid_laser_ball',
     'icicle_ball',
     'magician_ball',
     'one_shot_ball',
@@ -608,9 +619,154 @@ test('present_ball (uncommon) and upgraded_titan_present_ball (mythic) have exac
   assert.equal(vsUncommon.includes('present_ball'), false);
 });
 
+test('christmas_raid_laser_ball, christmas_mini_raid_boss, and CHRISTMAS_RAID_BOSS_SPEC specs & abilities work accurately', () => {
+  // 1) Specs & VS/Obtainable exclusions
+  const raidLaser = BALL_CATALOG.christmas_raid_laser_ball;
+  assert.ok(raidLaser);
+  assert.equal(raidLaser.rarity, 'super_rare');
+  assert.equal(raidLaser.hp, 26);
+  assert.equal(raidLaser.atk, 6);
+  assert.equal(raidLaser.excludeFromVs, true);
 
+  const miniBoss = BALL_CATALOG.christmas_mini_raid_boss;
+  assert.ok(miniBoss);
+  assert.equal(miniBoss.rarity, 'unique');
+  assert.equal(miniBoss.displaySlotRarity, 'legend');
+  assert.equal(miniBoss.hp, 50);
+  assert.equal(miniBoss.atk, 3.2);
+  assert.equal(miniBoss.sizeScale, 1.25);
+  assert.equal(miniBoss.excludeFromVs, true);
 
+  assert.ok(CHRISTMAS_MINI_RAID_MINION_SVG.includes('<svg'));
+  assert.equal(BALL_CATALOG.christmas_raid_boss, undefined);
+  assert.equal(CHRISTMAS_RAID_BOSS_SPEC.id, 'christmas_raid_boss');
+  assert.equal(CHRISTMAS_RAID_BOSS_SPEC.rarity, 'unique');
+  assert.equal(CHRISTMAS_RAID_BOSS_SPEC.hp, 5000);
+  assert.equal(CHRISTMAS_RAID_BOSS_SPEC.atk, 5);
+  assert.equal(CHRISTMAS_RAID_BOSS_SPEC.sizeScale, 1.35);
 
+  // 2) Christmas Raid Laser Ball: attacks 1/2 turns; every 5 turns fires 1.5x laser + 2T freeze
+  assert.equal(doesFrontAbilitySkipAttack('christmas_raid_laser_ball', 1), true);
+  assert.equal(doesFrontAbilitySkipAttack('christmas_raid_laser_ball', 2), false);
+  assert.equal(doesFrontAbilitySkipAttack('christmas_raid_laser_ball', 3), true);
+  assert.equal(doesFrontAbilitySkipAttack('christmas_raid_laser_ball', 4), false);
+  assert.equal(doesFrontAbilitySkipAttack('christmas_raid_laser_ball', 5), false);
+  assert.equal(shouldTriggerChristmasLaser({ ballId: 'christmas_raid_laser_ball', turnCounter: 5, dead: false }), true);
+  assert.equal(shouldTriggerChristmasLaser({ ballId: 'christmas_raid_laser_ball', turnCounter: 4, dead: false }), false);
 
+  // 3) Mini Raid Boss: 6T AoE, <=50% HP 1T Parry (bypassed by piercing, expires after 1 turn), summons 3 Minions with 2T piercing laser
+  assert.equal(shouldTriggerMiniRaidBossAoe({ ballId: 'christmas_mini_raid_boss', turnCounter: 6, dead: false }), true);
+  assert.equal(shouldTriggerChristmasRaidBossAoe({ ballId: 'christmas_raid_boss', turnCounter: 3, dead: false }), true);
 
+  const bossUnit = {
+    uid: 'boss_1',
+    ballId: 'christmas_mini_raid_boss',
+    maxHp: 50,
+    hp: 25,
+    baseAtk: 3.2,
+    atk: 3.2,
+    miniBossParryUsed: false,
+    parryTurns: 0,
+    parryJustActivated: false,
+    dead: false,
+  };
+  const parryAct = checkAndActivateMiniRaidBossParry(bossUnit);
+  assert.equal(parryAct.activated, true);
+  assert.equal(bossUnit.parryTurns, 1);
+  assert.equal(checkAndActivateMiniRaidBossParry(bossUnit).activated, false);
 
+  // Non-piercing attack is parried; piercing attack bypasses
+  assert.equal(resolveParryOnDefender(bossUnit, 10, { isPhysical: true, isPiercing: false }).parried, true);
+  const pierced = resolveParryOnDefender(bossUnit, 10, { isPhysical: false, isPiercing: true });
+  assert.equal(pierced.parried, false);
+  assert.equal(pierced.bypassedByPierce, true);
+
+  // Expiry consumes parryJustActivated first, then decrements parryTurns
+  assert.deepEqual(consumeIncomingParryTurnAfterAttack([bossUnit]), []);
+  assert.equal(bossUnit.parryTurns, 1);
+  assert.deepEqual(consumeIncomingParryTurnAfterAttack([bossUnit]), ['boss_1']);
+  assert.equal(bossUnit.parryTurns, 0);
+
+  // Minions inherit 0.2x maxHp, 0.25x baseAtk, sizeScale 0.88, fire piercing 1.2x laser every 2 turns
+  const minions = createMiniRaidMinionUnitsData(bossUnit);
+  assert.equal(minions.length, 3);
+  assert.equal(minions[0].maxHp, 10);
+  assert.equal(minions[0].baseAtk, 0.8);
+  assert.equal(minions[0].sizeScale, 0.88);
+  assert.equal(shouldTriggerMinionPiercingLaser({ ...minions[0], turnCounter: 1 }), false);
+  assert.equal(shouldTriggerMinionPiercingLaser({ ...minions[0], turnCounter: 2 }), true);
+
+  // 4) Party simulation verifies Mini Boss parry + 3 minions summon + minion piercing laser
+  const battle = createPartyBattleState(
+    {
+      members: [
+        { memberId: 'm1', username: 'P1', equippedBalls: ['sponge_ball', 'laser_ball'] },
+      ],
+    },
+    BALL_CATALOG,
+    'pb_raid_abilities',
+    () => 0
+  );
+  // Replace player front with Laser (to pierce) and enemy with MiniBoss
+  battle.playerTeam[0].hp = 500;
+  battle.playerTeam[0].maxHp = 500;
+  battle.playerTeam[0].atk = 26;
+  battle.enemyTeam = [
+    {
+      uid: 'e_mb',
+      ballId: 'christmas_mini_raid_boss',
+      name: 'クリスマスミニレイドボス',
+      rarity: 'unique',
+      level: 1,
+      maxHp: 50,
+      hp: 50,
+      baseAtk: 3.2,
+      atk: 3.2,
+      attributes: [],
+      piercing: false,
+      isPhysical: true,
+      sizeScale: 1.25,
+      isMinion: false,
+      spawnedMinions: false,
+      miniBossParryUsed: false,
+      parryTurns: 0,
+      parryJustActivated: false,
+      turnCounter: 0,
+      attacksMade: 0,
+      shieldHp: 0,
+      atkBuffTurns: 0,
+      atkBuffMultiplier: 1,
+      atkDebuffTurns: 0,
+      atkMultiplier: 1,
+      missDebuffTurns: 0,
+      titanAtkDebuffPct: 0,
+      titanVulnPct: 0,
+      titanMissChancePct: 0,
+      titanDebuffSources: {},
+      burnTurns: 0,
+      iceTurns: 0,
+      stunTurns: 0,
+      frostFreezeTurns: 0,
+      chillGauge: 0,
+      eatenTurns: 0,
+      eatenByUid: '',
+      eatenDigestDmg: 0,
+      dead: false,
+    },
+  ];
+  const r1 = simulatePartyCombatRound(battle, { typingMultiplier: 1, hadMistake: false, rng: () => 0.99 });
+  // 50 - 26 = 24 (<= 25) -> MiniBoss 1T Parry activated
+  assert.equal(battle.enemyTeam[0].parryTurns, 1);
+  assert.equal(r1.events.some((e) => e.miniBossParryActivated), true);
+
+  // Round 2: non-piercing Sponge gets parried!
+  const r2 = simulatePartyCombatRound(battle, { typingMultiplier: 1, hadMistake: false, rng: () => 0.99 });
+  assert.equal(r2.events.some((e) => e.type === 'attack_parried'), true);
+  assert.equal(battle.enemyTeam[0].parryTurns, 0);
+
+  // Round 3: MiniBoss dies and summons 3 minions
+  const r3 = simulatePartyCombatRound(battle, { typingMultiplier: 1, hadMistake: false, rng: () => 0.99 });
+  assert.equal(r3.events.some((e) => e.type === 'mini_boss_minions_spawn'), true);
+  assert.equal(battle.enemyTeam.length, 4);
+  assert.equal(battle.enemyTeam.filter((u) => u.isMinion && !u.dead).length, 3);
+});

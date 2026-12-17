@@ -35,6 +35,7 @@ import {
   buildStaticPartyMemberRecord,
   buildStaticPartyUnloadCommitBody,
   createStaticPartyRoomDoc,
+  findPartyTypingOwnerUnit,
   normalizePartyInviteDoc,
   normalizeStaticPartyRoom,
   sanitizePartyChatMessage,
@@ -73,6 +74,26 @@ import {
   getJstSaturdayWeekKey,
   normalizeEndlessScoreDoc,
 } from './lib/endlessHelpers.js';
+import {
+  MARKET_SCOPE,
+  MAX_MARKET_LISTINGS_PER_PLAYER,
+  MAX_TRADE_BALLS,
+  MIN_MARKET_PRICE,
+  RARITY_RANK,
+  TRADE_COUNTDOWN_SECONDS,
+  TRADE_PROFILE_SCOPE,
+  TRADE_REQUEST_SCOPE,
+  TRADE_REQUEST_TTL_MS,
+  TRADE_SESSION_SCOPE,
+  normalizeMarketListingDoc,
+  normalizeTradeProfileDoc,
+  normalizeTradeRequestDoc,
+  normalizeTradeSessionDoc,
+  sanitizeTradeDisplayName,
+  sanitizeTradeRarityCounts,
+  sanitizeTradeTokenId,
+  validateMarketPrice,
+} from './lib/tradeHelpers.js';
 
 export {
   PRESENCE_HEARTBEAT_INTERVAL_MS,
@@ -1405,50 +1426,455 @@ export async function subscribePresence(onRecords, onError) {
 }
 
 // =========================================================================
-// Real-Time 2-Player Trading Client Methods
+// Real-Time 2-Player Trading (Firestore Cross-Origin + GitHub Pages Ready)
 // =========================================================================
+const TRADE_META_WRITE_MIN_INTERVAL_MS = 10 * 1000;
+let lastTradeMetaSignature = '';
+let lastTradeMetaWriteAtMs = 0;
+
+let activeWatchedTradeIds = new Set();
+const activeTradeDocUnsubs = new Map();
+let tradeLifecycleHandlers = null;
+let tradeIncomingReqUnsub = null;
+let tradeSessAUnsub = null;
+let tradeSessBUnsub = null;
+const knownTradeSessionStatuses = new Map();
+const knownTradeRequestStatuses = new Map();
+
+function buildTradeProfilePayload({
+  visitorId,
+  clientId,
+  username,
+  isAdminVerified,
+  highestRarity,
+  rarityCounts,
+  tradeRequestsEnabled,
+  partyInvitesEnabled,
+}) {
+  return {
+    visitorId,
+    clientId,
+    username: sanitizeTradeDisplayName(username),
+    isAdminVerified: Boolean(isAdminVerified),
+    highestRarity:
+      typeof highestRarity === 'string' && RARITY_RANK[highestRarity] !== undefined
+        ? highestRarity
+        : 'common',
+    rarityCounts: sanitizeTradeRarityCounts(rarityCounts),
+    tradeRequestsEnabled: tradeRequestsEnabled !== false,
+    partyInvitesEnabled: partyInvitesEnabled !== false,
+    tradeScope: TRADE_PROFILE_SCOPE,
+    serverAuth: FIRESTORE_SERVER_AUTH,
+    lastSeenAt: serverTimestamp(),
+  };
+}
+
+let tradeMetaWriteChain = Promise.resolve();
+
 export async function syncTradeClientMeta({
   username,
   highestRarity,
   rarityCounts,
   tradeRequestsEnabled = true,
   partyInvitesEnabled = true,
+  force = false,
 } = {}) {
-  const mode = await ensurePartyBackendMode();
-  if (mode !== 'server') return { ok: false };
-  return callPartyApi('/api/trade/meta', 'POST', {
-    visitorId: getOrCreateClientPresenceId(),
-    username: String(username || 'プレイヤー').slice(0, 20),
-    highestRarity: String(highestRarity || 'common'),
-    rarityCounts: rarityCounts && typeof rarityCounts === 'object' ? rarityCounts : {},
+  const visitorId = getOrCreateClientPresenceId();
+  const clientId = getPartyClientId();
+  const cleanHighest =
+    typeof highestRarity === 'string' && RARITY_RANK[highestRarity] !== undefined
+      ? highestRarity
+      : 'common';
+  const cleanCounts = sanitizeTradeRarityCounts(rarityCounts);
+  const cleanName = sanitizeTradeDisplayName(username);
+  const isVerified = Boolean(knownAdminAuthenticated || knownPresenceIsAdminVerified);
+
+  const signature = JSON.stringify({
+    clientId,
+    cleanName,
+    isVerified,
+    cleanHighest,
+    cleanCounts,
     tradeRequestsEnabled: Boolean(tradeRequestsEnabled),
     partyInvitesEnabled: Boolean(partyInvitesEnabled),
   });
+  const now = Date.now();
+  if (
+    !force &&
+    signature === lastTradeMetaSignature &&
+    now - lastTradeMetaWriteAtMs < TRADE_META_WRITE_MIN_INTERVAL_MS
+  ) {
+    return { ok: true, throttled: true };
+  }
+  lastTradeMetaSignature = signature;
+  lastTradeMetaWriteAtMs = now;
+
+  const mode = await ensurePartyBackendMode();
+  if (mode === 'server') {
+    callPartyApi('/api/trade/meta', 'POST', {
+      visitorId,
+      username: cleanName,
+      highestRarity: cleanHighest,
+      rarityCounts: cleanCounts,
+      tradeRequestsEnabled: Boolean(tradeRequestsEnabled),
+      partyInvitesEnabled: Boolean(partyInvitesEnabled),
+    }).catch(() => {});
+  }
+
+  const runWrite = async () => {
+    try {
+      const { db } = await ensureFirebase();
+      const profileRef = doc(db, 'tradeProfiles', visitorId);
+      const payload = buildTradeProfilePayload({
+        visitorId,
+        clientId,
+        username: cleanName,
+        isAdminVerified: isVerified,
+        highestRarity: cleanHighest,
+        rarityCounts: cleanCounts,
+        tradeRequestsEnabled,
+        partyInvitesEnabled,
+      });
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(profileRef);
+        if (!snap.exists()) {
+          tx.set(profileRef, payload);
+        } else {
+          tx.update(profileRef, {
+            clientId: payload.clientId,
+            username: payload.username,
+            isAdminVerified: payload.isAdminVerified,
+            highestRarity: payload.highestRarity,
+            rarityCounts: payload.rarityCounts,
+            tradeRequestsEnabled: payload.tradeRequestsEnabled,
+            partyInvitesEnabled: payload.partyInvitesEnabled,
+            lastSeenAt: serverTimestamp(),
+          });
+        }
+      });
+      return { ok: true };
+    } catch (err) {
+      console.warn('Trade profile sync warning:', err?.message || err);
+      return { ok: false };
+    }
+  };
+
+  tradeMetaWriteChain = tradeMetaWriteChain.then(runWrite, runWrite);
+  return tradeMetaWriteChain;
+}
+
+function filterOnlineTradeProfiles(rawDocs, nowMs, selfVisitorId, selfClientId) {
+  const onlinePlayers = [];
+  for (const item of rawDocs) {
+    if (!item || !item.visitorId) continue;
+    if (selfVisitorId && item.visitorId === selfVisitorId) continue;
+    if (selfClientId && item.clientId === selfClientId) continue;
+    if (item.lastSeenAtMs > 0 && nowMs - item.lastSeenAtMs > PRESENCE_ONLINE_WINDOW_MS) {
+      continue;
+    }
+    onlinePlayers.push(item);
+  }
+  onlinePlayers.sort((a, b) => (b.lastSeenAtMs || 0) - (a.lastSeenAtMs || 0));
+  return onlinePlayers;
 }
 
 export async function fetchTradeOnlinePlayers() {
-  const mode = await ensurePartyBackendMode();
-  if (mode !== 'server') {
+  const selfClientId = getPartyClientId();
+  const selfVisitorId = getOrCreateClientPresenceId();
+  try {
+    const { db } = await ensureFirebase();
+    const q = query(
+      collection(db, 'tradeProfiles'),
+      where('tradeScope', '==', TRADE_PROFILE_SCOPE),
+      limit(120)
+    );
+    const snap = await getDocs(q);
+    const docs = [];
+    snap.forEach((docSnap) => {
+      docs.push(normalizeTradeProfileDoc(docSnap.id, docSnap.data()));
+    });
+    const players = filterOnlineTradeProfiles(docs, getSyncedNowMs(), selfVisitorId, selfClientId);
+    return { ok: true, data: { ok: true, players } };
+  } catch (error) {
+    console.warn('Fetch trade online players warning:', error?.message || error);
     return { ok: true, data: { ok: true, players: [] } };
   }
-  const selfClientId = encodeURIComponent(getPartyClientId());
-  const selfVisitorId = encodeURIComponent(getOrCreateClientPresenceId());
-  return callPartyApi(
-    `/api/trade/online?excludeClientId=${selfClientId}&excludeVisitorId=${selfVisitorId}`,
-    'GET'
-  );
 }
 
-export async function sendTradeRequest({ targetId, senderName, senderHighestRarity, senderRarityCounts }) {
-  const selfId = getPartyClientId();
-  const payload = {
-    senderId: selfId,
-    senderName: String(senderName || 'プレイヤー').slice(0, 20),
-    senderHighestRarity: String(senderHighestRarity || 'common'),
-    senderRarityCounts: senderRarityCounts && typeof senderRarityCounts === 'object' ? senderRarityCounts : {},
-    targetId: String(targetId || ''),
-  };
-  return callPartyApi('/api/trade/request', 'POST', payload);
+export async function subscribeTradeOnlinePlayers(onPlayers, onError) {
+  const selfClientId = getPartyClientId();
+  const selfVisitorId = getOrCreateClientPresenceId();
+  try {
+    const { db } = await ensureFirebase();
+    const q = query(
+      collection(db, 'tradeProfiles'),
+      where('tradeScope', '==', TRADE_PROFILE_SCOPE),
+      limit(120)
+    );
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        const docs = [];
+        snapshot.forEach((docSnap) => {
+          docs.push(normalizeTradeProfileDoc(docSnap.id, docSnap.data()));
+        });
+        const players = filterOnlineTradeProfiles(docs, getSyncedNowMs(), selfVisitorId, selfClientId);
+        if (typeof onPlayers === 'function') {
+          onPlayers(players);
+        }
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'tradeProfiles');
+        } catch (wrappedErr) {
+          if (onError) onError(wrappedErr);
+        }
+      }
+    );
+  } catch (err) {
+    if (onError) onError(err);
+    return () => {};
+  }
+}
+
+function unwatchTradeDoc(tradeId) {
+  const unsub = activeTradeDocUnsubs.get(tradeId);
+  if (typeof unsub === 'function') {
+    try {
+      unsub();
+    } catch {
+      // Ignore
+    }
+  }
+  activeTradeDocUnsubs.delete(tradeId);
+  activeWatchedTradeIds.delete(tradeId);
+}
+
+async function watchTradeSessionAndRequest(tradeId) {
+  const cleanId = sanitizeTradeTokenId(tradeId);
+  if (!cleanId || activeTradeDocUnsubs.has(cleanId)) return;
+  activeWatchedTradeIds.add(cleanId);
+  try {
+    const { db } = await ensureFirebase();
+    const reqRef = doc(db, 'tradeRequests', cleanId);
+    const sessRef = doc(db, 'tradeSessions', cleanId);
+
+    const unsubReq = onSnapshot(
+      reqRef,
+      (snap) => {
+        if (!snap.exists()) return;
+        const req = normalizeTradeRequestDoc(snap.id, snap.data());
+        const prev = knownTradeRequestStatuses.get(cleanId);
+        knownTradeRequestStatuses.set(cleanId, req.status);
+        const selfVisitorId = getOrCreateClientPresenceId();
+        if (
+          req.senderVisitorId === selfVisitorId &&
+          prev !== 'declined' &&
+          req.status === 'declined' &&
+          typeof tradeLifecycleHandlers?.onRequestDeclined === 'function'
+        ) {
+          tradeLifecycleHandlers.onRequestDeclined({
+            tradeId: req.tradeId,
+            reason: req.block5m ? 'blocked' : 'declined',
+            responderId: req.responderId,
+            responderName: req.responderName,
+          });
+          unwatchTradeDoc(cleanId);
+        }
+      },
+      () => {}
+    );
+
+    const unsubSess = onSnapshot(
+      sessRef,
+      (snap) => {
+        if (!snap.exists()) return;
+        const session = normalizeTradeSessionDoc(snap.id, snap.data());
+        const prevStatus = knownTradeSessionStatuses.get(cleanId);
+        knownTradeSessionStatuses.set(cleanId, session.status);
+        if (session.status === 'trading' || session.status === 'countdown') {
+          if (typeof tradeLifecycleHandlers?.onSessionUpdate === 'function') {
+            tradeLifecycleHandlers.onSessionUpdate(session);
+          }
+        } else if (session.status === 'cancelled' && prevStatus !== 'cancelled') {
+          if (typeof tradeLifecycleHandlers?.onSessionCancelled === 'function') {
+            tradeLifecycleHandlers.onSessionCancelled({
+              tradeId: session.tradeId,
+              cancelledBy: session.cancelledBy,
+            });
+          }
+          unwatchTradeDoc(cleanId);
+        } else if (session.status === 'completed' && prevStatus !== 'completed') {
+          if (typeof tradeLifecycleHandlers?.onSessionCompleted === 'function') {
+            tradeLifecycleHandlers.onSessionCompleted(session);
+          }
+          unwatchTradeDoc(cleanId);
+        }
+      },
+      () => {}
+    );
+
+    activeTradeDocUnsubs.set(cleanId, () => {
+      try { unsubReq(); } catch {}
+      try { unsubSess(); } catch {}
+    });
+  } catch {
+    // Ignore transient attach error
+  }
+}
+
+export async function subscribeTradeLifecycle(handlers = {}) {
+  tradeLifecycleHandlers = handlers;
+  stopTradeLifecycleSubscription();
+  tradeLifecycleHandlers = handlers;
+
+  const selfVisitorId = getOrCreateClientPresenceId();
+  if (!selfVisitorId) return () => {};
+
+  try {
+    const { db } = await ensureFirebase();
+
+    // 1) Incoming trade requests targeting me
+    const reqQuery = query(
+      collection(db, 'tradeRequests'),
+      where('requestScope', '==', TRADE_REQUEST_SCOPE),
+      where('targetVisitorId', '==', selfVisitorId),
+      where('status', '==', 'pending'),
+      limit(15)
+    );
+    tradeIncomingReqUnsub = onSnapshot(
+      reqQuery,
+      (snapshot) => {
+        const nowMs = getSyncedNowMs();
+        snapshot.forEach((docSnap) => {
+          const req = normalizeTradeRequestDoc(docSnap.id, docSnap.data());
+          if (!req.tradeId || req.status !== 'pending') return;
+          if (req.expiresAtMs > 0 && nowMs > req.expiresAtMs) return;
+          if (typeof tradeLifecycleHandlers?.onRequest === 'function') {
+            tradeLifecycleHandlers.onRequest(req);
+          }
+        });
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'tradeRequests');
+        } catch (wrappedErr) {
+          if (tradeLifecycleHandlers?.onError) tradeLifecycleHandlers.onError(wrappedErr);
+        }
+      }
+    );
+
+    const handleSessionSnap = (snapshot) => {
+      snapshot.forEach((docSnap) => {
+        const session = normalizeTradeSessionDoc(docSnap.id, docSnap.data());
+        if (!session.tradeId) return;
+        watchTradeSessionAndRequest(session.tradeId);
+        if (session.status === 'trading' || session.status === 'countdown') {
+          knownTradeSessionStatuses.set(session.tradeId, session.status);
+          if (typeof tradeLifecycleHandlers?.onSessionUpdate === 'function') {
+            tradeLifecycleHandlers.onSessionUpdate(session);
+          }
+        }
+      });
+    };
+
+    // 2) Active trade sessions where I am playerA or playerB
+    tradeSessAUnsub = onSnapshot(
+      query(
+        collection(db, 'tradeSessions'),
+        where('sessionScope', '==', TRADE_SESSION_SCOPE),
+        where('playerAVisitorId', '==', selfVisitorId),
+        where('status', 'in', ['trading', 'countdown']),
+        limit(5)
+      ),
+      handleSessionSnap,
+      () => {}
+    );
+    tradeSessBUnsub = onSnapshot(
+      query(
+        collection(db, 'tradeSessions'),
+        where('sessionScope', '==', TRADE_SESSION_SCOPE),
+        where('playerBVisitorId', '==', selfVisitorId),
+        where('status', 'in', ['trading', 'countdown']),
+        limit(5)
+      ),
+      handleSessionSnap,
+      () => {}
+    );
+  } catch (err) {
+    if (handlers?.onError) handlers.onError(err);
+  }
+
+  return () => stopTradeLifecycleSubscription();
+}
+
+export function stopTradeLifecycleSubscription() {
+  if (typeof tradeIncomingReqUnsub === 'function') {
+    try { tradeIncomingReqUnsub(); } catch {}
+    tradeIncomingReqUnsub = null;
+  }
+  if (typeof tradeSessAUnsub === 'function') {
+    try { tradeSessAUnsub(); } catch {}
+    tradeSessAUnsub = null;
+  }
+  if (typeof tradeSessBUnsub === 'function') {
+    try { tradeSessBUnsub(); } catch {}
+    tradeSessBUnsub = null;
+  }
+  for (const tradeId of [...activeTradeDocUnsubs.keys()]) {
+    unwatchTradeDoc(tradeId);
+  }
+}
+
+export async function sendTradeRequest({
+  targetId,
+  targetVisitorId,
+  senderName,
+  senderHighestRarity,
+  senderRarityCounts,
+}) {
+  const senderClientId = getPartyClientId();
+  const senderVisitorId = getOrCreateClientPresenceId();
+  const cleanTargetVisitorId = sanitizeTradeTokenId(targetVisitorId || '');
+  const cleanTargetClientId = sanitizeTradeTokenId(targetId || cleanTargetVisitorId);
+  if (!cleanTargetVisitorId || cleanTargetVisitorId === senderVisitorId) {
+    return { ok: false, data: { ok: false, error: 'トレード相手の指定が不正です。' } };
+  }
+
+  const tradeId = `tr_${generateRandomHexId24().slice(0, 12)}`;
+  const expiresAtMs = getSyncedNowMs() + TRADE_REQUEST_TTL_MS;
+  const cleanHighest =
+    typeof senderHighestRarity === 'string' && RARITY_RANK[senderHighestRarity] !== undefined
+      ? senderHighestRarity
+      : 'common';
+
+  try {
+    const { db } = await ensureFirebase();
+    await setDoc(doc(db, 'tradeRequests', tradeId), {
+      tradeId,
+      requestScope: TRADE_REQUEST_SCOPE,
+      senderClientId,
+      senderVisitorId,
+      senderName: sanitizeTradeDisplayName(senderName),
+      senderHighestRarity: cleanHighest,
+      senderRarityCounts: sanitizeTradeRarityCounts(senderRarityCounts),
+      targetClientId: cleanTargetClientId,
+      targetVisitorId: cleanTargetVisitorId,
+      status: 'pending',
+      block5m: false,
+      responderId: '',
+      responderName: '',
+      expiresAtMs,
+      serverAuth: FIRESTORE_SERVER_AUTH,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    watchTradeSessionAndRequest(tradeId);
+    return { ok: true, data: { ok: true, tradeId } };
+  } catch (error) {
+    console.warn('Send trade request failed:', error?.message || error);
+    return { ok: false, data: { ok: false, error: 'トレードリクエストの送信に失敗しました。' } };
+  }
 }
 
 export async function respondTradeRequest({
@@ -1459,48 +1885,544 @@ export async function respondTradeRequest({
   responderHighestRarity,
   responderRarityCounts,
 }) {
-  const selfId = getPartyClientId();
-  const payload = {
-    tradeId: String(tradeId || ''),
-    responderId: selfId,
-    responderName: String(responderName || 'プレイヤー').slice(0, 20),
-    responderHighestRarity: String(responderHighestRarity || 'common'),
-    responderRarityCounts:
-      responderRarityCounts && typeof responderRarityCounts === 'object' ? responderRarityCounts : {},
-    accepted: Boolean(accepted),
-    block5m: Boolean(block5m),
-  };
-  return callPartyApi('/api/trade/respond', 'POST', payload);
+  const cleanTradeId = sanitizeTradeTokenId(tradeId);
+  const responderClientId = getPartyClientId();
+  const responderVisitorId = getOrCreateClientPresenceId();
+  if (!cleanTradeId) {
+    return { ok: false, data: { ok: false, error: 'トレードIDが不正です。' } };
+  }
+  const cleanResponderName = sanitizeTradeDisplayName(responderName);
+  const cleanResponderRarity =
+    typeof responderHighestRarity === 'string' && RARITY_RANK[responderHighestRarity] !== undefined
+      ? responderHighestRarity
+      : 'common';
+  const cleanResponderCounts = sanitizeTradeRarityCounts(responderRarityCounts);
+
+  try {
+    const { db } = await ensureFirebase();
+    const reqRef = doc(db, 'tradeRequests', cleanTradeId);
+    const sessRef = doc(db, 'tradeSessions', cleanTradeId);
+    const outcome = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(reqRef);
+      if (!snap.exists()) {
+        return { ok: false, error: 'トレード申請が存在しないか期限切れです。' };
+      }
+      const reqData = normalizeTradeRequestDoc(snap.id, snap.data());
+      if (reqData.status !== 'pending') {
+        return { ok: false, error: 'このトレード申請はすでに処理済みです。' };
+      }
+      if (reqData.targetVisitorId !== responderVisitorId) {
+        return { ok: false, error: 'このトレード申請の対象者ではありません。' };
+      }
+      const nextStatus = accepted ? 'accepted' : 'declined';
+      tx.update(reqRef, {
+        status: nextStatus,
+        block5m: Boolean(block5m),
+        responderId: responderClientId,
+        responderName: cleanResponderName,
+        updatedAt: serverTimestamp(),
+      });
+      if (!accepted) {
+        return { ok: true, accepted: false, session: null };
+      }
+      const sessionDoc = {
+        tradeId: cleanTradeId,
+        sessionScope: TRADE_SESSION_SCOPE,
+        status: 'trading',
+        playerAVisitorId: reqData.senderVisitorId,
+        playerBVisitorId: responderVisitorId,
+        playerA: {
+          id: reqData.senderClientId || reqData.senderVisitorId,
+          visitorId: reqData.senderVisitorId,
+          name: reqData.senderName,
+          highestRarity: reqData.senderHighestRarity,
+          rarityCounts: reqData.senderRarityCounts,
+          offer: { balls: [], coins: 0, ballLevels: {} },
+          ready: false,
+          presetMessage: null,
+        },
+        playerB: {
+          id: responderClientId,
+          visitorId: responderVisitorId,
+          name: cleanResponderName,
+          highestRarity: cleanResponderRarity,
+          rarityCounts: cleanResponderCounts,
+          offer: { balls: [], coins: 0, ballLevels: {} },
+          ready: false,
+          presetMessage: null,
+        },
+        countdownEndsAt: 0,
+        cancelledBy: '',
+        serverAuth: FIRESTORE_SERVER_AUTH,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      tx.set(sessRef, sessionDoc);
+      return {
+        ok: true,
+        accepted: true,
+        session: normalizeTradeSessionDoc(cleanTradeId, sessionDoc),
+      };
+    });
+    if (!outcome.ok) {
+      return { ok: false, data: { ok: false, error: outcome.error } };
+    }
+    if (outcome.accepted && outcome.session) {
+      watchTradeSessionAndRequest(cleanTradeId);
+    }
+    return { ok: true, data: outcome };
+  } catch (error) {
+    console.warn('Respond trade request failed:', error?.message || error);
+    return { ok: false, data: { ok: false, error: 'トレード応答に失敗しました。' } };
+  }
 }
 
 export async function updateTradeOffer({ tradeId, offer, ready, presetMessage }) {
-  const selfId = getPartyClientId();
-  const payload = {
-    tradeId: String(tradeId || ''),
-    clientId: selfId,
-    ...(offer ? { offer } : {}),
-    ...(typeof ready === 'boolean' ? { ready } : {}),
-    ...(typeof presetMessage === 'string' ? { presetMessage } : {}),
-  };
-  return callPartyApi('/api/trade/update', 'POST', payload);
+  const cleanTradeId = sanitizeTradeTokenId(tradeId);
+  const selfVisitorId = getOrCreateClientPresenceId();
+  if (!cleanTradeId) {
+    return { ok: false, data: { ok: false, error: 'トレードIDが不正です。' } };
+  }
+  try {
+    const { db } = await ensureFirebase();
+    const sessRef = doc(db, 'tradeSessions', cleanTradeId);
+    const outcome = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(sessRef);
+      if (!snap.exists()) {
+        return { ok: false, error: 'トレードセッションが存在しません。' };
+      }
+      const session = normalizeTradeSessionDoc(snap.id, snap.data());
+      if (session.status !== 'trading' && session.status !== 'countdown') {
+        return { ok: false, error: 'このトレードはすでに終了しています。' };
+      }
+      const isA = session.playerAVisitorId === selfVisitorId;
+      const isB = session.playerBVisitorId === selfVisitorId;
+      if (!isA && !isB) {
+        return { ok: false, error: 'このトレードの参加者ではありません。' };
+      }
+      const selfPlayer = isA ? { ...session.playerA } : { ...session.playerB };
+      const partnerPlayer = isA ? { ...session.playerB } : { ...session.playerA };
+
+      let offerChanged = false;
+      if (offer && typeof offer === 'object') {
+        const rawBalls = Array.isArray(offer.balls) ? offer.balls.slice(0, MAX_TRADE_BALLS) : selfPlayer.offer.balls;
+        const sanitizedBalls = rawBalls.filter((b) => typeof b === 'string' && b && !b.includes('__clone'));
+        const sanitizedCoins = Math.max(0, Math.min(1000000000, Math.floor(Number(offer.coins) || 0)));
+        const sanitizedBallLevels = {};
+        if (offer.ballLevels && typeof offer.ballLevels === 'object') {
+          for (const bId of sanitizedBalls) {
+            sanitizedBallLevels[bId] = Math.max(1, Math.min(50, Math.floor(Number(offer.ballLevels[bId]) || 1)));
+          }
+        }
+        if (
+          selfPlayer.offer.balls.join(',') !== sanitizedBalls.join(',') ||
+          selfPlayer.offer.coins !== sanitizedCoins
+        ) {
+          offerChanged = true;
+        }
+        selfPlayer.offer = {
+          balls: sanitizedBalls,
+          coins: sanitizedCoins,
+          ballLevels: sanitizedBallLevels,
+        };
+      }
+
+      if (typeof presetMessage === 'string' && presetMessage.trim()) {
+        selfPlayer.presetMessage = {
+          text: presetMessage.trim().slice(0, 60),
+          sentAtMs: getSyncedNowMs(),
+        };
+      }
+
+      let nextStatus = session.status;
+      let nextCountdownEndsAt = session.countdownEndsAt || 0;
+
+      if (offerChanged) {
+        selfPlayer.ready = false;
+        partnerPlayer.ready = false;
+        nextStatus = 'trading';
+        nextCountdownEndsAt = 0;
+      } else if (typeof ready === 'boolean') {
+        selfPlayer.ready = ready;
+        const aReady = isA ? selfPlayer.ready : partnerPlayer.ready;
+        const bReady = isA ? partnerPlayer.ready : selfPlayer.ready;
+        if (aReady && bReady) {
+          nextStatus = 'countdown';
+          nextCountdownEndsAt = getSyncedNowMs() + TRADE_COUNTDOWN_SECONDS * 1000;
+        } else {
+          nextStatus = 'trading';
+          nextCountdownEndsAt = 0;
+        }
+      }
+
+      const nextPlayerA = isA ? selfPlayer : partnerPlayer;
+      const nextPlayerB = isA ? partnerPlayer : selfPlayer;
+      tx.update(sessRef, {
+        status: nextStatus,
+        playerA: nextPlayerA,
+        playerB: nextPlayerB,
+        countdownEndsAt: nextCountdownEndsAt,
+        updatedAt: serverTimestamp(),
+      });
+      return {
+        ok: true,
+        session: {
+          ...session,
+          status: nextStatus,
+          playerA: nextPlayerA,
+          playerB: nextPlayerB,
+          countdownEndsAt: nextCountdownEndsAt,
+        },
+      };
+    });
+    return { ok: outcome.ok, data: outcome };
+  } catch (error) {
+    console.warn('Update trade offer failed:', error?.message || error);
+    return { ok: false, data: { ok: false, error: 'トレード内容の更新に失敗しました。' } };
+  }
 }
 
 export async function cancelTradeSession({ tradeId }) {
-  const selfId = getPartyClientId();
-  const payload = {
-    tradeId: String(tradeId || ''),
-    clientId: selfId,
-  };
-  return callPartyApi('/api/trade/cancel', 'POST', payload);
+  const cleanTradeId = sanitizeTradeTokenId(tradeId);
+  const selfVisitorId = getOrCreateClientPresenceId();
+  const selfClientId = getPartyClientId();
+  if (!cleanTradeId) return { ok: false };
+  try {
+    const { db } = await ensureFirebase();
+    const sessRef = doc(db, 'tradeSessions', cleanTradeId);
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(sessRef);
+      if (!snap.exists()) return;
+      const session = normalizeTradeSessionDoc(snap.id, snap.data());
+      if (session.status !== 'trading' && session.status !== 'countdown') return;
+      if (session.playerAVisitorId !== selfVisitorId && session.playerBVisitorId !== selfVisitorId) return;
+      tx.update(sessRef, {
+        status: 'cancelled',
+        cancelledBy: selfClientId,
+        countdownEndsAt: 0,
+        updatedAt: serverTimestamp(),
+      });
+    });
+    return { ok: true };
+  } catch {
+    return { ok: false };
+  }
 }
 
 export async function completeTradeSession({ tradeId }) {
-  const selfId = getPartyClientId();
-  const payload = {
-    tradeId: String(tradeId || ''),
-    clientId: selfId,
-  };
-  return callPartyApi('/api/trade/complete', 'POST', payload);
+  const cleanTradeId = sanitizeTradeTokenId(tradeId);
+  const selfVisitorId = getOrCreateClientPresenceId();
+  if (!cleanTradeId) return { ok: false };
+  try {
+    const { db } = await ensureFirebase();
+    const sessRef = doc(db, 'tradeSessions', cleanTradeId);
+    const outcome = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(sessRef);
+      if (!snap.exists()) return { ok: false, error: 'トレードセッションが存在しません。' };
+      const session = normalizeTradeSessionDoc(snap.id, snap.data());
+      if (session.status === 'completed') return { ok: true, session };
+      if (
+        session.status !== 'countdown' ||
+        !session.playerA.ready ||
+        !session.playerB.ready
+      ) {
+        return { ok: false, error: '両プレイヤーの許可が揃っていません。' };
+      }
+      if (session.playerAVisitorId !== selfVisitorId && session.playerBVisitorId !== selfVisitorId) {
+        return { ok: false, error: '参加者ではありません。' };
+      }
+      tx.update(sessRef, {
+        status: 'completed',
+        updatedAt: serverTimestamp(),
+      });
+      return { ok: true, session: { ...session, status: 'completed' } };
+    });
+    return { ok: outcome.ok, data: outcome };
+  } catch (error) {
+    console.warn('Complete trade session failed:', error?.message || error);
+    return { ok: false, data: { ok: false, error: 'トレード完了処理に失敗しました。' } };
+  }
+}
+
+// =========================================================================
+// Offline Plaza (Coin Marketplace via Firestore - Works Offline & GitHub Pages)
+// =========================================================================
+const MARKET_CACHE_STORAGE = 'ball_typing_market_cache_v1';
+
+function readCachedMarketListings() {
+  try {
+    const raw = readStorageKey(MARKET_CACHE_STORAGE);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((item) => normalizeMarketListingDoc(item?.listingId, item, BALL_CATALOG)).filter((l) => l.listingId);
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedMarketListings(listings) {
+  if (!Array.isArray(listings)) return;
+  try {
+    writeStorageKey(MARKET_CACHE_STORAGE, JSON.stringify(listings.slice(0, 200)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export async function fetchMarketListings() {
+  try {
+    const { db } = await ensureFirebase();
+    const q = query(
+      collection(db, 'marketListings'),
+      where('marketScope', '==', MARKET_SCOPE),
+      where('status', 'in', ['active', 'sold']),
+      limit(200)
+    );
+    const snap = await getDocs(q);
+    const items = [];
+    snap.forEach((docSnap) => {
+      const normalized = normalizeMarketListingDoc(docSnap.id, docSnap.data(), BALL_CATALOG);
+      if (normalized.listingId && normalized.ballId) {
+        items.push(normalized);
+      }
+    });
+    writeCachedMarketListings(items);
+    return items;
+  } catch (err) {
+    console.warn('Fetch market listings fallback to cache:', err?.message || err);
+    return readCachedMarketListings();
+  }
+}
+
+export async function subscribeMarketListings(onListings, onError) {
+  try {
+    const { db } = await ensureFirebase();
+    const q = query(
+      collection(db, 'marketListings'),
+      where('marketScope', '==', MARKET_SCOPE),
+      where('status', 'in', ['active', 'sold']),
+      limit(200)
+    );
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        const items = [];
+        snapshot.forEach((docSnap) => {
+          const normalized = normalizeMarketListingDoc(docSnap.id, docSnap.data(), BALL_CATALOG);
+          if (normalized.listingId && normalized.ballId) {
+            items.push(normalized);
+          }
+        });
+        writeCachedMarketListings(items);
+        if (typeof onListings === 'function') {
+          onListings(items);
+        }
+      },
+      (error) => {
+        const cached = readCachedMarketListings();
+        if (cached.length > 0 && typeof onListings === 'function') {
+          onListings(cached);
+        }
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'marketListings');
+        } catch (wrappedErr) {
+          if (onError) onError(wrappedErr);
+        }
+      }
+    );
+  } catch (err) {
+    const cached = readCachedMarketListings();
+    if (cached.length > 0 && typeof onListings === 'function') {
+      onListings(cached);
+    }
+    if (onError) onError(err);
+    return () => {};
+  }
+}
+
+export async function createMarketListing({
+  ballId,
+  ballLevel,
+  ballRarity,
+  priceCoins,
+  sellerName,
+  sellerIsAdminVerified = false,
+} = {}) {
+  const sellerVisitorId = getOrCreateClientPresenceId();
+  const cleanBallId = typeof ballId === 'string' ? ballId.trim().slice(0, 64) : '';
+  if (!cleanBallId || cleanBallId.endsWith('__clone')) {
+    return { ok: false, error: '複製のボールは出品できません。' };
+  }
+  const priceCheck = validateMarketPrice(priceCoins);
+  if (!priceCheck.valid) {
+    return { ok: false, error: priceCheck.error };
+  }
+  const safeLevel = Math.max(1, Math.min(50, Math.floor(Number(ballLevel) || 1)));
+  const safeRarity =
+    typeof ballRarity === 'string' && RARITY_RANK[ballRarity] !== undefined ? ballRarity : 'common';
+
+  try {
+    const { db } = await ensureFirebase();
+    // Verify current active count on server before listing
+    const activeQ = query(
+      collection(db, 'marketListings'),
+      where('marketScope', '==', MARKET_SCOPE),
+      where('sellerVisitorId', '==', sellerVisitorId),
+      where('status', '==', 'active'),
+      limit(10)
+    );
+    const activeSnap = await getDocs(activeQ);
+    if (activeSnap.size >= MAX_MARKET_LISTINGS_PER_PLAYER) {
+      return {
+        ok: false,
+        error: `同時に出品できるのは最大${MAX_MARKET_LISTINGS_PER_PLAYER}ボールまでです。`,
+      };
+    }
+
+    const listingId = `mk_${generateRandomHexId24().slice(0, 12)}`;
+    const payload = {
+      listingId,
+      marketScope: MARKET_SCOPE,
+      sellerVisitorId,
+      sellerName: sanitizeTradeDisplayName(sellerName),
+      sellerIsAdminVerified: Boolean(sellerIsAdminVerified || knownAdminAuthenticated),
+      ballId: cleanBallId,
+      ballLevel: safeLevel,
+      ballRarity: safeRarity,
+      priceCoins: Math.max(MIN_MARKET_PRICE, priceCheck.price),
+      status: 'active',
+      buyerVisitorId: '',
+      buyerName: '',
+      soldAtMs: 0,
+      serverAuth: FIRESTORE_SERVER_AUTH,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, 'marketListings', listingId), payload);
+    const normalized = normalizeMarketListingDoc(listingId, {
+      ...payload,
+      createdAtMs: getSyncedNowMs(),
+      updatedAtMs: getSyncedNowMs(),
+    }, BALL_CATALOG);
+    return { ok: true, listing: normalized };
+  } catch (error) {
+    console.warn('Create market listing failed:', error?.message || error);
+    return { ok: false, error: '出品に失敗しました。通信環境をご確認ください。' };
+  }
+}
+
+export async function buyMarketListing({ listingId, buyerName } = {}) {
+  const cleanId = sanitizeTradeTokenId(listingId);
+  const buyerVisitorId = getOrCreateClientPresenceId();
+  if (!cleanId) return { ok: false, error: '出品IDが不正です。' };
+  const cleanBuyerName = sanitizeTradeDisplayName(buyerName);
+
+  try {
+    const { db } = await ensureFirebase();
+    const listingRef = doc(db, 'marketListings', cleanId);
+    const outcome = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(listingRef);
+      if (!snap.exists()) {
+        return { ok: false, error: 'この出品は見つかりませんでした。' };
+      }
+      const current = normalizeMarketListingDoc(snap.id, snap.data(), BALL_CATALOG);
+      if (current.status !== 'active') {
+        return { ok: false, error: 'このボールはすでに売り切れ、または取り下げられました。' };
+      }
+      if (current.sellerVisitorId === buyerVisitorId) {
+        return { ok: false, error: '自分が出品したボールは購入できません。' };
+      }
+      const soldAtMs = getSyncedNowMs();
+      tx.update(listingRef, {
+        status: 'sold',
+        buyerVisitorId,
+        buyerName: cleanBuyerName,
+        soldAtMs,
+        updatedAt: serverTimestamp(),
+      });
+      return {
+        ok: true,
+        listing: {
+          ...current,
+          status: 'sold',
+          buyerVisitorId,
+          buyerName: cleanBuyerName,
+          soldAtMs,
+        },
+      };
+    });
+    return outcome;
+  } catch (error) {
+    console.warn('Buy market listing failed:', error?.message || error);
+    return { ok: false, error: '購入処理に失敗しました。通信環境をご確認ください。' };
+  }
+}
+
+export async function cancelMarketListing({ listingId } = {}) {
+  const cleanId = sanitizeTradeTokenId(listingId);
+  const selfVisitorId = getOrCreateClientPresenceId();
+  if (!cleanId) return { ok: false, error: '出品IDが不正です。' };
+
+  try {
+    const { db } = await ensureFirebase();
+    const listingRef = doc(db, 'marketListings', cleanId);
+    const outcome = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(listingRef);
+      if (!snap.exists()) {
+        return { ok: false, error: '出品が見つかりませんでした。' };
+      }
+      const current = normalizeMarketListingDoc(snap.id, snap.data(), BALL_CATALOG);
+      if (current.sellerVisitorId !== selfVisitorId) {
+        return { ok: false, error: '他のプレイヤーの出品は取り下げられません。' };
+      }
+      if (current.status !== 'active') {
+        return { ok: false, error: 'このボールはすでに売却済みか取り下げ済みです。' };
+      }
+      tx.update(listingRef, {
+        status: 'cancelled',
+        updatedAt: serverTimestamp(),
+      });
+      return { ok: true, listing: current };
+    });
+    return outcome;
+  } catch (error) {
+    console.warn('Cancel market listing failed:', error?.message || error);
+    return { ok: false, error: '取り下げに失敗しました。' };
+  }
+}
+
+export async function claimMarketSaleProceeds({ listingId } = {}) {
+  const cleanId = sanitizeTradeTokenId(listingId);
+  const selfVisitorId = getOrCreateClientPresenceId();
+  if (!cleanId) return { ok: false, error: '報酬IDが不正です。' };
+
+  try {
+    const { db } = await ensureFirebase();
+    const listingRef = doc(db, 'marketListings', cleanId);
+    const outcome = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(listingRef);
+      if (!snap.exists()) {
+        return { ok: false, error: '売却記録が見つかりませんでした。' };
+      }
+      const current = normalizeMarketListingDoc(snap.id, snap.data(), BALL_CATALOG);
+      if (current.sellerVisitorId !== selfVisitorId) {
+        return { ok: false, error: '受け取り権限がありません。' };
+      }
+      if (current.status !== 'sold') {
+        return { ok: false, error: 'この売上はすでに受け取り済みです。' };
+      }
+      tx.update(listingRef, {
+        status: 'claimed',
+        updatedAt: serverTimestamp(),
+      });
+      return { ok: true, listing: current };
+    });
+    return outcome;
+  } catch (error) {
+    console.warn('Claim market sale proceeds failed:', error?.message || error);
+    return { ok: false, error: '売上の受け取りに失敗しました。' };
+  }
 }
 
 // =========================================================================
@@ -2775,6 +3697,14 @@ function applyStaticBattleClockAlarm(rawDoc, { clientId, battleId }) {
   const battle = rawDoc.battle;
   if (battleId && battle.battleId !== battleId) {
     return { ok: true, alreadyResolved: true, battle };
+  }
+  const frontUnit = findPartyTypingOwnerUnit(battle.playerTeam);
+  if (frontUnit && frontUnit.ownerMemberId && frontUnit.ownerMemberId !== clientId) {
+    return {
+      ok: false,
+      status: 403,
+      error: `現在は${frontUnit.ownerName || '先頭メンバー'}さんのボールのターンです。`,
+    };
   }
   const enemyFront = Array.isArray(battle.enemyTeam) ? battle.enemyTeam.find((u) => u && !u.dead) : null;
   if (enemyFront) {
