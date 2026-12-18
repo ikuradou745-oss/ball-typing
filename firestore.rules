@@ -526,6 +526,102 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
+    function isValidRaidBossHour(data, hourKey) {
+      return data.keys().hasAll(['hourKey', 'bossId', 'maxHp', 'hp', 'status', 'totalDamageDealt', 'clearedAtMs', 'raidScope', 'serverAuth', 'updatedAt']) &&
+        data.keys().hasOnly(['hourKey', 'bossId', 'maxHp', 'hp', 'status', 'totalDamageDealt', 'clearedAtMs', 'raidScope', 'serverAuth', 'updatedAt']) &&
+        isValidId(data.hourKey) &&
+        data.hourKey == hourKey &&
+        data.hourKey.size() == 13 &&
+        data.hourKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}$') &&
+        data.bossId is string &&
+        data.bossId == 'titan_raid_ball' &&
+        data.maxHp == 5000 &&
+        data.hp is int &&
+        data.hp >= 0 &&
+        data.hp <= 5000 &&
+        data.status in ['active', 'cleared'] &&
+        ((data.status == 'active' && data.hp > 0) || (data.status == 'cleared' && data.hp == 0)) &&
+        data.totalDamageDealt is int &&
+        data.totalDamageDealt >= 0 &&
+        data.totalDamageDealt <= 5000 &&
+        data.totalDamageDealt == 5000 - data.hp &&
+        data.clearedAtMs is int &&
+        data.clearedAtMs >= 0 &&
+        data.raidScope is string &&
+        data.raidScope == 'public_raid' &&
+        isServerAuth(data.serverAuth) &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidRaidEntry(data, entryId) {
+      return data.keys().hasAll(['entryId', 'hourKey', 'visitorId', 'username', 'isAdminVerified', 'damage', 'claimed', 'raidScope', 'serverAuth', 'updatedAt']) &&
+        data.keys().hasOnly(['entryId', 'hourKey', 'visitorId', 'username', 'isAdminVerified', 'damage', 'claimed', 'raidScope', 'serverAuth', 'updatedAt']) &&
+        isValidId(data.entryId) &&
+        data.entryId == entryId &&
+        data.hourKey is string &&
+        data.hourKey.size() == 13 &&
+        data.hourKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}$') &&
+        isValidId(data.visitorId) &&
+        entryId == data.hourKey + '_' + data.visitorId &&
+        data.username is string &&
+        data.username.size() >= 1 &&
+        data.username.size() <= 20 &&
+        data.isAdminVerified is bool &&
+        data.damage is int &&
+        data.damage >= 0 &&
+        data.damage <= 5000 &&
+        data.claimed is bool &&
+        data.raidScope is string &&
+        data.raidScope == 'public_raid_entry' &&
+        isServerAuth(data.serverAuth) &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidNewsPost(data, postId) {
+      return data.keys().hasAll(['postId', 'authorVisitorId', 'authorName', 'isAdminVerified', 'title', 'content', 'deleted', 'newsScope', 'createdAtMs', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['postId', 'authorVisitorId', 'authorName', 'isAdminVerified', 'title', 'content', 'deleted', 'newsScope', 'createdAtMs', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        isValidId(data.postId) &&
+        data.postId == postId &&
+        isValidId(data.authorVisitorId) &&
+        data.authorName is string &&
+        data.authorName.size() >= 1 &&
+        data.authorName.size() <= 20 &&
+        data.isAdminVerified == true &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 80 &&
+        data.content is string &&
+        data.content.size() >= 1 &&
+        data.content.size() <= 1000 &&
+        data.deleted is bool &&
+        data.newsScope in ['public_news', 'deleted_news'] &&
+        ((data.deleted == false && data.newsScope == 'public_news') || (data.deleted == true && data.newsScope == 'deleted_news')) &&
+        data.createdAtMs is int &&
+        data.createdAtMs >= 0 &&
+        isServerAuth(data.serverAuth) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidNewsReaction(data, reactionId) {
+      return data.keys().hasAll(['reactionId', 'postId', 'visitorId', 'reactionType', 'reactionScope', 'serverAuth', 'updatedAt']) &&
+        data.keys().hasOnly(['reactionId', 'postId', 'visitorId', 'reactionType', 'reactionScope', 'serverAuth', 'updatedAt']) &&
+        isValidId(data.reactionId) &&
+        data.reactionId == reactionId &&
+        isValidId(data.postId) &&
+        isValidId(data.visitorId) &&
+        reactionId == data.postId + '_' + data.visitorId &&
+        data.reactionType in ['like', 'dislike', 'heart', 'laugh', 'angry', 'none'] &&
+        data.reactionScope is string &&
+        data.reactionScope == 'public_news_reaction' &&
+        isServerAuth(data.serverAuth) &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
     // Connection validation probe (get only for exact 'connection' doc)
     match /test/{docId} {
       allow get: if isValidId(docId) && docId == 'connection';
@@ -867,6 +963,103 @@ service cloud.firestore {
             incoming().soldAtMs == existing().soldAtMs &&
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
         );
+      allow delete: if false;
+    }
+
+    // Hourly shared global Raid Boss HP state
+    match /raidBosses/{hourKey} {
+      allow get: if isValidId(hourKey) &&
+        (resource == null || resource.data.raidScope == 'public_raid');
+      allow list: if resource.data.raidScope == 'public_raid';
+      allow create: if isValidId(hourKey) &&
+        isValidRaidBossHour(incoming(), hourKey);
+      allow update: if isValidId(hourKey) &&
+        isValidRaidBossHour(incoming(), hourKey) &&
+        existing().status == 'active' &&
+        incoming().hourKey == existing().hourKey &&
+        incoming().bossId == existing().bossId &&
+        incoming().maxHp == existing().maxHp &&
+        incoming().raidScope == existing().raidScope &&
+        incoming().serverAuth == existing().serverAuth &&
+        incoming().hp <= existing().hp &&
+        incoming().totalDamageDealt >= existing().totalDamageDealt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['hp', 'status', 'totalDamageDealt', 'clearedAtMs', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Hourly player Raid Boss damage leaderboard and reward claim state
+    match /raidEntries/{entryId} {
+      allow get: if isValidId(entryId) &&
+        (resource == null || resource.data.raidScope == 'public_raid_entry');
+      allow list: if resource.data.raidScope == 'public_raid_entry';
+      allow create: if isValidId(entryId) &&
+        isValidRaidEntry(incoming(), entryId) &&
+        incoming().claimed == false &&
+        incoming().damage >= 1;
+      allow update: if isValidId(entryId) &&
+        isValidRaidEntry(incoming(), entryId) &&
+        incoming().entryId == existing().entryId &&
+        incoming().hourKey == existing().hourKey &&
+        incoming().visitorId == existing().visitorId &&
+        incoming().raidScope == existing().raidScope &&
+        incoming().serverAuth == existing().serverAuth &&
+        (
+          (incoming().damage >= existing().damage &&
+            incoming().claimed == existing().claimed &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['username', 'isAdminVerified', 'damage', 'updatedAt'])) ||
+          (existing().claimed == false &&
+            incoming().claimed == true &&
+            incoming().damage == existing().damage &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['claimed', 'updatedAt']) &&
+            exists(/databases/$(database)/documents/raidBosses/$(existing().hourKey)) &&
+            get(/databases/$(database)/documents/raidBosses/$(existing().hourKey)).data.status == 'cleared')
+        );
+      allow delete: if false;
+    }
+
+    // Admin-only News announcements
+    match /newsPosts/{postId} {
+      allow get: if isValidId(postId) &&
+        (resource == null || resource.data.newsScope == 'public_news');
+      allow list: if resource.data.newsScope == 'public_news';
+      allow create: if isValidId(postId) &&
+        isValidNewsPost(incoming(), postId) &&
+        incoming().newsScope == 'public_news' &&
+        incoming().deleted == false &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/admins/$(incoming().authorVisitorId)) &&
+        get(/databases/$(database)/documents/admins/$(incoming().authorVisitorId)).data.verified == true;
+      allow update: if isValidId(postId) &&
+        isValidNewsPost(incoming(), postId) &&
+        incoming().postId == existing().postId &&
+        incoming().authorVisitorId == existing().authorVisitorId &&
+        incoming().serverAuth == existing().serverAuth &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdAtMs == existing().createdAtMs &&
+        incoming().newsScope == 'deleted_news' &&
+        incoming().deleted == true &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'newsScope', 'updatedAt']) &&
+        exists(/databases/$(database)/documents/admins/$(existing().authorVisitorId)) &&
+        get(/databases/$(database)/documents/admins/$(existing().authorVisitorId)).data.verified == true;
+      allow delete: if false;
+    }
+
+    // Per-player emoji reactions on News announcements
+    match /newsReactions/{reactionId} {
+      allow get: if isValidId(reactionId) &&
+        (resource == null || resource.data.reactionScope == 'public_news_reaction');
+      allow list: if resource.data.reactionScope == 'public_news_reaction';
+      allow create: if isValidId(reactionId) &&
+        isValidNewsReaction(incoming(), reactionId) &&
+        exists(/databases/$(database)/documents/newsPosts/$(incoming().postId));
+      allow update: if isValidId(reactionId) &&
+        isValidNewsReaction(incoming(), reactionId) &&
+        incoming().reactionId == existing().reactionId &&
+        incoming().postId == existing().postId &&
+        incoming().visitorId == existing().visitorId &&
+        incoming().reactionScope == existing().reactionScope &&
+        incoming().serverAuth == existing().serverAuth &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['reactionType', 'updatedAt']);
       allow delete: if false;
     }
   }

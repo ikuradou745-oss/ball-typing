@@ -36,7 +36,7 @@ function makeProfile(overrides = {}) {
     equippedBalls: ['sponge_ball'],
     ballCounts: { sponge_ball: 10, rubber_ball: 2 },
     ballLevels: { sponge_ball: 3, rubber_ball: 1 },
-    crates: { christmas_crate: 0, frost_heal_crate: 0, christmas_raid_crate: 0 },
+    crates: { christmas_crate: 0, frost_heal_crate: 0, raid_crate: 0 },
     ...overrides,
   };
 }
@@ -209,7 +209,7 @@ test('Offline Plaza enforces 10+ copies of rarity to buy balls, with NO limit on
 
 test('Crate selling, cancelling, and purchasing work cleanly in Offline Plaza without rarity limit', () => {
   const seller = makeProfile({
-    crates: { christmas_crate: 2, frost_heal_crate: 1, christmas_raid_crate: 0 },
+    crates: { christmas_crate: 2, frost_heal_crate: 1, raid_crate: 0 },
   });
 
   const badPrice = validateCrateForMarketSale('christmas_crate', seller, 0, 400);
@@ -234,7 +234,7 @@ test('Crate selling, cancelling, and purchasing work cleanly in Offline Plaza wi
     coins: 3000,
     ownedBalls: ['sponge_ball'],
     ballCounts: { sponge_ball: 1 },
-    crates: { christmas_crate: 0, frost_heal_crate: 0, christmas_raid_crate: 0 },
+    crates: { christmas_crate: 0, frost_heal_crate: 0, raid_crate: 0 },
   });
   const crateListing = {
     listingId: 'mk_crate_1',
@@ -316,12 +316,12 @@ test('Online trade validation and swaps support balls, coins, and crates atomica
     ownedBalls: ['sponge_ball', 'ninja_ball'],
     ballCounts: { sponge_ball: 1, ninja_ball: 1 },
     ballLevels: { ninja_ball: 4 },
-    crates: { christmas_crate: 3, frost_heal_crate: 0, christmas_raid_crate: 0 },
+    crates: { christmas_crate: 3, frost_heal_crate: 0, raid_crate: 0 },
   });
   const commonReceiver = makeProfile({
     ownedBalls: ['sponge_ball'],
     ballCounts: { sponge_ball: 1 },
-    crates: { christmas_crate: 0, frost_heal_crate: 2, christmas_raid_crate: 0 },
+    crates: { christmas_crate: 0, frost_heal_crate: 2, raid_crate: 0 },
   });
 
   assert.equal(getPlayerHighestRarity(commonReceiver, BALL_CATALOG), 'common');

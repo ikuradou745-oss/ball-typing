@@ -136,6 +136,21 @@
             </svg>
             <span>アンケート</span>
           </button>
+          <button
+            id="open-news-btn"
+            type="button"
+            class="arcade-btn-sm hud-news-btn"
+            aria-label="ニュースを開く"
+            title="ニュース"
+          >
+            <svg viewBox="0 0 24 24" class="icon-svg-sm" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2" />
+              <path d="M18 14h-8" />
+              <path d="M15 18h-5" />
+              <path d="M10 6h8v4h-8V6Z" />
+            </svg>
+            <span>ニュース</span>
+          </button>
         </div>
 
         <button
@@ -343,6 +358,11 @@
             <span class="mode-btn-sub">1waveごとに強化・週間ランキング</span>
           </button>
 
+          <button id="mode-raid-btn" type="button" class="arcade-btn mode-btn mode-btn-raid">
+            <span class="mode-btn-main">レイド</span>
+            <span class="mode-btn-sub">毎時更新・全員協力タイタン討伐（ソロ専用）</span>
+          </button>
+
           <button id="mode-party-btn" type="button" class="arcade-btn mode-btn mode-btn-party">
             <span class="mode-btn-main">パーティー</span>
             <span class="mode-btn-sub">最大4人で協力対戦</span>
@@ -476,6 +496,104 @@
                 </div>
               </div>
               <p class="endless-rewards-note">※リセット後、画面右上の🎁ボタンから受け取れます。</p>
+            </section>
+          </section>
+        </div>
+      </main>
+
+      <!-- Raid Mode Hub Screen -->
+      <main id="raid-screen" class="raid-stage hidden" aria-label="レイド画面">
+        <div class="title-wrap">
+          <h1 class="mode-title arcade-outline-white">レイドボス</h1>
+        </div>
+
+        <div class="raid-layout">
+          <!-- Left: Centered Boss Showcase & Synced HP + Challenge CTA -->
+          <section class="arcade-card raid-boss-panel" aria-label="タイタンレイドボール情報">
+            <div class="raid-boss-header">
+              <div class="raid-hour-meta">
+                <span id="raid-hour-label" class="raid-hour-pill">日本時間 毎時00分更新</span>
+                <span class="raid-countdown-pill">
+                  次回更新まで <strong id="raid-countdown-text">--:--</strong>
+                </span>
+              </div>
+              <span id="raid-boss-status-pill" class="raid-status-pill raid-status-active">討伐可能</span>
+            </div>
+
+            <div class="raid-boss-showcase">
+              <div id="raid-boss-art" class="raid-boss-art" role="img" aria-label="タイタンレイドボール"></div>
+              <div class="raid-boss-identity">
+                <span class="raid-rarity-badge">UNIQUE BOSS</span>
+                <h2 class="raid-boss-name">タイタンレイドボール</h2>
+                <p class="raid-boss-stats-line">初期HP 5,000 / 攻撃力 5 / 3T毎攻撃3倍 / 6T毎貫き攻撃</p>
+              </div>
+            </div>
+
+            <div class="raid-hp-box" aria-label="レイドボス残りHP">
+              <div class="raid-hp-head">
+                <span class="raid-hp-label">全体共有HP（リアルタイム同期）</span>
+                <span id="raid-hp-text" class="raid-hp-value">5,000 / 5,000</span>
+              </div>
+              <div class="raid-hp-track" role="progressbar" aria-valuemin="0" aria-valuemax="5000" aria-valuenow="5000">
+                <div id="raid-hp-fill" class="raid-hp-fill" style="width: 100%"></div>
+              </div>
+            </div>
+
+            <div id="raid-cleared-banner" class="raid-cleared-banner hidden" role="status">
+              <p class="raid-cleared-title">🎉 この時間のレイドボスは討伐されました！</p>
+              <p class="raid-cleared-sub">Top 10の報酬は画面右上の🎁から受け取れます。毎時00分の更新をお待ちください。</p>
+            </div>
+
+            <div class="raid-actions-row">
+              <button id="raid-challenge-btn" type="button" class="arcade-btn btn-gold raid-challenge-btn">
+                挑戦する
+              </button>
+            </div>
+
+            <div class="raid-rules-box">
+              <p class="raid-rules-title">レイドのルール（ソロ専用）</p>
+              <ul class="raid-rules-list">
+                <li>毎時00分（日本時間）に全員共通でHP 5,000に更新・ランキングリセット</li>
+                <li>与えたダメージは全プレイヤーとリアルタイム同期（パーティー不可）</li>
+                <li>ボスは3ターン毎に攻撃力3倍、6ターン毎に先頭と2番目への貫き攻撃</li>
+              </ul>
+            </div>
+          </section>
+
+          <!-- Right: Hourly Top 10 Damage Leaderboard & Crate Rewards -->
+          <section class="arcade-card raid-lb-panel" aria-label="ダメージランキングと報酬">
+            <div class="endless-lb-header">
+              <h2 class="endless-lb-title">ダメージランキング (1〜10位)</h2>
+              <span class="endless-week-pill">1時間ごとリセット</span>
+            </div>
+            <ol id="raid-leaderboard-list" class="raid-leaderboard-list" aria-live="polite"></ol>
+            <p id="raid-self-rank-note" class="endless-self-rank-note"></p>
+
+            <section class="raid-rewards-section" aria-label="レイド討伐報酬">
+              <div class="endless-rewards-header">
+                <span class="endless-rewards-title">🎁 ボス討伐報酬（Top 10 / 🎁から受取）</span>
+              </div>
+              <div class="raid-reward-tiers-grid">
+                <div class="raid-reward-tier-item raid-tier-1">
+                  <span class="raid-tier-rank">👑 1位</span>
+                  <span class="raid-tier-prize">レイドクレート ×50</span>
+                </div>
+                <div class="raid-reward-tier-item raid-tier-2">
+                  <span class="raid-tier-rank">🥈 2位</span>
+                  <span class="raid-tier-prize">レイドクレート ×25</span>
+                </div>
+                <div class="raid-reward-tier-item raid-tier-3">
+                  <span class="raid-tier-rank">🥉 3位</span>
+                  <span class="raid-tier-prize">レイドクレート ×15</span>
+                </div>
+                <div class="raid-reward-tier-item raid-tier-4">
+                  <span class="raid-tier-rank">🏅 4〜10位</span>
+                  <span class="raid-tier-prize">レイドクレート ×5</span>
+                </div>
+              </div>
+              <p class="endless-rewards-note">
+                レイドクレート：<span class="raid-crate-drop-token">レイドスポンジ(33%)</span>・<span class="raid-crate-drop-token">レイドレーザー(33%)</span>・<span class="raid-crate-drop-token">レイドマジシャン(33%)</span>・<span class="raid-crate-drop-token">エボタイタンレイド(1%)</span>
+              </p>
             </section>
           </section>
         </div>
@@ -3163,6 +3281,75 @@
         <div id="market-crate-detail-drops" class="market-crate-detail-drops"></div>
         <div class="trade-modal-footer">
           <button id="market-crate-detail-ok-btn" type="button" class="arcade-btn btn-blue trade-footer-btn">閉じる</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- News Announcements Modal -->
+    <div
+      id="news-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="news-modal-title"
+    >
+      <div class="arcade-card news-dialog">
+        <div class="modal-header modal-header-between">
+          <h2 id="news-modal-title" class="modal-title arcade-outline-white">📰 ニュース</h2>
+          <button
+            id="news-x-btn"
+            type="button"
+            class="arcade-btn-sm btn-close-x"
+            aria-label="閉じる"
+          >
+            <svg viewBox="0 0 24 24" class="icon-svg" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="news-body">
+          <form id="news-admin-composer" class="news-admin-composer hidden" novalidate>
+            <div class="news-composer-head">
+              <span class="news-composer-badge">👑 運営者専用投稿</span>
+            </div>
+            <div class="news-field">
+              <div class="field-header">
+                <label for="news-title-input" class="field-label">タイトル</label>
+                <span id="news-title-counter" class="field-counter">0 / 80文字</span>
+              </div>
+              <input
+                id="news-title-input"
+                type="text"
+                maxlength="80"
+                placeholder="お知らせのタイトルを入力..."
+                class="arcade-input news-title-input"
+              />
+            </div>
+            <div class="news-field">
+              <div class="field-header">
+                <label for="news-content-input" class="field-label">本文</label>
+                <span id="news-content-counter" class="field-counter">0 / 1000文字</span>
+              </div>
+              <textarea
+                id="news-content-input"
+                rows="4"
+                maxlength="1000"
+                placeholder="アップデート内容やイベント情報などを入力..."
+                class="survey-textarea"
+              ></textarea>
+            </div>
+            <p id="news-composer-feedback" class="survey-feedback hidden" role="status" aria-live="polite"></p>
+            <div class="news-composer-actions">
+              <button id="news-post-btn" type="submit" class="arcade-btn btn-green news-post-btn">
+                ニュースを投稿する
+              </button>
+            </div>
+          </form>
+
+          <p id="news-feed-feedback" class="survey-feedback hidden" role="status" aria-live="polite"></p>
+          <div id="news-posts-list" class="news-posts-list" aria-live="polite"></div>
         </div>
       </div>
     </div>

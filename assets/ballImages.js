@@ -1293,58 +1293,109 @@ export const BALL_CATALOG = {
       </svg>
     `.trim(),
   },
-  christmas_raid_laser_ball: {
-    id: 'christmas_raid_laser_ball',
-    name: 'クリスマスレイドレーザーボール',
+  raid_sponge_ball: {
+    id: 'raid_sponge_ball',
+    name: 'レイドスポンジボール',
     rarity: 'super_rare',
     level: 1,
-    hp: 26,
-    atk: 6,
-    attributes: ['クリスマスレーザー'],
-    piercing: false,
-    isPhysical: false,
-    excludeFromVs: true,
-    abilityTitle: '特殊能力',
-    ability: '2ターンに1度しか通常攻撃できません。5ターンに1度クリスマスレーザーを撃ちます（2ターン凍る＋攻撃力1.5倍）。',
-    svg: `
-      <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
-        <circle cx="32" cy="32" r="27" fill="#DC2626" stroke="#000000" stroke-width="4" />
-        <path d="M10 38 A24 24 0 0 0 54 38 A26 22 0 0 1 10 38 Z" fill="#15803D" opacity="0.72" />
-        <circle cx="32" cy="32" r="18" fill="#1E293B" stroke="#FACC15" stroke-width="2.5" />
-        <circle cx="32" cy="32" r="11" fill="#38BDF8" stroke="#FFFFFF" stroke-width="2" />
-        <path d="M32 16 L34 28 L46 32 L34 36 L32 48 L30 36 L18 32 L30 28 Z" fill="#FEF08A" stroke="#000000" stroke-width="1.4" />
-        <circle cx="16" cy="18" r="3" fill="#22C55E" stroke="#000000" stroke-width="1.5" />
-        <circle cx="48" cy="18" r="3" fill="#22C55E" stroke="#000000" stroke-width="1.5" />
-        <ellipse cx="20" cy="14.5" rx="6.5" ry="2.8" transform="rotate(-24 20 14.5)" fill="#FFFFFF" opacity="0.82" />
-      </svg>
-    `.trim(),
-  },
-  christmas_mini_raid_boss: {
-    id: 'christmas_mini_raid_boss',
-    name: 'クリスマスミニレイドボス',
-    rarity: 'unique',
-    displaySlotRarity: 'legend',
-    level: 1,
-    hp: 50,
-    atk: 3.2,
-    sizeScale: 1.25,
-    attributes: ['ミニボス', '全体攻撃', 'パリィ'],
+    hp: 30,
+    atk: 1,
+    attributes: ['確定火傷', '復活25%'],
     piercing: false,
     isPhysical: true,
     excludeFromVs: true,
-    abilityTitle: '特殊能力（ユニーク）',
-    ability: '通常より1.25倍の大型サイズ。6ターンに1度敵を全体攻撃。HPが半分以下になると1ターンのみ攻撃をパリィ可能（貫通は不可）。死亡時に子分を3体召喚する（HP0.2倍・攻撃0.25倍・2T毎1.2倍パリィ貫通レーザー）。',
+    abilityTitle: '特殊能力（レイドスポンジ）',
+    ability: '攻撃した敵を必ず火状態にします。死亡時、1度だけ最大HPの25%で復活します。',
     svg: `
       <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
-        <polygon points="18,12 24,3 32,10 40,3 46,12 43,18 21,18" fill="#FACC15" stroke="#000000" stroke-width="2.6" stroke-linejoin="round" />
-        <circle cx="32" cy="35" r="25" fill="#B91C1C" stroke="#000000" stroke-width="4" />
-        <path d="M10 40 A22 22 0 0 0 54 40 A24 20 0 0 1 10 40 Z" fill="#14532D" opacity="0.7" />
-        <rect x="14" y="27" width="36" height="12" rx="6" fill="#0F172A" stroke="#FACC15" stroke-width="2.4" />
-        <circle cx="24" cy="33" r="3.4" fill="#FACC15" />
-        <circle cx="40" cy="33" r="3.4" fill="#FACC15" />
-        <path d="M23 47 Q32 52 41 47" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
-        <circle cx="32" cy="11" r="2.6" fill="#EF4444" stroke="#000000" stroke-width="1.5" />
-        <ellipse cx="20" cy="21" rx="5.5" ry="2.5" transform="rotate(-24 20 21)" fill="#FFFFFF" opacity="0.78" />
+        <circle cx="32" cy="32" r="27" fill="#FB923C" stroke="#000000" stroke-width="4" />
+        <path d="M10 38 A24 24 0 0 0 54 38 A26 22 0 0 1 10 38 Z" fill="#C2410C" opacity="0.62" />
+        <circle cx="20" cy="24" r="3.5" fill="#9A3412" opacity="0.55" />
+        <circle cx="44" cy="22" r="2.8" fill="#9A3412" opacity="0.55" />
+        <circle cx="25" cy="45" r="3.2" fill="#9A3412" opacity="0.55" />
+        <circle cx="43" cy="41" r="4" fill="#9A3412" opacity="0.55" />
+        <path d="M24 25 L32 14 L40 25 L36 33 L28 33 Z" fill="#FEF08A" stroke="#000000" stroke-width="2.2" stroke-linejoin="round" />
+        <ellipse cx="19" cy="14.5" rx="6.5" ry="2.8" transform="rotate(-24 19 14.5)" fill="#FFFFFF" opacity="0.82" />
+      </svg>
+    `.trim(),
+  },
+  raid_laser_ball: {
+    id: 'raid_laser_ball',
+    name: 'レイドレーザーボール',
+    rarity: 'super_rare',
+    level: 1,
+    hp: 25,
+    atk: 2.5,
+    attributes: ['貫通', '5Tハイパー6連射'],
+    piercing: true,
+    isPhysical: false,
+    excludeFromVs: true,
+    abilityTitle: '特殊能力（属性：貫通）',
+    ability: '5ターンに1度、攻撃力の半分（0.5倍）を6回連射するハイパー攻撃を行います。',
+    svg: `
+      <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+        <circle cx="32" cy="32" r="27" fill="#0EA5E9" stroke="#000000" stroke-width="4" />
+        <path d="M10 38 A24 24 0 0 0 54 38 A26 22 0 0 1 10 38 Z" fill="#0369A1" opacity="0.68" />
+        <circle cx="32" cy="32" r="18" fill="#0F172A" stroke="#38BDF8" stroke-width="2.5" />
+        <circle cx="32" cy="32" r="10.5" fill="#22D3EE" stroke="#FFFFFF" stroke-width="2" />
+        <path d="M8 32 H20 M44 32 H56 M32 8 V20 M32 44 V56" stroke="#FEF08A" stroke-width="3.2" stroke-linecap="round" />
+        <circle cx="32" cy="32" r="4" fill="#FFFFFF" />
+        <ellipse cx="20" cy="14" rx="6.5" ry="2.8" transform="rotate(-24 20 14)" fill="#FFFFFF" opacity="0.82" />
+      </svg>
+    `.trim(),
+  },
+  raid_magician_ball: {
+    id: 'raid_magician_ball',
+    name: 'レイドマジシャンボール',
+    rarity: 'super_rare',
+    level: 1,
+    hp: 22,
+    atk: 2.2,
+    attributes: ['4T大火傷'],
+    piercing: false,
+    isPhysical: false,
+    excludeFromVs: true,
+    abilityTitle: '特殊能力（レイド魔導）',
+    ability: '4ターンに1度、敵を大火傷にします（1ターンスタン＋次のターン50%で行動不能＋火のダメージ）。',
+    svg: `
+      <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+        <circle cx="32" cy="36" r="24" fill="#DC2626" stroke="#000000" stroke-width="4" />
+        <path d="M12 41 A22 22 0 0 0 52 41 A23 19 0 0 1 12 41 Z" fill="#7F1D1D" opacity="0.7" />
+        <polygon points="18,20 32,3 46,20" fill="#4C1D95" stroke="#000000" stroke-width="3" stroke-linejoin="round" />
+        <rect x="13" y="18" width="38" height="6" rx="3" fill="#FACC15" stroke="#000000" stroke-width="2.4" />
+        <path d="M32 29 C38 35 42 40 39 48 C35 53 29 53 25 48 C22 40 26 35 32 29 Z" fill="#FDE047" stroke="#000000" stroke-width="2" />
+        <circle cx="32" cy="43" r="4" fill="#F97316" />
+        <ellipse cx="21" cy="28" rx="4.5" ry="2" transform="rotate(-24 21 28)" fill="#FFFFFF" opacity="0.75" />
+      </svg>
+    `.trim(),
+  },
+  evo_titan_raid_ball: {
+    id: 'evo_titan_raid_ball',
+    name: 'エボタイタンレイドボール',
+    rarity: 'unique',
+    displaySlotRarity: 'legend',
+    level: 1,
+    hp: 55,
+    atk: 4.2,
+    sizeScale: 1.25,
+    attributes: ['5Tミニガン16連射', 'HP25%で子分2体召喚'],
+    piercing: false,
+    isPhysical: true,
+    excludeFromVs: true,
+    abilityTitle: '特殊能力（ユニーク・進化タイタン）',
+    ability: '通常より1.25倍の大型サイズ。5ターンに1度ミニガンで攻撃力÷4（0.25倍）を16連射。HPが最大HPの25%以下になると子分を2体召喚する（HP 1/6・攻撃 1/3・2T毎2回連続攻撃）。',
+    svg: `
+      <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+        <polygon points="16,13 23,3 32,10 41,3 48,13 44,19 20,19" fill="#FACC15" stroke="#000000" stroke-width="2.6" stroke-linejoin="round" />
+        <circle cx="32" cy="36" r="24" fill="#7C3AED" stroke="#000000" stroke-width="4" />
+        <path d="M11 41 A22 22 0 0 0 53 41 A23 19 0 0 1 11 41 Z" fill="#4C1D95" opacity="0.72" />
+        <rect x="13" y="27" width="38" height="12" rx="6" fill="#09090B" stroke="#FACC15" stroke-width="2.5" />
+        <circle cx="24" cy="33" r="3.4" fill="#F97316" />
+        <circle cx="40" cy="33" r="3.4" fill="#F97316" />
+        <rect x="46" y="40" width="14" height="8" rx="3" fill="#475569" stroke="#000000" stroke-width="2.2" />
+        <line x1="52" y1="42" x2="60" y2="42" stroke="#FACC15" stroke-width="1.8" />
+        <line x1="52" y1="46" x2="60" y2="46" stroke="#FACC15" stroke-width="1.8" />
+        <ellipse cx="20" cy="22" rx="5" ry="2.2" transform="rotate(-24 20 22)" fill="#FFFFFF" opacity="0.78" />
       </svg>
     `.trim(),
   },
@@ -1368,65 +1419,64 @@ export const BALL_CATALOG = {
   },
 };
 
-export const CHRISTMAS_MINI_RAID_MINION_SVG = `
+export const EVO_TITAN_RAID_MINION_SVG = `
   <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
-    <circle cx="32" cy="34" r="23" fill="#16A34A" stroke="#000000" stroke-width="4" />
-    <path d="M12 38 A21 21 0 0 0 52 38 A22 18 0 0 1 12 38 Z" fill="#14532D" opacity="0.6" />
-    <polygon points="22,12 32,3 42,12" fill="#EF4444" stroke="#000000" stroke-width="2.6" stroke-linejoin="round" />
-    <circle cx="32" cy="4" r="3" fill="#FFFFFF" stroke="#000000" stroke-width="1.5" />
-    <rect x="18" y="27" width="28" height="10" rx="5" fill="#0F172A" stroke="#38BDF8" stroke-width="2" />
-    <circle cx="26" cy="32" r="2.5" fill="#38BDF8" />
-    <circle cx="38" cy="32" r="2.5" fill="#38BDF8" />
+    <circle cx="32" cy="34" r="23" fill="#6366F1" stroke="#000000" stroke-width="4" />
+    <path d="M12 38 A21 21 0 0 0 52 38 A22 18 0 0 1 12 38 Z" fill="#312E81" opacity="0.65" />
+    <polygon points="21,13 32,4 43,13" fill="#FACC15" stroke="#000000" stroke-width="2.6" stroke-linejoin="round" />
+    <rect x="17" y="27" width="30" height="10" rx="5" fill="#0F172A" stroke="#F97316" stroke-width="2.2" />
+    <circle cx="25.5" cy="32" r="2.6" fill="#FDE047" />
+    <circle cx="38.5" cy="32" r="2.6" fill="#FDE047" />
     <ellipse cx="21" cy="20" rx="4.5" ry="2" transform="rotate(-24 21 20)" fill="#FFFFFF" opacity="0.72" />
   </svg>
 `.trim();
 
-export const CHRISTMAS_RAID_BOSS_SPEC = Object.freeze({
-  id: 'christmas_raid_boss',
-  name: 'クリスマスレイドボス',
+export const TITAN_RAID_BOSS_SPEC = Object.freeze({
+  id: 'titan_raid_ball',
+  name: 'タイタンレイドボール',
   rarity: 'unique',
   level: 1,
   hp: 5000,
   atk: 5,
-  sizeScale: 1.35,
-  attributes: ['レイドボス', '全体攻撃'],
+  sizeScale: 1.38,
+  attributes: ['レイドボス', '3T攻撃3倍', '6T貫き2体攻撃'],
   piercing: false,
   isPhysical: true,
   excludeFromVs: true,
   abilityTitle: 'レイドボス能力',
-  ability: 'HP5000の共通ボス。3ターンに1度、味方全員に5ダメージの全体攻撃を行う。',
+  ability: 'HP5000・全プレイヤー同期ボス。3ターンに1度攻撃力が3倍になり、6ターンに1度貫き攻撃で先頭と1つ後ろのボールにもダメージを与えます。',
   svg: `
-    <svg viewBox="0 0 80 80" class="ball-vector-svg christmas-boss-svg" aria-hidden="true">
+    <svg viewBox="0 0 80 80" class="ball-vector-svg titan-raid-boss-svg" aria-hidden="true">
       <defs>
-        <radialGradient id="bossGlow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stop-color="#fef08a" stop-opacity="0.8"/>
-          <stop offset="70%" stop-color="#ef4444" stop-opacity="0.3"/>
+        <radialGradient id="titanRaidGlow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#facc15" stop-opacity="0.75"/>
+          <stop offset="65%" stop-color="#dc2626" stop-opacity="0.32"/>
           <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
         </radialGradient>
-        <linearGradient id="bossCrown" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#fde047"/>
+        <linearGradient id="titanRaidCrown" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#fef08a"/>
           <stop offset="50%" stop-color="#f59e0b"/>
           <stop offset="100%" stop-color="#b45309"/>
         </linearGradient>
-        <linearGradient id="bossBody" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="#dc2626"/>
-          <stop offset="50%" stop-color="#991b1b"/>
-          <stop offset="100%" stop-color="#450a0a"/>
+        <linearGradient id="titanRaidBody" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#4c1d95"/>
+          <stop offset="48%" stop-color="#7e22ce"/>
+          <stop offset="100%" stop-color="#1e1b4b"/>
         </linearGradient>
       </defs>
-      <circle cx="40" cy="42" r="34" fill="url(#bossGlow)"/>
-      <path d="M22 24 L28 8 L40 18 L52 8 L58 24 Z" fill="url(#bossCrown)" stroke="#000000" stroke-width="3" stroke-linejoin="round"/>
-      <circle cx="28" cy="8" r="3.5" fill="#38bdf8" stroke="#000000" stroke-width="1.5"/>
-      <circle cx="40" cy="18" r="3.5" fill="#22c55e" stroke="#000000" stroke-width="1.5"/>
-      <circle cx="52" cy="8" r="3.5" fill="#38bdf8" stroke="#000000" stroke-width="1.5"/>
-      <circle cx="40" cy="45" r="28" fill="url(#bossBody)" stroke="#000000" stroke-width="4"/>
-      <path d="M16 38 Q40 50 64 38 L62 46 Q40 56 18 46 Z" fill="#15803d" stroke="#000000" stroke-width="2.5"/>
-      <rect x="22" y="38" width="36" height="14" rx="7" fill="#09090b" stroke="#facc15" stroke-width="2.5"/>
-      <circle cx="31" cy="45" r="4.5" fill="#ef4444"/>
-      <circle cx="31" cy="45" r="2" fill="#fef08a"/>
-      <circle cx="49" cy="45" r="4.5" fill="#ef4444"/>
-      <circle cx="49" cy="45" r="2" fill="#fef08a"/>
-      <path d="M30 58 L34 62 L38 58 L42 62 L46 58" fill="none" stroke="#fef08a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="40" cy="42" r="35" fill="url(#titanRaidGlow)"/>
+      <path d="M20 25 L27 7 L40 17 L53 7 L60 25 Z" fill="url(#titanRaidCrown)" stroke="#000000" stroke-width="3" stroke-linejoin="round"/>
+      <circle cx="27" cy="7" r="3.2" fill="#ef4444" stroke="#000000" stroke-width="1.5"/>
+      <circle cx="40" cy="17" r="3.5" fill="#38bdf8" stroke="#000000" stroke-width="1.5"/>
+      <circle cx="53" cy="7" r="3.2" fill="#ef4444" stroke="#000000" stroke-width="1.5"/>
+      <circle cx="40" cy="45" r="28" fill="url(#titanRaidBody)" stroke="#000000" stroke-width="4"/>
+      <path d="M13 38 L22 31 L58 31 L67 38" fill="none" stroke="#facc15" stroke-width="3.2" stroke-linecap="round"/>
+      <rect x="20" y="37" width="40" height="14" rx="7" fill="#09090b" stroke="#facc15" stroke-width="2.6"/>
+      <circle cx="30" cy="44" r="4.5" fill="#ef4444"/>
+      <circle cx="30" cy="44" r="2" fill="#fef08a"/>
+      <circle cx="50" cy="44" r="4.5" fill="#ef4444"/>
+      <circle cx="50" cy="44" r="2" fill="#fef08a"/>
+      <path d="M28 58 L34 62 L40 57 L46 62 L52 58" fill="none" stroke="#fef08a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>
   `.trim(),
 });
@@ -1487,13 +1537,13 @@ const CRATE_SVGS = Object.freeze({
       <polygon points="32,4 35,11 42,11 36,15 38,21 32,17 26,21 28,15 22,11 29,11" fill="#BAE6FD" stroke="#000000" stroke-width="2.2" stroke-linejoin="round" />
     </svg>
   `.trim(),
-  christmas_raid_crate: `
+  raid_crate: `
     <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
       <rect x="10" y="20" width="44" height="36" rx="5" fill="#7C3AED" stroke="#000000" stroke-width="3.2" />
-      <rect x="7" y="14" width="50" height="10" rx="4" fill="#A855F7" stroke="#000000" stroke-width="3.2" />
+      <rect x="7" y="14" width="50" height="10" rx="4" fill="#9333EA" stroke="#000000" stroke-width="3.2" />
       <rect x="27" y="14" width="10" height="42" fill="#FACC15" stroke="#000000" stroke-width="2.6" />
       <rect x="10" y="34" width="44" height="9" fill="#FACC15" stroke="#000000" stroke-width="2.6" />
-      <polygon points="24,14 32,4 40,14" fill="#FACC15" stroke="#000000" stroke-width="2.6" stroke-linejoin="round" />
+      <polygon points="22,14 27,4 32,10 37,4 42,14" fill="#FACC15" stroke="#000000" stroke-width="2.4" stroke-linejoin="round" />
     </svg>
   `.trim(),
 });

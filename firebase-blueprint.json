@@ -826,6 +826,120 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "RaidBossHour": {
+      "title": "RaidBossHour",
+      "description": "Hourly shared Raid Boss (Titan Raid Ball, 5000 HP) synchronized globally across all players and reset on the hour JST.",
+      "type": "object",
+      "properties": {
+        "hourKey": { "type": "string", "minLength": 13, "maxLength": 13, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}$" },
+        "bossId": { "type": "string", "enum": ["titan_raid_ball"] },
+        "maxHp": { "type": "integer", "minimum": 5000, "maximum": 5000 },
+        "hp": { "type": "integer", "minimum": 0, "maximum": 5000 },
+        "status": { "type": "string", "enum": ["active", "cleared"] },
+        "totalDamageDealt": { "type": "integer", "minimum": 0, "maximum": 5000 },
+        "clearedAtMs": { "type": "integer", "minimum": 0 },
+        "raidScope": { "type": "string", "enum": ["public_raid"] },
+        "serverAuth": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "hourKey",
+        "bossId",
+        "maxHp",
+        "hp",
+        "status",
+        "totalDamageDealt",
+        "clearedAtMs",
+        "raidScope",
+        "serverAuth",
+        "updatedAt"
+      ]
+    },
+    "RaidEntry": {
+      "title": "RaidEntry",
+      "description": "Hourly player damage leaderboard record for Raid Boss and clear reward claim tracking.",
+      "type": "object",
+      "properties": {
+        "entryId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hourKey": { "type": "string", "minLength": 13, "maxLength": 13, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}$" },
+        "visitorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "isAdminVerified": { "type": "boolean" },
+        "damage": { "type": "integer", "minimum": 0, "maximum": 5000 },
+        "claimed": { "type": "boolean" },
+        "raidScope": { "type": "string", "enum": ["public_raid_entry"] },
+        "serverAuth": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "entryId",
+        "hourKey",
+        "visitorId",
+        "username",
+        "isAdminVerified",
+        "damage",
+        "claimed",
+        "raidScope",
+        "serverAuth",
+        "updatedAt"
+      ]
+    },
+    "NewsPost": {
+      "title": "NewsPost",
+      "description": "Official administrator announcement post shown in the News modal.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorVisitorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "isAdminVerified": { "type": "boolean" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "deleted": { "type": "boolean" },
+        "newsScope": { "type": "string", "enum": ["public_news", "deleted_news"] },
+        "createdAtMs": { "type": "integer", "minimum": 0 },
+        "serverAuth": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "postId",
+        "authorVisitorId",
+        "authorName",
+        "isAdminVerified",
+        "title",
+        "content",
+        "deleted",
+        "newsScope",
+        "createdAtMs",
+        "serverAuth",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "NewsReaction": {
+      "title": "NewsReaction",
+      "description": "Per-player reaction selection on an announcement post.",
+      "type": "object",
+      "properties": {
+        "reactionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "postId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "visitorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reactionType": { "type": "string", "enum": ["like", "dislike", "heart", "laugh", "angry", "none"] },
+        "reactionScope": { "type": "string", "enum": ["public_news_reaction"] },
+        "serverAuth": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "reactionId",
+        "postId",
+        "visitorId",
+        "reactionType",
+        "reactionScope",
+        "serverAuth",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -884,6 +998,22 @@
     "/marketListings/{listingId}": {
       "schema": { "$ref": "#/entities/MarketListing" },
       "description": "Offline Plaza asynchronous coin-based ball marketplace listings and claimable sales."
+    },
+    "/raidBosses/{hourKey}": {
+      "schema": { "$ref": "#/entities/RaidBossHour" },
+      "description": "Hourly synchronized global Raid Boss HP state (resets every hour JST)."
+    },
+    "/raidEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/RaidEntry" },
+      "description": "Hourly player damage contributions and reward claim tracking for Raid Boss."
+    },
+    "/newsPosts/{postId}": {
+      "schema": { "$ref": "#/entities/NewsPost" },
+      "description": "Verified admin announcement posts visible to all players."
+    },
+    "/newsReactions/{reactionId}": {
+      "schema": { "$ref": "#/entities/NewsReaction" },
+      "description": "Per-player emoji reactions on announcement posts."
     }
   }
 }

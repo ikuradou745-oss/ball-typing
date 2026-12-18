@@ -1,0 +1,15 @@
+{
+  "2026-12-18-18_c4a55a3beaceda22c906e70b": {
+    "id": "2026-12-18-18_c4a55a3beaceda22c906e70b",
+    "entryId": "2026-12-18-18_c4a55a3beaceda22c906e70b",
+    "hourKey": "2026-12-18-18",
+    "visitorId": "c4a55a3beaceda22c906e70b",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "damage": 1,
+    "claimed": false,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1797587324482,
+    "existsInFirestore": true
+  }
+}

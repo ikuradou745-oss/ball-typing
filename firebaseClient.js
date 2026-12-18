@@ -99,6 +99,35 @@ import {
   serializeTradeCratesKey,
   validateMarketPrice,
 } from './lib/tradeHelpers.js';
+import {
+  RAID_BOSS_ID,
+  RAID_BOSS_MAX_HP,
+  RAID_ENTRY_SCOPE,
+  RAID_SCOPE,
+  RAID_TOP_RANK_LIMIT,
+  computeUnclaimedRaidRewards,
+  createDefaultRaidBossState,
+  getJstRaidHourKey,
+  isValidRaidHourKey,
+  normalizeRaidBossDoc,
+  normalizeRaidEntryDoc,
+  rankRaidLeaderboard,
+  sanitizeRaidTokenId,
+} from './lib/raidHelpers.js';
+import {
+  NEWS_BODY_MAX,
+  NEWS_REACTIONS,
+  NEWS_SCOPE,
+  NEWS_TITLE_MAX,
+  aggregateNewsReactionsForPosts,
+  isValidNewsReactionType,
+  normalizeNewsPostDoc,
+  normalizeNewsReactionDoc,
+  sanitizeNewsBody,
+  sanitizeNewsTitle,
+  sanitizeNewsTokenId,
+  sortNewsPostsDesc,
+} from './lib/newsHelpers.js';
 
 export {
   PRESENCE_HEARTBEAT_INTERVAL_MS,
@@ -4321,4 +4350,692 @@ export async function subscribeEndlessLeaderboard(onEntries, onError) {
     return () => {};
   }
 }
+
+// =========================================================================
+// Hourly Global Raid Boss & Damage Ranking (Dual Mode: Express + Firestore)
+// =========================================================================
+export async function fetchRaidHourState({ hourKey = '', visitorId = '' } = {}) {
+  const cleanHourKey = isValidRaidHourKey(hourKey) ? hourKey.trim() : getJstRaidHourKey(getSyncedNowMs());
+  const cleanVisitorId = sanitizeRaidTokenId(visitorId) || getOrCreateClientPresenceId();
+
+  if (detectedBackendMode !== 'static') {
+    const params = new URLSearchParams();
+    params.set('hourKey', cleanHourKey);
+    if (cleanVisitorId) params.set('visitorId', cleanVisitorId);
+    const res = await fetchBackendJson(`/api/raid/state?${params.toString()}`, {
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: buildAuthHeaders(),
+    });
+    if (res.backendAvailable && res.ok && res.data) {
+      if (res.data.serverNowMs) {
+        updateServerClockOffset(res.data.serverNowMs);
+      }
+      return res.data;
+    }
+  }
+
+  try {
+    const { db } = await ensureFirebase();
+    const [bossSnap, entryDocsSnap] = await Promise.all([
+      getDocFromServer(doc(db, 'raidBosses', cleanHourKey)).catch(() => null),
+      getDocs(
+        query(
+          collection(db, 'raidEntries'),
+          where('raidScope', '==', RAID_ENTRY_SCOPE),
+          limit(200)
+        )
+      ),
+    ]);
+
+    const allBossDocsSnap = await getDocs(
+      query(collection(db, 'raidBosses'), where('raidScope', '==', RAID_SCOPE), limit(50))
+    ).catch(() => null);
+
+    const bossesMap = {};
+    if (allBossDocsSnap) {
+      allBossDocsSnap.forEach((d) => {
+        const norm = normalizeRaidBossDoc(d.id, d.data());
+        bossesMap[norm.hourKey] = norm;
+      });
+    }
+    if (bossSnap && bossSnap.exists()) {
+      const norm = normalizeRaidBossDoc(bossSnap.id, bossSnap.data());
+      bossesMap[norm.hourKey] = norm;
+    }
+
+    const allEntries = [];
+    entryDocsSnap.forEach((d) => {
+      allEntries.push(normalizeRaidEntryDoc(d.id, d.data()));
+    });
+
+    const boss = bossesMap[cleanHourKey] || createDefaultRaidBossState(cleanHourKey);
+    const hourEntries = allEntries.filter((e) => e.hourKey === cleanHourKey);
+    const leaderboard = rankRaidLeaderboard(hourEntries, RAID_TOP_RANK_LIMIT);
+    const fullRanked = rankRaidLeaderboard(hourEntries, Math.max(RAID_TOP_RANK_LIMIT, hourEntries.length));
+    const myEntry = cleanVisitorId ? fullRanked.find((e) => e.visitorId === cleanVisitorId) || null : null;
+    const unclaimedRewards = computeUnclaimedRaidRewards(
+      bossesMap,
+      allEntries,
+      cleanVisitorId,
+      getJstRaidHourKey(getSyncedNowMs())
+    );
+
+    return {
+      ok: true,
+      serverNowMs: getSyncedNowMs(),
+      currentHourKey: getJstRaidHourKey(getSyncedNowMs()),
+      hourKey: cleanHourKey,
+      boss,
+      leaderboard,
+      myEntry,
+      unclaimedRewards,
+    };
+  } catch (err) {
+    console.warn('Failed to fetch raid state:', err?.message || err);
+    return {
+      ok: false,
+      currentHourKey: cleanHourKey,
+      hourKey: cleanHourKey,
+      boss: createDefaultRaidBossState(cleanHourKey),
+      leaderboard: [],
+      myEntry: null,
+      unclaimedRewards: [],
+    };
+  }
+}
+
+export async function subscribeRaidHour({ hourKey = '', visitorId = '' } = {}, onState, onError) {
+  const cleanHourKey = isValidRaidHourKey(hourKey) ? hourKey.trim() : getJstRaidHourKey(getSyncedNowMs());
+  const cleanVisitorId = sanitizeRaidTokenId(visitorId) || getOrCreateClientPresenceId();
+
+  let latestBoss = createDefaultRaidBossState(cleanHourKey);
+  let latestEntries = [];
+  let unsubBoss = () => {};
+  let unsubEntries = () => {};
+  let pollTimer = null;
+  let stopped = false;
+
+  const emit = () => {
+    if (stopped || typeof onState !== 'function') return;
+    const hourEntries = latestEntries.filter((e) => e && e.hourKey === cleanHourKey);
+    const leaderboard = rankRaidLeaderboard(hourEntries, RAID_TOP_RANK_LIMIT);
+    const fullRanked = rankRaidLeaderboard(hourEntries, Math.max(RAID_TOP_RANK_LIMIT, hourEntries.length));
+    const myEntry = cleanVisitorId ? fullRanked.find((e) => e.visitorId === cleanVisitorId) || null : null;
+    onState({
+      hourKey: cleanHourKey,
+      boss: latestBoss,
+      leaderboard,
+      myEntry,
+    });
+  };
+
+  if (detectedBackendMode === 'server') {
+    const refresh = async () => {
+      if (stopped) return;
+      const state = await fetchRaidHourState({ hourKey: cleanHourKey, visitorId: cleanVisitorId });
+      if (!stopped && state && state.boss) {
+        latestBoss = state.boss;
+        if (typeof onState === 'function') {
+          onState({
+            hourKey: cleanHourKey,
+            boss: state.boss,
+            leaderboard: Array.isArray(state.leaderboard) ? state.leaderboard : [],
+            myEntry: state.myEntry || null,
+            unclaimedRewards: Array.isArray(state.unclaimedRewards) ? state.unclaimedRewards : [],
+          });
+        }
+      }
+    };
+    refresh();
+    pollTimer = setInterval(refresh, 4000);
+    return () => {
+      stopped = true;
+      if (pollTimer) clearInterval(pollTimer);
+    };
+  }
+
+  try {
+    const { db } = await ensureFirebase();
+    unsubBoss = onSnapshot(
+      doc(db, 'raidBosses', cleanHourKey),
+      (snap) => {
+        latestBoss = snap.exists()
+          ? normalizeRaidBossDoc(snap.id, snap.data())
+          : createDefaultRaidBossState(cleanHourKey);
+        emit();
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.GET, `raidBosses/${cleanHourKey}`);
+        } catch (wrappedErr) {
+          if (onError) onError(wrappedErr);
+        }
+      }
+    );
+
+    const entriesQuery = query(
+      collection(db, 'raidEntries'),
+      where('raidScope', '==', RAID_ENTRY_SCOPE),
+      limit(200)
+    );
+    unsubEntries = onSnapshot(
+      entriesQuery,
+      (snapshot) => {
+        const nextEntries = [];
+        snapshot.forEach((docSnap) => {
+          nextEntries.push(normalizeRaidEntryDoc(docSnap.id, docSnap.data()));
+        });
+        latestEntries = nextEntries;
+        emit();
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'raidEntries');
+        } catch (wrappedErr) {
+          if (onError) onError(wrappedErr);
+        }
+      }
+    );
+  } catch (err) {
+    if (onError) onError(err);
+  }
+
+  return () => {
+    stopped = true;
+    try { unsubBoss(); } catch {}
+    try { unsubEntries(); } catch {}
+    if (pollTimer) clearInterval(pollTimer);
+  };
+}
+
+export async function fetchUnclaimedRaidRewards(visitorId = '') {
+  const cleanVisitorId = sanitizeRaidTokenId(visitorId) || getOrCreateClientPresenceId();
+  const state = await fetchRaidHourState({
+    hourKey: getJstRaidHourKey(getSyncedNowMs()),
+    visitorId: cleanVisitorId,
+  });
+  return Array.isArray(state?.unclaimedRewards) ? state.unclaimedRewards : [];
+}
+
+export async function submitRaidBossDamage({ hourKey = '', damageDelta = 0, username = '', visitorId = '', isAdminVerified = false } = {}) {
+  const safeDelta = Math.floor(Number(damageDelta) || 0);
+  if (safeDelta < 1) {
+    return { ok: true, dealt: 0, alreadyCleared: false };
+  }
+  const cleanHourKey = isValidRaidHourKey(hourKey) ? hourKey.trim() : getJstRaidHourKey(getSyncedNowMs());
+  const cleanVisitorId = sanitizeRaidTokenId(visitorId) || getOrCreateClientPresenceId();
+  const cleanName = sanitizePresenceUsername(username);
+  const entryId = `${cleanHourKey}_${cleanVisitorId}`;
+
+  if (detectedBackendMode !== 'static') {
+    const res = await fetchBackendJson('/api/raid/damage', {
+      method: 'POST',
+      headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        hourKey: cleanHourKey,
+        damageDelta: safeDelta,
+        username: cleanName,
+        visitorId: cleanVisitorId,
+      }),
+    });
+    if (res.backendAvailable && res.data) {
+      if (res.data.serverNowMs) {
+        updateServerClockOffset(res.data.serverNowMs);
+      }
+      if (res.ok && res.data.ok && res.data.firestoreSynced) {
+        return res.data;
+      }
+      if (res.data.hourRotated) {
+        return res.data;
+      }
+    }
+  }
+
+  try {
+    const { db } = await ensureFirebase();
+    const bossRef = doc(db, 'raidBosses', cleanHourKey);
+    const entryRef = doc(db, 'raidEntries', entryId);
+
+    const txOutcome = await runTransaction(db, async (tx) => {
+      const [bossSnap, entrySnap] = await Promise.all([tx.get(bossRef), tx.get(entryRef)]);
+      const currentBoss = bossSnap.exists()
+        ? normalizeRaidBossDoc(cleanHourKey, bossSnap.data())
+        : createDefaultRaidBossState(cleanHourKey);
+      const currentEntry = entrySnap.exists()
+        ? normalizeRaidEntryDoc(entryId, entrySnap.data())
+        : null;
+
+      if (currentBoss.status === 'cleared' || currentBoss.hp <= 0) {
+        return {
+          ok: true,
+          alreadyCleared: true,
+          dealt: 0,
+          boss: currentBoss,
+          myEntry: currentEntry,
+        };
+      }
+
+      const actualDealt = Math.max(0, Math.min(currentBoss.hp, safeDelta));
+      const nextHp = Math.max(0, currentBoss.hp - actualDealt);
+      const nextStatus = nextHp <= 0 ? 'cleared' : 'active';
+      const nextClearedAtMs = nextStatus === 'cleared' ? (currentBoss.clearedAtMs || getSyncedNowMs()) : 0;
+      const nextTotalDamage = RAID_BOSS_MAX_HP - nextHp;
+      const nextEntryDamage = Math.min(RAID_BOSS_MAX_HP, (currentEntry?.damage || 0) + actualDealt);
+
+      if (!bossSnap.exists()) {
+        tx.set(bossRef, {
+          hourKey: cleanHourKey,
+          bossId: RAID_BOSS_ID,
+          maxHp: RAID_BOSS_MAX_HP,
+          hp: nextHp,
+          status: nextStatus,
+          totalDamageDealt: nextTotalDamage,
+          clearedAtMs: nextClearedAtMs,
+          raidScope: RAID_SCOPE,
+          serverAuth: FIRESTORE_SERVER_AUTH,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        tx.update(bossRef, {
+          hp: nextHp,
+          status: nextStatus,
+          totalDamageDealt: nextTotalDamage,
+          clearedAtMs: nextClearedAtMs,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      if (!entrySnap.exists()) {
+        tx.set(entryRef, {
+          entryId,
+          hourKey: cleanHourKey,
+          visitorId: cleanVisitorId,
+          username: cleanName,
+          isAdminVerified: Boolean(isAdminVerified && knownAdminAuthenticated),
+          damage: nextEntryDamage,
+          claimed: false,
+          raidScope: RAID_ENTRY_SCOPE,
+          serverAuth: FIRESTORE_SERVER_AUTH,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        tx.update(entryRef, {
+          username: cleanName,
+          isAdminVerified: Boolean(currentEntry?.isAdminVerified || (isAdminVerified && knownAdminAuthenticated)),
+          damage: nextEntryDamage,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      return {
+        ok: true,
+        alreadyCleared: false,
+        dealt: actualDealt,
+        boss: {
+          ...currentBoss,
+          hp: nextHp,
+          status: nextStatus,
+          totalDamageDealt: nextTotalDamage,
+          clearedAtMs: nextClearedAtMs,
+        },
+        myEntry: {
+          id: entryId,
+          entryId,
+          hourKey: cleanHourKey,
+          visitorId: cleanVisitorId,
+          username: cleanName,
+          damage: nextEntryDamage,
+          claimed: Boolean(currentEntry?.claimed),
+        },
+      };
+    });
+
+    return { ...txOutcome, firestoreSynced: true };
+  } catch (error) {
+    console.warn('Direct Firestore raid damage write failed:', error?.message || error);
+    return { ok: false, dealt: 0, error: error?.message || 'レイド通信に失敗しました。' };
+  }
+}
+
+export async function claimRaidHourReward({ hourKey = '', visitorId = '' } = {}) {
+  const cleanHourKey = isValidRaidHourKey(hourKey) ? hourKey.trim() : '';
+  const cleanVisitorId = sanitizeRaidTokenId(visitorId) || getOrCreateClientPresenceId();
+  if (!cleanHourKey || !cleanVisitorId) {
+    throw new Error('受け取り対象が不正です。');
+  }
+
+  if (detectedBackendMode !== 'static') {
+    const res = await fetchBackendJson('/api/raid/claim', {
+      method: 'POST',
+      headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+      credentials: 'same-origin',
+      body: JSON.stringify({ hourKey: cleanHourKey, visitorId: cleanVisitorId }),
+    });
+    if (res.backendAvailable && res.ok && res.data && res.data.ok && res.data.firestoreSynced) {
+      return res.data;
+    }
+    if (res.backendAvailable && !res.ok) {
+      throw new Error(res.data?.error || '報酬の受け取りに失敗しました。');
+    }
+  }
+
+  const entryId = `${cleanHourKey}_${cleanVisitorId}`;
+  const state = await fetchRaidHourState({ hourKey: cleanHourKey, visitorId: cleanVisitorId });
+  const boss = state?.boss;
+  if (!boss || (boss.status !== 'cleared' && boss.hp > 0)) {
+    throw new Error('まだボスが討伐されていません。');
+  }
+  const ranked = Array.isArray(state?.leaderboard) ? state.leaderboard : [];
+  const mine = ranked.find((r) => r.visitorId === cleanVisitorId);
+  if (!mine || mine.claimed) {
+    throw new Error(mine?.claimed ? 'すでに報酬を受け取り済みです。' : 'Top 10入賞対象外です。');
+  }
+
+  const { db } = await ensureFirebase();
+  await updateDoc(doc(db, 'raidEntries', entryId), {
+    claimed: true,
+    updatedAt: serverTimestamp(),
+  });
+
+  return {
+    ok: true,
+    hourKey: cleanHourKey,
+    entryId,
+    rank: mine.rank,
+    cratesCount: mine.rewardCrates,
+    firestoreSynced: true,
+  };
+}
+
+// =========================================================================
+// News Announcements & Emoji Reactions (Dual Mode: Express + Firestore)
+// =========================================================================
+export async function fetchNewsFeed(visitorId = '') {
+  const cleanVisitorId = sanitizeNewsTokenId(visitorId) || getOrCreateClientPresenceId();
+
+  if (detectedBackendMode !== 'static') {
+    const params = new URLSearchParams();
+    if (cleanVisitorId) params.set('visitorId', cleanVisitorId);
+    const res = await fetchBackendJson(`/api/news?${params.toString()}`, {
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: buildAuthHeaders(),
+    });
+    if (res.backendAvailable && res.ok && res.data && Array.isArray(res.data.posts)) {
+      return res.data;
+    }
+  }
+
+  try {
+    const { db } = await ensureFirebase();
+    const [postsSnap, reactionsSnap] = await Promise.all([
+      getDocs(query(collection(db, 'newsPosts'), where('newsScope', '==', NEWS_SCOPE), limit(50))),
+      getDocs(query(collection(db, 'newsReactions'), where('reactionScope', '==', 'public_news_reaction'), limit(500))),
+    ]);
+    const rawPosts = [];
+    postsSnap.forEach((d) => rawPosts.push(normalizeNewsPostDoc(d.id, d.data())));
+    const sortedPosts = sortNewsPostsDesc(rawPosts);
+
+    const rawReactions = [];
+    reactionsSnap.forEach((d) => rawReactions.push(normalizeNewsReactionDoc(d.id, d.data())));
+    const reactionSummary = aggregateNewsReactionsForPosts(sortedPosts, rawReactions, cleanVisitorId);
+
+    return {
+      ok: true,
+      serverNowMs: getSyncedNowMs(),
+      posts: sortedPosts,
+      reactionSummary,
+    };
+  } catch (err) {
+    console.warn('Failed to fetch news feed:', err?.message || err);
+    return { ok: false, posts: [], reactionSummary: {} };
+  }
+}
+
+export async function subscribeNewsFeed(visitorId = '', onUpdate, onError) {
+  const cleanVisitorId = sanitizeNewsTokenId(visitorId) || getOrCreateClientPresenceId();
+  let latestPosts = [];
+  let latestReactions = [];
+  let unsubPosts = () => {};
+  let unsubReactions = () => {};
+  let stopped = false;
+
+  const emit = () => {
+    if (stopped || typeof onUpdate !== 'function') return;
+    const sortedPosts = sortNewsPostsDesc(latestPosts);
+    const reactionSummary = aggregateNewsReactionsForPosts(sortedPosts, latestReactions, cleanVisitorId);
+    onUpdate({
+      posts: sortedPosts,
+      reactionSummary,
+    });
+  };
+
+  if (detectedBackendMode === 'server') {
+    const refresh = async () => {
+      if (stopped) return;
+      const data = await fetchNewsFeed(cleanVisitorId);
+      if (!stopped && data && Array.isArray(data.posts) && typeof onUpdate === 'function') {
+        onUpdate({
+          posts: data.posts,
+          reactionSummary: data.reactionSummary || {},
+        });
+      }
+    };
+    refresh();
+    const timer = setInterval(refresh, 10000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }
+
+  try {
+    const { db } = await ensureFirebase();
+    unsubPosts = onSnapshot(
+      query(collection(db, 'newsPosts'), where('newsScope', '==', NEWS_SCOPE), limit(50)),
+      (snapshot) => {
+        const next = [];
+        snapshot.forEach((d) => next.push(normalizeNewsPostDoc(d.id, d.data())));
+        latestPosts = next;
+        emit();
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'newsPosts');
+        } catch (wrappedErr) {
+          if (onError) onError(wrappedErr);
+        }
+      }
+    );
+
+    unsubReactions = onSnapshot(
+      query(collection(db, 'newsReactions'), where('reactionScope', '==', 'public_news_reaction'), limit(500)),
+      (snapshot) => {
+        const next = [];
+        snapshot.forEach((d) => next.push(normalizeNewsReactionDoc(d.id, d.data())));
+        latestReactions = next;
+        emit();
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'newsReactions');
+        } catch (wrappedErr) {
+          if (onError) onError(wrappedErr);
+        }
+      }
+    );
+  } catch (err) {
+    if (onError) onError(err);
+  }
+
+  return () => {
+    stopped = true;
+    try { unsubPosts(); } catch {}
+    try { unsubReactions(); } catch {}
+  };
+}
+
+export async function createNewsPost({ title = '', content = '', authorName = '運営者' } = {}) {
+  const cleanTitle = sanitizeNewsTitle(title);
+  const cleanContent = sanitizeNewsBody(content);
+  if (!cleanTitle || cleanTitle.length > NEWS_TITLE_MAX) {
+    throw new Error(`タイトルを1〜${NEWS_TITLE_MAX}文字で入力してください。`);
+  }
+  if (!cleanContent || cleanContent.length > NEWS_BODY_MAX) {
+    throw new Error(`本文を1〜${NEWS_BODY_MAX}文字で入力してください。`);
+  }
+
+  if (detectedBackendMode !== 'static') {
+    const res = await fetchBackendJson('/api/news/post', {
+      method: 'POST',
+      headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        title: cleanTitle,
+        content: cleanContent,
+        authorName,
+      }),
+    });
+    if (res.backendAvailable) {
+      const data = res.data || {};
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'ニュースの投稿に失敗しました。');
+      }
+      if (data.firestoreSynced) {
+        return data;
+      }
+    }
+  }
+
+  const adminId = getAdminCommandActorId();
+  if (!adminId || !knownAdminAuthenticated) {
+    throw new Error('ニュース投稿には管理者認証が必要です。');
+  }
+
+  const nowMs = getSyncedNowMs();
+  const postId = `news_${nowMs}_${generateRandomHexId24().slice(0, 8)}`;
+  const cleanAuthor = sanitizePresenceUsername(authorName || '運営者');
+  const { db } = await ensureFirebase();
+  await syncStaticAdminToFirestore(adminId, cleanAuthor, true);
+  await setDoc(doc(db, 'newsPosts', postId), {
+    postId,
+    authorVisitorId: adminId,
+    authorName: cleanAuthor,
+    isAdminVerified: true,
+    title: cleanTitle,
+    content: cleanContent,
+    deleted: false,
+    newsScope: NEWS_SCOPE,
+    createdAtMs: nowMs,
+    serverAuth: FIRESTORE_SERVER_AUTH,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  return {
+    ok: true,
+    post: normalizeNewsPostDoc(postId, {
+      postId,
+      authorVisitorId: adminId,
+      authorName: cleanAuthor,
+      isAdminVerified: true,
+      title: cleanTitle,
+      content: cleanContent,
+      deleted: false,
+      newsScope: NEWS_SCOPE,
+      createdAtMs: nowMs,
+      updatedAtMs: nowMs,
+    }),
+    firestoreSynced: true,
+  };
+}
+
+export async function deleteNewsPost(postId) {
+  const cleanPostId = sanitizeNewsTokenId(postId);
+  if (!cleanPostId) {
+    throw new Error('ニュースIDが不正です。');
+  }
+
+  if (detectedBackendMode !== 'static') {
+    const res = await fetchBackendJson('/api/news/delete', {
+      method: 'POST',
+      headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+      credentials: 'same-origin',
+      body: JSON.stringify({ postId: cleanPostId }),
+    });
+    if (res.backendAvailable) {
+      const data = res.data || {};
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'ニュースの削除に失敗しました。');
+      }
+      if (data.firestoreSynced) {
+        return data;
+      }
+    }
+  }
+
+  const adminId = getAdminCommandActorId();
+  if (!adminId || !knownAdminAuthenticated) {
+    throw new Error('ニュース削除には管理者認証が必要です。');
+  }
+
+  const { db } = await ensureFirebase();
+  await syncStaticAdminToFirestore(adminId, knownPresenceUsernameFallback(), true);
+  await updateDoc(doc(db, 'newsPosts', cleanPostId), {
+    deleted: true,
+    newsScope: 'deleted_news',
+    updatedAt: serverTimestamp(),
+  });
+  return { ok: true, postId: cleanPostId, firestoreSynced: true };
+}
+
+export async function toggleNewsReaction({ postId = '', reactionType = 'like', visitorId = '' } = {}) {
+  const cleanPostId = sanitizeNewsTokenId(postId);
+  const cleanVisitorId = sanitizeNewsTokenId(visitorId) || getOrCreateClientPresenceId();
+  const cleanType = typeof reactionType === 'string' ? reactionType.trim() : 'none';
+  if (!cleanPostId || !cleanVisitorId || !isValidNewsReactionType(cleanType, true)) {
+    throw new Error('リアクション指定が不正です。');
+  }
+
+  if (detectedBackendMode !== 'static') {
+    const res = await fetchBackendJson('/api/news/react', {
+      method: 'POST',
+      headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        postId: cleanPostId,
+        reactionType: cleanType,
+        visitorId: cleanVisitorId,
+      }),
+    });
+    if (res.backendAvailable && res.ok && res.data && res.data.ok && res.data.firestoreSynced) {
+      return res.data;
+    }
+  }
+
+  const { db } = await ensureFirebase();
+  const reactionId = `${cleanPostId}_${cleanVisitorId}`;
+  const reactionRef = doc(db, 'newsReactions', reactionId);
+  const snap = await getDocFromServer(reactionRef).catch(() => null);
+  if (snap && snap.exists()) {
+    await updateDoc(reactionRef, {
+      reactionType: cleanType,
+      updatedAt: serverTimestamp(),
+    });
+  } else {
+    await setDoc(reactionRef, {
+      reactionId,
+      postId: cleanPostId,
+      visitorId: cleanVisitorId,
+      reactionType: cleanType,
+      reactionScope: 'public_news_reaction',
+      serverAuth: FIRESTORE_SERVER_AUTH,
+      updatedAt: serverTimestamp(),
+    });
+  }
+  return { ok: true, postId: cleanPostId, reactionType: cleanType, firestoreSynced: true };
+}
+
 

@@ -2,15 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BALL_CATALOG,
-  CHRISTMAS_MINI_RAID_MINION_SVG,
-  CHRISTMAS_RAID_BOSS_SPEC,
   CLONE_BALL_ID_SUFFIX,
+  EVO_TITAN_RAID_MINION_SVG,
   FLOWER_UNIT_SVG,
   PRESENT_BOX_SVGS,
   RARITY_ORDER,
   RARITY_STYLES,
   SEED_UNIT_SVG,
   SPROUT_UNIT_SVG,
+  TITAN_RAID_BOSS_SPEC,
   WOOD_WALL_SVG,
   getBaseBallId,
   getCatalogBallsByRarity,
@@ -27,25 +27,29 @@ import {
   applyHealToUnit,
   applyOneShotMistake,
   applyOneShotPerfect,
-  checkAndActivateMiniRaidBossParry,
+  applyRaidMagicianGreatBurn,
+  checkAndSpawnEvoTitanMinions,
   clearTreeGrowthOnDefeat,
   computeBandageAllyHeal,
   computeBandageSelfHeal,
+  computeRaidSpongeReviveHp,
   computeSpearDeathStrike,
-  consumeIncomingParryTurnAfterAttack,
-  createMiniRaidMinionUnitsData,
+  createEvoTitanMinionUnitsData,
   doesFrontAbilitySkipAttack,
   getNextMagicianSpell,
   getRarityUpgradeChance,
+  getTurnShotCountAndMult,
   processStartOfTurnStatuses,
   resolveEnemyTargetRarity,
   resolveParryOnDefender,
   roundStat,
-  shouldTriggerChristmasLaser,
-  shouldTriggerChristmasRaidBossAoe,
+  shouldTriggerEvoMinionDoubleHit,
+  shouldTriggerEvoTitanMinigun,
   shouldTriggerMagicianSpell,
-  shouldTriggerMiniRaidBossAoe,
-  shouldTriggerMinionPiercingLaser,
+  shouldTriggerRaidLaserHyper,
+  shouldTriggerRaidMagicianGreatBurn,
+  shouldTriggerTitanRaidPierce,
+  shouldTriggerTitanRaidTripleAtk,
 } from '../lib/ballCombatHelpers.js';
 import { createPartyBattleState, simulatePartyCombatRound } from '../lib/partyHelpers.js';
 
@@ -284,10 +288,12 @@ test('super_rare rarity follows rare in yellow-green and registers red_laser_bal
   const superRares = getCatalogBallsByRarity('super_rare').map((b) => b.id).sort();
   assert.deepEqual(superRares, [
     'axe_ball',
-    'christmas_raid_laser_ball',
     'icicle_ball',
     'magician_ball',
     'one_shot_ball',
+    'raid_laser_ball',
+    'raid_magician_ball',
+    'raid_sponge_ball',
     'red_laser_ball',
     'shield_ball',
   ]);
@@ -619,154 +625,125 @@ test('present_ball (uncommon) and upgraded_titan_present_ball (mythic) have exac
   assert.equal(vsUncommon.includes('present_ball'), false);
 });
 
-test('christmas_raid_laser_ball, christmas_mini_raid_boss, and CHRISTMAS_RAID_BOSS_SPEC specs & abilities work accurately', () => {
-  // 1) Specs & VS/Obtainable exclusions
-  const raidLaser = BALL_CATALOG.christmas_raid_laser_ball;
-  assert.ok(raidLaser);
-  assert.equal(raidLaser.rarity, 'super_rare');
-  assert.equal(raidLaser.hp, 26);
-  assert.equal(raidLaser.atk, 6);
-  assert.equal(raidLaser.excludeFromVs, true);
-
-  const miniBoss = BALL_CATALOG.christmas_mini_raid_boss;
-  assert.ok(miniBoss);
-  assert.equal(miniBoss.rarity, 'unique');
-  assert.equal(miniBoss.displaySlotRarity, 'legend');
-  assert.equal(miniBoss.hp, 50);
-  assert.equal(miniBoss.atk, 3.2);
-  assert.equal(miniBoss.sizeScale, 1.25);
-  assert.equal(miniBoss.excludeFromVs, true);
-
-  assert.ok(CHRISTMAS_MINI_RAID_MINION_SVG.includes('<svg'));
+test('TITAN_RAID_BOSS_SPEC, Raid Crate balls, and legacy Christmas Raid removals work accurately', () => {
+  // Legacy Christmas Raid entities must be absent
+  assert.equal(BALL_CATALOG.christmas_raid_laser_ball, undefined);
+  assert.equal(BALL_CATALOG.christmas_mini_raid_boss, undefined);
   assert.equal(BALL_CATALOG.christmas_raid_boss, undefined);
-  assert.equal(CHRISTMAS_RAID_BOSS_SPEC.id, 'christmas_raid_boss');
-  assert.equal(CHRISTMAS_RAID_BOSS_SPEC.rarity, 'unique');
-  assert.equal(CHRISTMAS_RAID_BOSS_SPEC.hp, 5000);
-  assert.equal(CHRISTMAS_RAID_BOSS_SPEC.atk, 5);
-  assert.equal(CHRISTMAS_RAID_BOSS_SPEC.sizeScale, 1.35);
 
-  // 2) Christmas Raid Laser Ball: attacks 1/2 turns; every 5 turns fires 1.5x laser + 2T freeze
-  assert.equal(doesFrontAbilitySkipAttack('christmas_raid_laser_ball', 1), true);
-  assert.equal(doesFrontAbilitySkipAttack('christmas_raid_laser_ball', 2), false);
-  assert.equal(doesFrontAbilitySkipAttack('christmas_raid_laser_ball', 3), true);
-  assert.equal(doesFrontAbilitySkipAttack('christmas_raid_laser_ball', 4), false);
-  assert.equal(doesFrontAbilitySkipAttack('christmas_raid_laser_ball', 5), false);
-  assert.equal(shouldTriggerChristmasLaser({ ballId: 'christmas_raid_laser_ball', turnCounter: 5, dead: false }), true);
-  assert.equal(shouldTriggerChristmasLaser({ ballId: 'christmas_raid_laser_ball', turnCounter: 4, dead: false }), false);
+  // Titan Raid Boss spec
+  assert.equal(BALL_CATALOG.titan_raid_ball, undefined);
+  assert.equal(TITAN_RAID_BOSS_SPEC.id, 'titan_raid_ball');
+  assert.equal(TITAN_RAID_BOSS_SPEC.name, 'タイタンレイドボール');
+  assert.equal(TITAN_RAID_BOSS_SPEC.rarity, 'unique');
+  assert.equal(TITAN_RAID_BOSS_SPEC.hp, 5000);
+  assert.equal(TITAN_RAID_BOSS_SPEC.atk, 5);
+  assert.ok(TITAN_RAID_BOSS_SPEC.svg.includes('<svg'));
 
-  // 3) Mini Raid Boss: 6T AoE, <=50% HP 1T Parry (bypassed by piercing, expires after 1 turn), summons 3 Minions with 2T piercing laser
-  assert.equal(shouldTriggerMiniRaidBossAoe({ ballId: 'christmas_mini_raid_boss', turnCounter: 6, dead: false }), true);
-  assert.equal(shouldTriggerChristmasRaidBossAoe({ ballId: 'christmas_raid_boss', turnCounter: 3, dead: false }), true);
+  assert.equal(shouldTriggerTitanRaidTripleAtk({ ballId: 'titan_raid_ball', turnCounter: 3, dead: false }), true);
+  assert.equal(shouldTriggerTitanRaidTripleAtk({ ballId: 'titan_raid_ball', turnCounter: 2, dead: false }), false);
+  assert.equal(shouldTriggerTitanRaidPierce({ ballId: 'titan_raid_ball', turnCounter: 6, dead: false }), true);
+  assert.equal(shouldTriggerTitanRaidPierce({ ballId: 'titan_raid_ball', turnCounter: 3, dead: false }), false);
 
-  const bossUnit = {
-    uid: 'boss_1',
-    ballId: 'christmas_mini_raid_boss',
-    maxHp: 50,
-    hp: 25,
-    baseAtk: 3.2,
-    atk: 3.2,
-    miniBossParryUsed: false,
-    parryTurns: 0,
-    parryJustActivated: false,
-    dead: false,
+  // Raid Sponge Ball: HP 30, ATK 1, revives once at 25% (7.5 HP)
+  const sponge = BALL_CATALOG.raid_sponge_ball;
+  assert.ok(sponge);
+  assert.equal(sponge.rarity, 'super_rare');
+  assert.equal(sponge.hp, 30);
+  assert.equal(sponge.atk, 1);
+  assert.equal(sponge.excludeFromVs, true);
+  assert.equal(computeRaidSpongeReviveHp(30), 7.5);
+
+  // Raid Laser Ball: HP 25, ATK 2.5, hyper 6 shots @ 0.5x on turn 5
+  const laser = BALL_CATALOG.raid_laser_ball;
+  assert.ok(laser);
+  assert.equal(laser.rarity, 'super_rare');
+  assert.equal(laser.hp, 25);
+  assert.equal(laser.atk, 2.5);
+  assert.equal(shouldTriggerRaidLaserHyper({ ballId: 'raid_laser_ball', turnCounter: 5, dead: false }), true);
+  assert.deepEqual(
+    getTurnShotCountAndMult({ ballId: 'raid_laser_ball', turnCounter: 5, dead: false }),
+    { shotCount: 6, dmgMult: 0.5, mode: 'raid_hyper_laser' }
+  );
+
+  // Raid Magician Ball: HP 22, ATK 2.2, 4T 大火傷 (1T stun + 1T 50% incapacitate + 2T burn)
+  const mage = BALL_CATALOG.raid_magician_ball;
+  assert.ok(mage);
+  assert.equal(mage.rarity, 'super_rare');
+  assert.equal(mage.hp, 22);
+  assert.equal(mage.atk, 2.2);
+  assert.equal(shouldTriggerRaidMagicianGreatBurn({ ballId: 'raid_magician_ball', turnCounter: 4, dead: false }), true);
+  const victim = { hp: 20, maxHp: 20, stunTurns: 0, heavyBurnChanceTurns: 0, burnTurns: 0, iceTurns: 0, dead: false };
+  applyRaidMagicianGreatBurn(victim);
+  assert.equal(victim.stunTurns, 1);
+  assert.equal(victim.heavyBurnChanceTurns, 1);
+  assert.equal(victim.burnTurns, 2);
+  const t1 = processStartOfTurnStatuses(victim, 0.99, 0.99);
+  assert.equal(t1.incapacitated, true);
+  assert.equal(t1.stunned, true);
+  assert.equal(t1.burnDamage, 1);
+  const t2Skip = processStartOfTurnStatuses(victim, 0.99, 0.49);
+  assert.equal(t2Skip.heavyBurnStunned, true);
+  assert.equal(t2Skip.incapacitated, true);
+  assert.equal(t2Skip.burnDamage, 1);
+
+  // Evo Titan Raid Ball: Unique, HP 55, ATK 4.2, 5T 16x 0.25 minigun, <=25% HP spawns 2 minions
+  const evo = BALL_CATALOG.evo_titan_raid_ball;
+  assert.ok(evo);
+  assert.equal(evo.rarity, 'unique');
+  assert.equal(evo.hp, 55);
+  assert.equal(evo.atk, 4.2);
+  assert.equal(shouldTriggerEvoTitanMinigun({ ballId: 'evo_titan_raid_ball', turnCounter: 5, dead: false }), true);
+  assert.deepEqual(
+    getTurnShotCountAndMult({ ballId: 'evo_titan_raid_ball', turnCounter: 5, dead: false }),
+    { shotCount: 16, dmgMult: 0.25, mode: 'evo_minigun' }
+  );
+  assert.ok(EVO_TITAN_RAID_MINION_SVG.includes('<svg'));
+
+  const evoUnit = {
+    uid: 'evo_1',
+    ballId: 'evo_titan_raid_ball',
+    rarity: 'unique',
+    level: 1,
+    maxHp: 55,
+    hp: 13.75,
+    baseAtk: 4.2,
+    atk: 4.2,
+    spawnedMinions: false,
   };
-  const parryAct = checkAndActivateMiniRaidBossParry(bossUnit);
-  assert.equal(parryAct.activated, true);
-  assert.equal(bossUnit.parryTurns, 1);
-  assert.equal(checkAndActivateMiniRaidBossParry(bossUnit).activated, false);
+  const team = [evoUnit];
+  const spawnRes = checkAndSpawnEvoTitanMinions(evoUnit, team);
+  assert.equal(spawnRes.triggered, true);
+  assert.equal(team.length, 3);
+  const minions = createEvoTitanMinionUnitsData(evoUnit);
+  assert.equal(minions[0].maxHp, roundStat(55 / 6));
+  assert.equal(minions[0].baseAtk, roundStat(4.2 / 3));
+  assert.equal(shouldTriggerEvoMinionDoubleHit({ ...minions[0], turnCounter: 2, dead: false }), true);
 
-  // Non-piercing attack is parried; piercing attack bypasses
-  assert.equal(resolveParryOnDefender(bossUnit, 10, { isPhysical: true, isPiercing: false }).parried, true);
-  const pierced = resolveParryOnDefender(bossUnit, 10, { isPhysical: false, isPiercing: true });
-  assert.equal(pierced.parried, false);
-  assert.equal(pierced.bypassedByPierce, true);
-
-  // Expiry consumes parryJustActivated first, then decrements parryTurns
-  assert.deepEqual(consumeIncomingParryTurnAfterAttack([bossUnit]), []);
-  assert.equal(bossUnit.parryTurns, 1);
-  assert.deepEqual(consumeIncomingParryTurnAfterAttack([bossUnit]), ['boss_1']);
-  assert.equal(bossUnit.parryTurns, 0);
-
-  // Minions inherit 0.2x maxHp, 0.25x baseAtk, sizeScale 0.88, fire piercing 1.2x laser every 2 turns
-  const minions = createMiniRaidMinionUnitsData(bossUnit);
-  assert.equal(minions.length, 3);
-  assert.equal(minions[0].maxHp, 10);
-  assert.equal(minions[0].baseAtk, 0.8);
-  assert.equal(minions[0].sizeScale, 0.88);
-  assert.equal(shouldTriggerMinionPiercingLaser({ ...minions[0], turnCounter: 1 }), false);
-  assert.equal(shouldTriggerMinionPiercingLaser({ ...minions[0], turnCounter: 2 }), true);
-
-  // 4) Party simulation verifies Mini Boss parry + 3 minions summon + minion piercing laser
+  // Party simulation: Raid Sponge revives at 25% HP and Evo Titan spawns 2 minions when <= 25% HP
   const battle = createPartyBattleState(
-    {
-      members: [
-        { memberId: 'm1', username: 'P1', equippedBalls: ['sponge_ball', 'laser_ball'] },
-      ],
-    },
+    { members: [{ memberId: 'm1', username: 'P1', equippedBalls: ['raid_sponge_ball'] }] },
     BALL_CATALOG,
-    'pb_raid_abilities',
+    'pb_raid_new',
     () => 0
   );
-  // Replace player front with Laser (to pierce) and enemy with MiniBoss
-  battle.playerTeam[0].hp = 500;
-  battle.playerTeam[0].maxHp = 500;
-  battle.playerTeam[0].atk = 26;
-  battle.enemyTeam = [
-    {
-      uid: 'e_mb',
-      ballId: 'christmas_mini_raid_boss',
-      name: 'クリスマスミニレイドボス',
-      rarity: 'unique',
-      level: 1,
-      maxHp: 50,
-      hp: 50,
-      baseAtk: 3.2,
-      atk: 3.2,
-      attributes: [],
-      piercing: false,
-      isPhysical: true,
-      sizeScale: 1.25,
-      isMinion: false,
-      spawnedMinions: false,
-      miniBossParryUsed: false,
-      parryTurns: 0,
-      parryJustActivated: false,
-      turnCounter: 0,
-      attacksMade: 0,
-      shieldHp: 0,
-      atkBuffTurns: 0,
-      atkBuffMultiplier: 1,
-      atkDebuffTurns: 0,
-      atkMultiplier: 1,
-      missDebuffTurns: 0,
-      titanAtkDebuffPct: 0,
-      titanVulnPct: 0,
-      titanMissChancePct: 0,
-      titanDebuffSources: {},
-      burnTurns: 0,
-      iceTurns: 0,
-      stunTurns: 0,
-      frostFreezeTurns: 0,
-      chillGauge: 0,
-      eatenTurns: 0,
-      eatenByUid: '',
-      eatenDigestDmg: 0,
-      dead: false,
-    },
-  ];
+  battle.playerTeam[0].hp = 1;
+  battle.enemyTeam[0].ballId = 'evo_titan_raid_ball';
+  battle.enemyTeam[0].name = evo.name;
+  battle.enemyTeam[0].maxHp = 55;
+  battle.enemyTeam[0].hp = 14;
+  battle.enemyTeam[0].baseAtk = 4.2;
+  battle.enemyTeam[0].atk = 4.2;
+  battle.enemyTeam[0].spawnedMinions = false;
+  battle.playerTeam[0].atk = 1;
+
   const r1 = simulatePartyCombatRound(battle, { typingMultiplier: 1, hadMistake: false, rng: () => 0.99 });
-  // 50 - 26 = 24 (<= 25) -> MiniBoss 1T Parry activated
-  assert.equal(battle.enemyTeam[0].parryTurns, 1);
-  assert.equal(r1.events.some((e) => e.miniBossParryActivated), true);
-
-  // Round 2: non-piercing Sponge gets parried!
-  const r2 = simulatePartyCombatRound(battle, { typingMultiplier: 1, hadMistake: false, rng: () => 0.99 });
-  assert.equal(r2.events.some((e) => e.type === 'attack_parried'), true);
-  assert.equal(battle.enemyTeam[0].parryTurns, 0);
-
-  // Round 3: MiniBoss dies and summons 3 minions
-  const r3 = simulatePartyCombatRound(battle, { typingMultiplier: 1, hadMistake: false, rng: () => 0.99 });
-  assert.equal(r3.events.some((e) => e.type === 'mini_boss_minions_spawn'), true);
-  assert.equal(battle.enemyTeam.length, 4);
-  assert.equal(battle.enemyTeam.filter((u) => u.isMinion && !u.dead).length, 3);
+  assert.equal(
+    r1.events.some((e) => e.type === 'attack_hit' && Array.isArray(e.evoTitanMinionsSpawned) && e.evoTitanMinionsSpawned.length === 2),
+    true
+  );
+  assert.equal(battle.enemyTeam.length, 3);
+  assert.equal(r1.events.some((e) => e.type === 'raid_sponge_revive'), true);
+  assert.equal(battle.playerTeam[0].revived, true);
+  assert.equal(battle.playerTeam[0].hp, 7.5);
 });

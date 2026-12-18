@@ -3810,7 +3810,8 @@ body {
   color: #0c4a6e;
 }
 
-.hud-survey-btn {
+.hud-survey-btn,
+.hud-news-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -3822,6 +3823,11 @@ body {
   font-size: 14px;
   font-weight: 900;
   white-space: nowrap;
+}
+
+.hud-news-btn {
+  background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+  color: #78350f;
 }
 
 /* Enemy Guide Modal */
@@ -4575,7 +4581,8 @@ body {
     font-size: 18px;
   }
 
-  .hud-survey-btn {
+  .hud-survey-btn,
+  .hud-news-btn {
     min-height: 38px;
     padding: 4px 10px;
     font-size: 12px;
@@ -4583,6 +4590,9 @@ body {
 
   .hud-right-group {
     gap: 6px;
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 
   .hud-coin-badge {
@@ -4592,10 +4602,16 @@ body {
   }
 
   .hud-profile-btn {
-    max-width: 100%;
+    max-width: 170px;
+    min-width: 0;
     min-height: 44px;
-    gap: 8px;
-    padding: 4px 10px 4px 4px;
+    gap: 6px;
+    padding: 4px 8px 4px 4px;
+  }
+
+  .hud-username {
+    font-size: 13px;
+    max-width: 82px;
   }
 
   .equip-mode-bar {
@@ -10195,3 +10211,563 @@ body {
   border: 2px solid #000000 !important;
   border-radius: 6px !important;
 }
+
+/* Raid Mode Button & Hub Screen */
+.mode-btn-raid {
+  background: linear-gradient(135deg, #dc2626 0%, #991b1b 55%, #7f1d1d 100%);
+  color: #ffffff;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55);
+}
+
+.raid-stage {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 18px;
+  padding: 12px 16px 32px;
+}
+
+.raid-layout {
+  display: grid;
+  grid-template-columns: minmax(300px, 1.12fr) minmax(300px, 0.96fr);
+  gap: 18px;
+  width: 100%;
+  max-width: 1060px;
+  align-items: stretch;
+}
+
+.raid-boss-panel,
+.raid-lb-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  background-color: #fffdf7;
+}
+
+.raid-boss-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.raid-hour-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.raid-hour-pill {
+  padding: 4px 10px;
+  border: 2px solid #000000;
+  border-radius: 999px;
+  background-color: #fef3c7;
+  color: #78350f;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.raid-countdown-pill {
+  padding: 4px 10px;
+  border: 2px solid #000000;
+  border-radius: 999px;
+  background-color: #e0f2fe;
+  color: #0c4a6e;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.raid-status-pill {
+  padding: 4px 12px;
+  border: 2px solid #000000;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.raid-status-active {
+  background-color: #dcfce7;
+  color: #166534;
+}
+
+.raid-status-cleared {
+  background-color: #fee2e2;
+  color: #991b1b;
+}
+
+.raid-boss-showcase {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 16px;
+  border: 3px solid #000000;
+  border-radius: 16px;
+  background: radial-gradient(circle at 50% 35%, #450a0a 0%, #1e1b4b 58%, #0f172a 100%);
+  box-shadow: 0 4px 0 #000000;
+  text-align: center;
+}
+
+.raid-boss-art {
+  width: 148px;
+  height: 148px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.55));
+}
+
+.raid-boss-art svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.raid-boss-identity {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.raid-rarity-badge {
+  padding: 2px 10px;
+  border: 2px solid #000000;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #f43f5e 0%, #f59e0b 100%);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+}
+
+.raid-boss-name {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+  color: #ffffff;
+  text-shadow: 0 2px 0 #000000;
+}
+
+.raid-boss-stats-line {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 800;
+  color: #cbd5e1;
+}
+
+.raid-hp-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 3px solid #000000;
+  border-radius: 14px;
+  background-color: #f8fafc;
+}
+
+.raid-hp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.raid-hp-label {
+  font-size: 12px;
+  font-weight: 900;
+  color: #334155;
+}
+
+.raid-hp-value {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 900;
+  color: #b91c1c;
+  font-variant-numeric: tabular-nums;
+}
+
+.raid-hp-track {
+  width: 100%;
+  height: 20px;
+  border: 3px solid #000000;
+  border-radius: 999px;
+  background-color: #cbd5e1;
+  overflow: hidden;
+}
+
+.raid-hp-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ef4444 0%, #f97316 55%, #facc15 100%);
+  transition: width 220ms ease;
+}
+
+.raid-cleared-banner {
+  padding: 12px 14px;
+  border: 3px solid #000000;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fef08a 0%, #fde047 100%);
+  text-align: center;
+}
+
+.raid-cleared-title {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 900;
+  color: #78350f;
+}
+
+.raid-cleared-sub {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 800;
+  color: #92400e;
+}
+
+.raid-actions-row {
+  display: flex;
+  justify-content: center;
+}
+
+.raid-challenge-btn {
+  width: 100%;
+  min-height: 56px;
+  font-size: 22px;
+  border-radius: 14px;
+}
+
+.raid-challenge-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  filter: grayscale(0.35);
+}
+
+.raid-rules-box {
+  margin-top: auto;
+  padding: 12px 14px;
+  border: 2.5px solid #000000;
+  border-radius: 12px;
+  background-color: #f8fafc;
+}
+
+.raid-rules-title {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.raid-rules-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #334155;
+  line-height: 1.45;
+}
+
+.raid-leaderboard-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 350px;
+  overflow-y: auto;
+}
+
+.raid-rewards-section {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 2.5px solid #000000;
+  border-radius: 14px;
+  background-color: #fef9c3;
+}
+
+.raid-reward-tiers-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.raid-reward-tier-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 2px solid #000000;
+  border-radius: 10px;
+  background-color: #ffffff;
+  font-size: 12px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.raid-tier-1 {
+  background: linear-gradient(135deg, #fef08a 0%, #fde047 100%);
+}
+
+.raid-tier-2 {
+  background-color: #f1f5f9;
+}
+
+.raid-tier-3 {
+  background-color: #ffedd5;
+}
+
+.raid-tier-rank {
+  white-space: nowrap;
+}
+
+.raid-tier-prize {
+  color: #991b1b;
+  white-space: nowrap;
+}
+
+.raid-crate-drop-token {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+/* News Modal & Reaction Bar */
+.news-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 640px;
+  max-height: 90dvh;
+  overflow: hidden;
+  border-radius: 16px;
+  background-color: #fffdf7;
+}
+
+.news-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  padding: 18px 20px 22px;
+}
+
+.news-admin-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 3px solid #000000;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+}
+
+.news-composer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.news-composer-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 2px solid #000000;
+  border-radius: 999px;
+  background-color: #fef08a;
+  color: #78350f;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.news-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.news-title-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border: 2.5px solid #000000;
+  border-radius: 10px;
+  background-color: #ffffff;
+  color: #0f172a;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.news-composer-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.news-post-btn {
+  min-height: 44px;
+  padding: 8px 18px;
+  font-size: 15px;
+}
+
+.news-posts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.news-empty-card {
+  padding: 26px 16px;
+  border: 2.5px dashed #94a3b8;
+  border-radius: 14px;
+  background-color: #f8fafc;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 800;
+  color: #64748b;
+}
+
+.news-post-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 3px solid #000000;
+  border-radius: 14px;
+  background-color: #ffffff;
+  box-shadow: 0 4px 0 #000000;
+}
+
+.news-post-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.news-post-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 900;
+  color: #0f172a;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.news-post-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #475569;
+}
+
+.news-post-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #0c4a6e;
+  font-weight: 900;
+}
+
+.news-post-body {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: #1e293b;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.news-reactions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 2px dashed #cbd5e1;
+}
+
+.news-reaction-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 2px solid #000000;
+  border-radius: 10px;
+  background-color: #f8fafc;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #000000;
+  transition: transform 80ms ease, background-color 120ms ease;
+}
+
+.news-reaction-btn:hover {
+  background-color: #f1f5f9;
+}
+
+.news-reaction-btn:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 #000000;
+}
+
+.news-reaction-btn.is-active {
+  background-color: #fef08a;
+  color: #78350f;
+  outline: 2px solid #f59e0b;
+}
+
+.news-reaction-count {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.news-delete-btn {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  font-size: 12px;
+  background-color: #fee2e2;
+  color: #991b1b;
+}
+
+@media (max-width: 900px) {
+  .raid-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .raid-reward-tiers-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .raid-boss-art {
+    width: 124px;
+    height: 124px;
+  }
+
+  .news-body {
+    padding: 14px;
+  }
+}
+

@@ -56,6 +56,35 @@ import {
   isTradeBlockedForSender,
   addMuteTradeSender,
 } from './lib/tradeHelpers.js';
+import {
+  RAID_BOSS_ID,
+  RAID_BOSS_MAX_HP,
+  RAID_ENTRY_SCOPE,
+  RAID_SCOPE,
+  RAID_TOP_RANK_LIMIT,
+  computeUnclaimedRaidRewards,
+  createDefaultRaidBossState,
+  getJstRaidHourKey,
+  isValidRaidHourKey,
+  normalizeRaidBossDoc,
+  normalizeRaidEntryDoc,
+  rankRaidLeaderboard,
+  sanitizeRaidTokenId,
+} from './lib/raidHelpers.js';
+import {
+  NEWS_BODY_MAX,
+  NEWS_REACTIONS,
+  NEWS_SCOPE,
+  NEWS_TITLE_MAX,
+  aggregateNewsReactionsForPosts,
+  isValidNewsReactionType,
+  normalizeNewsPostDoc,
+  normalizeNewsReactionDoc,
+  sanitizeNewsBody,
+  sanitizeNewsTitle,
+  sanitizeNewsTokenId,
+  sortNewsPostsDesc,
+} from './lib/newsHelpers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -70,6 +99,10 @@ const QUOTAS_FILE = path.join(DATA_DIR, 'quotas.json');
 const ADMINS_FILE = path.join(DATA_DIR, 'admins.json');
 const PRESENCE_FILE = path.join(DATA_DIR, 'presence.json');
 const ENDLESS_SCORES_FILE = path.join(DATA_DIR, 'endlessScores.json');
+const RAID_BOSSES_FILE = path.join(DATA_DIR, 'raidBosses.json');
+const RAID_ENTRIES_FILE = path.join(DATA_DIR, 'raidEntries.json');
+const NEWS_POSTS_FILE = path.join(DATA_DIR, 'newsPosts.json');
+const NEWS_REACTIONS_FILE = path.join(DATA_DIR, 'newsReactions.json');
 
 const ADMIN_SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 const VISITOR_COOKIE_TTL_MS = 365 * 24 * 60 * 60 * 1000;
@@ -78,6 +111,8 @@ const CODE_LOCKOUT_MS = 15 * 60 * 1000;
 const FIRESTORE_CACHE_TTL_MS = 15000;
 const PRESENCE_CACHE_TTL_MS = 30000;
 const ENDLESS_CACHE_TTL_MS = 30000;
+const RAID_CACHE_TTL_MS = 5000;
+const NEWS_CACHE_TTL_MS = 10000;
 
 // Server-gated Firestore capability keys matching firestore.rules
 const FIRESTORE_SERVER_AUTH =
@@ -107,6 +142,8 @@ let adminsCache = { fetchedAt: 0, map: null };
 let quotasCache = { fetchedAt: 0, map: null };
 let presenceCache = { fetchedAt: 0, map: null };
 let endlessScoresCache = { fetchedAt: 0, map: null };
+let raidCache = { fetchedAt: 0, bosses: null, entries: null };
+let newsCache = { fetchedAt: 0, posts: null, reactions: null };
 
 function loadOrCreateServerSecret() {
   try {
@@ -2634,6 +2671,640 @@ app.post('/api/endless/remove', async (req, res) => {
   res.json({
     ok: true,
     scoreId,
+    firestoreSynced,
+  });
+});
+
+// =========================================================================
+// Hourly Global Raid Boss & Damage Ranking API
+// =========================================================================
+async function loadRaidStateMaps(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && raidCache.bosses && raidCache.entries && now - raidCache.fetchedAt < RAID_CACHE_TTL_MS) {
+    return { bosses: raidCache.bosses, entries: raidCache.entries };
+  }
+
+  const localBosses = readJsonObject(RAID_BOSSES_FILE);
+  const localEntries = readJsonObject(RAID_ENTRIES_FILE);
+  if (!firestoreDb) {
+    return { bosses: localBosses, entries: localEntries };
+  }
+
+  try {
+    const [bossDocs, entryDocs] = await Promise.all([
+      firestoreDb.queryEq('raidBosses', 'raidScope', RAID_SCOPE),
+      firestoreDb.queryEq('raidEntries', 'raidScope', RAID_ENTRY_SCOPE),
+    ]);
+    const mergedBosses = {};
+    const fsBossKeys = new Set();
+    for (const d of bossDocs) {
+      const norm = normalizeRaidBossDoc(d.id, d.data);
+      if (isValidRaidHourKey(norm.hourKey)) {
+        fsBossKeys.add(norm.hourKey);
+        const prev = localBosses[norm.hourKey];
+        if (!prev || norm.hp <= (Number(prev.hp) ?? RAID_BOSS_MAX_HP)) {
+          mergedBosses[norm.hourKey] = { ...norm, existsInFirestore: true };
+        } else {
+          mergedBosses[norm.hourKey] = { ...prev, existsInFirestore: true };
+        }
+      }
+    }
+    for (const [k, prev] of Object.entries(localBosses)) {
+      if (!fsBossKeys.has(k) && prev && isValidRaidHourKey(k) && !prev.existsInFirestore) {
+        mergedBosses[k] = prev;
+      }
+    }
+
+    const mergedEntries = {};
+    const fsEntryKeys = new Set();
+    for (const d of entryDocs) {
+      const norm = normalizeRaidEntryDoc(d.id, d.data);
+      if (norm.id && norm.hourKey && norm.visitorId) {
+        fsEntryKeys.add(norm.id);
+        const prev = localEntries[norm.id];
+        if (!prev || norm.damage >= (Number(prev.damage) || 0) || norm.claimed) {
+          mergedEntries[norm.id] = { ...norm, existsInFirestore: true };
+        } else {
+          mergedEntries[norm.id] = { ...prev, claimed: Boolean(prev.claimed || norm.claimed), existsInFirestore: true };
+        }
+      }
+    }
+    for (const [k, prev] of Object.entries(localEntries)) {
+      if (!fsEntryKeys.has(k) && prev && prev.hourKey && prev.visitorId && !prev.existsInFirestore) {
+        mergedEntries[k] = prev;
+      }
+    }
+
+    raidCache = { fetchedAt: now, bosses: mergedBosses, entries: mergedEntries };
+    writeJsonAtomic(RAID_BOSSES_FILE, mergedBosses);
+    writeJsonAtomic(RAID_ENTRIES_FILE, mergedEntries);
+    return { bosses: mergedBosses, entries: mergedEntries };
+  } catch (err) {
+    console.warn('Firestore raid state read fallback to local cache:', err?.message || err);
+    return {
+      bosses: raidCache.bosses || localBosses,
+      entries: raidCache.entries || localEntries,
+    };
+  }
+}
+
+app.get('/api/raid/state', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const { visitorId: cookieVisitorId } = getOrIssueVisitor(req, res);
+  const nowMs = Date.now();
+  const currentHourKey = getJstRaidHourKey(nowMs);
+  const reqHourKey = typeof req.query.hourKey === 'string' && isValidRaidHourKey(req.query.hourKey.trim())
+    ? req.query.hourKey.trim()
+    : currentHourKey;
+  const resolvedVisitorId = resolvePresenceDocId(
+    typeof req.query.visitorId === 'string' ? req.query.visitorId : '',
+    cookieVisitorId
+  );
+
+  const { bosses, entries } = await loadRaidStateMaps(false);
+  const rawBoss = bosses[reqHourKey];
+  const boss = rawBoss ? normalizeRaidBossDoc(reqHourKey, rawBoss) : createDefaultRaidBossState(reqHourKey);
+  const hourEntries = Object.values(entries)
+    .filter((e) => e && e.hourKey === reqHourKey)
+    .map((e) => normalizeRaidEntryDoc(e.id, e));
+  const leaderboard = rankRaidLeaderboard(hourEntries, RAID_TOP_RANK_LIMIT);
+  const fullRanked = rankRaidLeaderboard(hourEntries, Math.max(RAID_TOP_RANK_LIMIT, hourEntries.length));
+  const myRanked = resolvedVisitorId
+    ? fullRanked.find((e) => e.visitorId === resolvedVisitorId) || null
+    : null;
+  const unclaimedRewards = resolvedVisitorId
+    ? computeUnclaimedRaidRewards(bosses, Object.values(entries), resolvedVisitorId, currentHourKey)
+    : [];
+
+  res.json({
+    ok: true,
+    serverNowMs: nowMs,
+    currentHourKey,
+    hourKey: reqHourKey,
+    boss,
+    leaderboard,
+    myEntry: myRanked,
+    unclaimedRewards,
+  });
+});
+
+app.post('/api/raid/damage', async (req, res) => {
+  const { visitorId: cookieVisitorId, visitorKey } = getOrIssueVisitor(req, res);
+  const body = req.body || {};
+  const nowMs = Date.now();
+  const currentHourKey = getJstRaidHourKey(nowMs);
+  const reqHourKey = typeof body.hourKey === 'string' && isValidRaidHourKey(body.hourKey.trim())
+    ? body.hourKey.trim()
+    : currentHourKey;
+
+  if (reqHourKey !== currentHourKey) {
+    res.status(409).json({
+      ok: false,
+      hourRotated: true,
+      currentHourKey,
+      error: 'レイドの集計時間が切り替わりました。',
+    });
+    return;
+  }
+
+  const rawDelta = Math.floor(Number(body.damageDelta) || 0);
+  if (rawDelta < 1 || rawDelta > RAID_BOSS_MAX_HP) {
+    res.status(400).json({ ok: false, error: 'ダメージ値が不正です。' });
+    return;
+  }
+
+  const visitorId = sanitizeRaidTokenId(resolvePresenceDocId(body.visitorId, cookieVisitorId));
+  if (!visitorId) {
+    res.status(400).json({ ok: false, error: 'プレイヤーIDが不正です。' });
+    return;
+  }
+
+  const username = sanitizePresenceUsername(body.username);
+  const adminMatch = await getValidAdminPayloadAsync(req);
+  const isAdminVerified = Boolean(adminMatch && adminMatch.payload?.vid);
+
+  const { bosses, entries } = await loadRaidStateMaps(true);
+  const existingBossRaw = bosses[reqHourKey];
+  const currentBoss = existingBossRaw
+    ? normalizeRaidBossDoc(reqHourKey, existingBossRaw)
+    : createDefaultRaidBossState(reqHourKey);
+  const entryId = `${reqHourKey}_${visitorId}`;
+  const existingEntryRaw = entries[entryId];
+  const existingEntry = existingEntryRaw ? normalizeRaidEntryDoc(entryId, existingEntryRaw) : null;
+
+  if (currentBoss.status === 'cleared' || currentBoss.hp <= 0) {
+    const hourEntries = Object.values(entries)
+      .filter((e) => e && e.hourKey === reqHourKey)
+      .map((e) => normalizeRaidEntryDoc(e.id, e));
+    res.json({
+      ok: true,
+      serverNowMs: nowMs,
+      visitorKey,
+      alreadyCleared: true,
+      dealt: 0,
+      boss: currentBoss,
+      leaderboard: rankRaidLeaderboard(hourEntries, RAID_TOP_RANK_LIMIT),
+      myEntry: existingEntry,
+      firestoreSynced: true,
+    });
+    return;
+  }
+
+  const actualDealt = Math.max(0, Math.min(currentBoss.hp, rawDelta));
+  const nextHp = Math.max(0, currentBoss.hp - actualDealt);
+  const nextStatus = nextHp <= 0 ? 'cleared' : 'active';
+  const nextClearedAtMs = nextStatus === 'cleared' ? (currentBoss.clearedAtMs || nowMs) : 0;
+  const nextTotalDamage = RAID_BOSS_MAX_HP - nextHp;
+  const nextEntryDamage = Math.min(RAID_BOSS_MAX_HP, (existingEntry?.damage || 0) + actualDealt);
+
+  const nextBossDoc = {
+    hourKey: reqHourKey,
+    bossId: RAID_BOSS_ID,
+    maxHp: RAID_BOSS_MAX_HP,
+    hp: nextHp,
+    status: nextStatus,
+    totalDamageDealt: nextTotalDamage,
+    clearedAtMs: nextClearedAtMs,
+    raidScope: RAID_SCOPE,
+    serverAuth: FIRESTORE_SERVER_AUTH,
+    updatedAt: serverTimestamp(),
+  };
+  const nextEntryDoc = {
+    entryId,
+    hourKey: reqHourKey,
+    visitorId,
+    username,
+    isAdminVerified,
+    damage: nextEntryDamage,
+    claimed: Boolean(existingEntry?.claimed),
+    raidScope: RAID_ENTRY_SCOPE,
+    serverAuth: FIRESTORE_SERVER_AUTH,
+    updatedAt: serverTimestamp(),
+  };
+
+  let firestoreSynced = false;
+  if (firestoreDb) {
+    try {
+      const batch = firestoreDb.writeBatch();
+      if (existingBossRaw?.existsInFirestore) {
+        batch.update('raidBosses', reqHourKey, {
+          hp: nextHp,
+          status: nextStatus,
+          totalDamageDealt: nextTotalDamage,
+          clearedAtMs: nextClearedAtMs,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.set('raidBosses', reqHourKey, nextBossDoc);
+      }
+
+      if (existingEntryRaw?.existsInFirestore) {
+        batch.update('raidEntries', entryId, {
+          username,
+          isAdminVerified,
+          damage: nextEntryDamage,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.set('raidEntries', entryId, nextEntryDoc);
+      }
+
+      await batch.commit();
+      firestoreSynced = true;
+    } catch (err) {
+      console.error('Failed to persist raid damage in Firestore:', err);
+    }
+  }
+
+  const localBosses = readJsonObject(RAID_BOSSES_FILE);
+  const savedBoss = {
+    ...normalizeRaidBossDoc(reqHourKey, { ...nextBossDoc, updatedAtMs: nowMs }),
+    existsInFirestore: Boolean(existingBossRaw?.existsInFirestore || firestoreSynced),
+  };
+  localBosses[reqHourKey] = savedBoss;
+  writeJsonAtomic(RAID_BOSSES_FILE, localBosses);
+
+  const localEntries = readJsonObject(RAID_ENTRIES_FILE);
+  const savedEntry = {
+    ...normalizeRaidEntryDoc(entryId, { ...nextEntryDoc, updatedAtMs: nowMs }),
+    existsInFirestore: Boolean(existingEntryRaw?.existsInFirestore || firestoreSynced),
+  };
+  localEntries[entryId] = savedEntry;
+  writeJsonAtomic(RAID_ENTRIES_FILE, localEntries);
+
+  raidCache = {
+    fetchedAt: nowMs,
+    bosses: { ...bosses, [reqHourKey]: savedBoss },
+    entries: { ...entries, [entryId]: savedEntry },
+  };
+
+  const hourEntries = Object.values(raidCache.entries)
+    .filter((e) => e && e.hourKey === reqHourKey)
+    .map((e) => normalizeRaidEntryDoc(e.id, e));
+  const leaderboard = rankRaidLeaderboard(hourEntries, RAID_TOP_RANK_LIMIT);
+  const fullRanked = rankRaidLeaderboard(hourEntries, Math.max(RAID_TOP_RANK_LIMIT, hourEntries.length));
+  const myRanked = fullRanked.find((e) => e.visitorId === visitorId) || savedEntry;
+
+  res.json({
+    ok: true,
+    serverNowMs: nowMs,
+    visitorKey,
+    dealt: actualDealt,
+    alreadyCleared: false,
+    boss: savedBoss,
+    leaderboard,
+    myEntry: myRanked,
+    firestoreSynced,
+  });
+});
+
+app.post('/api/raid/claim', async (req, res) => {
+  const { visitorId: cookieVisitorId } = getOrIssueVisitor(req, res);
+  const body = req.body || {};
+  const hourKey = typeof body.hourKey === 'string' && isValidRaidHourKey(body.hourKey.trim())
+    ? body.hourKey.trim()
+    : '';
+  const visitorId = sanitizeRaidTokenId(resolvePresenceDocId(body.visitorId, cookieVisitorId));
+
+  if (!hourKey || !visitorId) {
+    res.status(400).json({ ok: false, error: '受け取り対象が不正です。' });
+    return;
+  }
+
+  const { bosses, entries } = await loadRaidStateMaps(true);
+  const boss = bosses[hourKey] ? normalizeRaidBossDoc(hourKey, bosses[hourKey]) : null;
+  if (!boss || (boss.status !== 'cleared' && boss.hp > 0)) {
+    res.status(400).json({ ok: false, error: 'まだボスが討伐されていません。' });
+    return;
+  }
+
+  const entryId = `${hourKey}_${visitorId}`;
+  const entryRaw = entries[entryId];
+  const entry = entryRaw ? normalizeRaidEntryDoc(entryId, entryRaw) : null;
+  if (!entry || entry.damage <= 0) {
+    res.status(404).json({ ok: false, error: 'レイド参加記録が見つかりません。' });
+    return;
+  }
+  if (entry.claimed) {
+    res.status(409).json({ ok: false, alreadyClaimed: true, error: 'すでに報酬を受け取り済みです。' });
+    return;
+  }
+
+  const hourEntries = Object.values(entries)
+    .filter((e) => e && e.hourKey === hourKey)
+    .map((e) => normalizeRaidEntryDoc(e.id, e));
+  const ranked = rankRaidLeaderboard(hourEntries, RAID_TOP_RANK_LIMIT);
+  const mine = ranked.find((r) => r.visitorId === visitorId);
+  const cratesCount = mine ? calculateRaidRewardCrates(mine.rank) : 0;
+  if (!mine || cratesCount <= 0) {
+    res.status(403).json({ ok: false, error: 'Top 10入賞対象外です。' });
+    return;
+  }
+
+  let firestoreSynced = false;
+  if (firestoreDb) {
+    try {
+      await firestoreDb.updateDoc('raidEntries', entryId, {
+        claimed: true,
+        updatedAt: serverTimestamp(),
+      });
+      firestoreSynced = true;
+    } catch (err) {
+      console.error('Failed to mark raid reward claimed in Firestore:', err);
+    }
+  }
+
+  const localEntries = readJsonObject(RAID_ENTRIES_FILE);
+  if (localEntries[entryId]) {
+    localEntries[entryId].claimed = true;
+    writeJsonAtomic(RAID_ENTRIES_FILE, localEntries);
+  }
+  if (raidCache.entries && raidCache.entries[entryId]) {
+    raidCache.entries[entryId].claimed = true;
+  }
+
+  res.json({
+    ok: true,
+    hourKey,
+    entryId,
+    rank: mine.rank,
+    cratesCount,
+    firestoreSynced,
+  });
+});
+
+// =========================================================================
+// News Announcements & Emoji Reactions API
+// =========================================================================
+async function loadNewsMaps(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && newsCache.posts && newsCache.reactions && now - newsCache.fetchedAt < NEWS_CACHE_TTL_MS) {
+    return { posts: newsCache.posts, reactions: newsCache.reactions };
+  }
+
+  const localPosts = readJsonObject(NEWS_POSTS_FILE);
+  const localReactions = readJsonObject(NEWS_REACTIONS_FILE);
+  if (!firestoreDb) {
+    return { posts: localPosts, reactions: localReactions };
+  }
+
+  try {
+    const [postDocs, reactionDocs] = await Promise.all([
+      firestoreDb.queryEq('newsPosts', 'newsScope', NEWS_SCOPE),
+      firestoreDb.queryEq('newsReactions', 'reactionScope', 'public_news_reaction'),
+    ]);
+    const mergedPosts = {};
+    const fsPostIds = new Set();
+    for (const d of postDocs) {
+      const norm = normalizeNewsPostDoc(d.id, d.data);
+      if (norm.postId && !norm.deleted && norm.newsScope === NEWS_SCOPE) {
+        fsPostIds.add(norm.postId);
+        mergedPosts[norm.postId] = { ...norm, existsInFirestore: true };
+      }
+    }
+    for (const [k, prev] of Object.entries(localPosts)) {
+      if (!fsPostIds.has(k) && prev && !prev.deleted && !prev.existsInFirestore) {
+        mergedPosts[k] = prev;
+      }
+    }
+
+    const mergedReactions = {};
+    const fsReactIds = new Set();
+    for (const d of reactionDocs) {
+      const norm = normalizeNewsReactionDoc(d.id, d.data);
+      if (norm.reactionId && norm.postId && norm.visitorId) {
+        fsReactIds.add(norm.reactionId);
+        mergedReactions[norm.reactionId] = { ...norm, existsInFirestore: true };
+      }
+    }
+    for (const [k, prev] of Object.entries(localReactions)) {
+      if (!fsReactIds.has(k) && prev && !prev.existsInFirestore) {
+        mergedReactions[k] = prev;
+      }
+    }
+
+    newsCache = { fetchedAt: now, posts: mergedPosts, reactions: mergedReactions };
+    writeJsonAtomic(NEWS_POSTS_FILE, mergedPosts);
+    writeJsonAtomic(NEWS_REACTIONS_FILE, mergedReactions);
+    return { posts: mergedPosts, reactions: mergedReactions };
+  } catch (err) {
+    console.warn('Firestore news read fallback to local cache:', err?.message || err);
+    return {
+      posts: newsCache.posts || localPosts,
+      reactions: newsCache.reactions || localReactions,
+    };
+  }
+}
+
+app.get('/api/news', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const { visitorId: cookieVisitorId } = getOrIssueVisitor(req, res);
+  const resolvedVisitorId = sanitizeNewsTokenId(
+    resolvePresenceDocId(typeof req.query.visitorId === 'string' ? req.query.visitorId : '', cookieVisitorId)
+  );
+  const { posts, reactions } = await loadNewsMaps(false);
+  const sortedPosts = sortNewsPostsDesc(Object.values(posts));
+  const reactionSummary = aggregateNewsReactionsForPosts(
+    sortedPosts,
+    Object.values(reactions),
+    resolvedVisitorId
+  );
+
+  res.json({
+    ok: true,
+    serverNowMs: Date.now(),
+    posts: sortedPosts,
+    reactionSummary,
+  });
+});
+
+app.post('/api/news/post', async (req, res) => {
+  const adminMatch = await getValidAdminPayloadAsync(req);
+  if (!adminMatch || !adminMatch.payload?.vid) {
+    res.status(403).json({ ok: false, error: 'ニュース投稿には管理者認証が必要です。' });
+    return;
+  }
+
+  const body = req.body || {};
+  const title = sanitizeNewsTitle(body.title);
+  const content = sanitizeNewsBody(body.content ?? body.body);
+  if (!title || title.length > NEWS_TITLE_MAX) {
+    res.status(400).json({ ok: false, error: `タイトルを1〜${NEWS_TITLE_MAX}文字で入力してください。` });
+    return;
+  }
+  if (!content || content.length > NEWS_BODY_MAX) {
+    res.status(400).json({ ok: false, error: `本文を1〜${NEWS_BODY_MAX}文字で入力してください。` });
+    return;
+  }
+
+  const nowMs = Date.now();
+  const postId = `news_${nowMs}_${crypto.randomBytes(4).toString('hex')}`;
+  const authorVisitorId = sanitizeNewsTokenId(adminMatch.payload.vid);
+  const authorName = sanitizePresenceUsername(body.authorName || '運営者');
+
+  const docData = {
+    postId,
+    authorVisitorId,
+    authorName,
+    isAdminVerified: true,
+    title,
+    content,
+    deleted: false,
+    newsScope: NEWS_SCOPE,
+    createdAtMs: nowMs,
+    serverAuth: FIRESTORE_SERVER_AUTH,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  let firestoreSynced = false;
+  if (firestoreDb) {
+    try {
+      await ensureAdminRegisteredInFirestore(authorVisitorId, authorName);
+      await firestoreDb.setDoc('newsPosts', postId, docData);
+      firestoreSynced = true;
+    } catch (err) {
+      console.error('Failed to publish news post in Firestore:', err);
+    }
+  }
+
+  const localPosts = readJsonObject(NEWS_POSTS_FILE);
+  const savedPost = {
+    ...normalizeNewsPostDoc(postId, { ...docData, updatedAtMs: nowMs }),
+    existsInFirestore: firestoreSynced,
+  };
+  localPosts[postId] = savedPost;
+  writeJsonAtomic(NEWS_POSTS_FILE, localPosts);
+  if (newsCache.posts) {
+    newsCache.posts[postId] = savedPost;
+  }
+
+  res.json({
+    ok: true,
+    post: savedPost,
+    firestoreSynced,
+  });
+});
+
+app.post('/api/news/delete', async (req, res) => {
+  const adminMatch = await getValidAdminPayloadAsync(req);
+  if (!adminMatch || !adminMatch.payload?.vid) {
+    res.status(403).json({ ok: false, error: 'ニュース削除には管理者認証が必要です。' });
+    return;
+  }
+
+  const postId = sanitizeNewsTokenId(req.body?.postId);
+  if (!postId) {
+    res.status(400).json({ ok: false, error: 'ニュースIDが不正です。' });
+    return;
+  }
+
+  let firestoreSynced = false;
+  if (firestoreDb) {
+    try {
+      await firestoreDb.updateDoc('newsPosts', postId, {
+        deleted: true,
+        newsScope: 'deleted_news',
+        updatedAt: serverTimestamp(),
+      });
+      firestoreSynced = true;
+    } catch (err) {
+      console.warn('Failed to soft-delete news post in Firestore:', err?.message || err);
+    }
+  }
+
+  const localPosts = readJsonObject(NEWS_POSTS_FILE);
+  if (localPosts[postId]) {
+    delete localPosts[postId];
+    writeJsonAtomic(NEWS_POSTS_FILE, localPosts);
+  }
+  if (newsCache.posts && newsCache.posts[postId]) {
+    delete newsCache.posts[postId];
+  }
+
+  res.json({
+    ok: true,
+    postId,
+    firestoreSynced,
+  });
+});
+
+app.post('/api/news/react', async (req, res) => {
+  const { visitorId: cookieVisitorId, visitorKey } = getOrIssueVisitor(req, res);
+  const body = req.body || {};
+  const postId = sanitizeNewsTokenId(body.postId);
+  const reactionType = typeof body.reactionType === 'string' ? body.reactionType.trim() : '';
+  const visitorId = sanitizeNewsTokenId(resolvePresenceDocId(body.visitorId, cookieVisitorId));
+
+  if (!postId || !visitorId || !isValidNewsReactionType(reactionType, true)) {
+    res.status(400).json({ ok: false, error: 'リアクション指定が不正です。' });
+    return;
+  }
+
+  const { posts, reactions } = await loadNewsMaps(false);
+  const targetPost = posts[postId];
+  if (!targetPost || targetPost.deleted || targetPost.newsScope !== NEWS_SCOPE) {
+    res.status(404).json({ ok: false, error: '対象のニュースが見つかりません。' });
+    return;
+  }
+
+  const nowMs = Date.now();
+  const reactionId = `${postId}_${visitorId}`;
+  const existing = reactions[reactionId];
+  const docData = {
+    reactionId,
+    postId,
+    visitorId,
+    reactionType,
+    reactionScope: 'public_news_reaction',
+    serverAuth: FIRESTORE_SERVER_AUTH,
+    updatedAt: serverTimestamp(),
+  };
+
+  let firestoreSynced = false;
+  if (firestoreDb) {
+    try {
+      if (existing?.existsInFirestore) {
+        await firestoreDb.updateDoc('newsReactions', reactionId, {
+          reactionType,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await firestoreDb.setDoc('newsReactions', reactionId, docData);
+      }
+      firestoreSynced = true;
+    } catch (err) {
+      console.error('Failed to save news reaction in Firestore:', err);
+    }
+  }
+
+  const localReactions = readJsonObject(NEWS_REACTIONS_FILE);
+  const savedReaction = {
+    ...normalizeNewsReactionDoc(reactionId, { ...docData, updatedAtMs: nowMs }),
+    existsInFirestore: Boolean(existing?.existsInFirestore || firestoreSynced),
+  };
+  localReactions[reactionId] = savedReaction;
+  writeJsonAtomic(NEWS_REACTIONS_FILE, localReactions);
+  if (newsCache.reactions) {
+    newsCache.reactions[reactionId] = savedReaction;
+  }
+
+  const sortedPosts = sortNewsPostsDesc(Object.values(posts));
+  const summaryMap = aggregateNewsReactionsForPosts(
+    sortedPosts,
+    Object.values({ ...reactions, [reactionId]: savedReaction }),
+    visitorId
+  );
+
+  res.json({
+    ok: true,
+    visitorKey,
+    postId,
+    reactionType,
+    summary: summaryMap[postId] || {
+      counts: Object.fromEntries(NEWS_REACTIONS.map((k) => [k, 0])),
+      myReaction: reactionType,
+    },
     firestoreSynced,
   });
 });
