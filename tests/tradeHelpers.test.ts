@@ -41,18 +41,18 @@ function makeProfile(overrides = {}) {
   };
 }
 
-test('validateMarketPrice enforces rarity-based minimum prices (500 / 10k / 100k / 250k / 800k)', () => {
+test('validateMarketPrice enforces rarity-based minimum prices (500 / 10k / 50k / 100k)', () => {
   assert.equal(getMinMarketPrice('common'), 500);
   assert.equal(getMinMarketPrice('uncommon'), 500);
   assert.equal(getMinMarketPrice('rare'), 500);
   assert.equal(getMinMarketPrice('super_rare'), 10000);
+  assert.equal(getMinMarketPrice('legend'), 10000);
+  assert.equal(getMinMarketPrice('mythic'), 50000);
   assert.equal(getMinMarketPrice('unique'), 100000);
-  assert.equal(getMinMarketPrice('legend'), 250000);
-  assert.equal(getMinMarketPrice('mythic'), 800000);
   assert.equal(getMinMarketPrice('crate', 'crate'), 500);
   assert.equal(RARITY_MIN_MARKET_PRICE.super_rare, 10000);
-  assert.equal(RARITY_MIN_MARKET_PRICE.legend, 250000);
-  assert.equal(RARITY_MIN_MARKET_PRICE.mythic, 800000);
+  assert.equal(RARITY_MIN_MARKET_PRICE.legend, 10000);
+  assert.equal(RARITY_MIN_MARKET_PRICE.mythic, 50000);
   assert.equal(RARITY_MIN_MARKET_PRICE.unique, 100000);
 
   assert.equal(validateMarketPrice(499, 'common').valid, false);
@@ -67,19 +67,42 @@ test('validateMarketPrice enforces rarity-based minimum prices (500 / 10k / 100k
   // Rarity minimums
   assert.equal(validateMarketPrice(9999, 'super_rare').valid, false);
   assert.equal(validateMarketPrice(10000, 'super_rare').valid, true);
+  assert.equal(validateMarketPrice(9999, 'legend').valid, false);
+  assert.equal(validateMarketPrice(10000, 'legend').valid, true);
+  assert.equal(validateMarketPrice(49999, 'mythic').valid, false);
+  assert.equal(validateMarketPrice(50000, 'mythic').valid, true);
   assert.equal(validateMarketPrice(99999, 'unique').valid, false);
   assert.equal(validateMarketPrice(100000, 'unique').valid, true);
-  assert.equal(validateMarketPrice(249999, 'legend').valid, false);
-  assert.equal(validateMarketPrice(250000, 'legend').valid, true);
-  assert.equal(validateMarketPrice(799999, 'mythic').valid, false);
-  assert.equal(validateMarketPrice(800000, 'mythic').valid, true);
 });
 
-test('validateBallForMarketSale enforces max 5 active listings, non-cloned, ownership, rarity price mins, and last ball guard', () => {
+test('validateBallForMarketSale enforces max 5 active listings, non-cloned, ownership, rarity price mins, 4+ copies for Legend/Mythic, and last ball guard', () => {
   const seller = makeProfile({
-    ownedBalls: ['sponge_ball', 'rubber_ball', 'magician_ball', 'christmas_tree_ball', 'sponge_ball__clone'],
-    ballCounts: { sponge_ball: 2, rubber_ball: 1, magician_ball: 1, christmas_tree_ball: 1, sponge_ball__clone: 1 },
-    ballLevels: { sponge_ball: 5, rubber_ball: 2, magician_ball: 4, christmas_tree_ball: 1 },
+    ownedBalls: [
+      'sponge_ball',
+      'rubber_ball',
+      'magician_ball',
+      'iron_ball',
+      'yellow_laser_ball',
+      'christmas_tree_ball',
+      'sponge_ball__clone',
+    ],
+    ballCounts: {
+      sponge_ball: 2,
+      rubber_ball: 1,
+      magician_ball: 1,
+      iron_ball: 2,
+      yellow_laser_ball: 2,
+      christmas_tree_ball: 3,
+      sponge_ball__clone: 1,
+    },
+    ballLevels: {
+      sponge_ball: 5,
+      rubber_ball: 2,
+      magician_ball: 4,
+      iron_ball: 3,
+      iron_ball: 2,
+      christmas_tree_ball: 1,
+    },
   });
 
   // Cloned ball rejected
@@ -98,9 +121,32 @@ test('validateBallForMarketSale enforces max 5 active listings, non-cloned, owne
   assert.equal(validateBallForMarketSale('magician_ball', seller, 0, 9500, BALL_CATALOG).valid, false);
   assert.equal(validateBallForMarketSale('magician_ball', seller, 0, 10000, BALL_CATALOG).valid, true);
 
-  // Mythic (christmas_tree_ball) requires 800,000+
-  assert.equal(validateBallForMarketSale('christmas_tree_ball', seller, 0, 500000, BALL_CATALOG).valid, false);
-  assert.equal(validateBallForMarketSale('christmas_tree_ball', seller, 0, 800000, BALL_CATALOG).valid, true);
+  // Legend (iron_ball) requires 4+ total Legend copies AND 10,000+ coins (seller has 2+2=4 legends!)
+  assert.equal(validateBallForMarketSale('iron_ball', seller, 0, 9999, BALL_CATALOG).valid, false);
+  assert.equal(validateBallForMarketSale('iron_ball', seller, 0, 10000, BALL_CATALOG).valid, true);
+
+  // Legend with <4 copies rejected
+  const lowLegendSeller = makeProfile({
+    ownedBalls: ['sponge_ball', 'iron_ball'],
+    ballCounts: { sponge_ball: 2, iron_ball: 3 },
+  });
+  const lowLegendRes = validateBallForMarketSale('iron_ball', lowLegendSeller, 0, 10000, BALL_CATALOG);
+  assert.equal(lowLegendRes.valid, false);
+  assert.equal(lowLegendRes.reason, 'rarity_count_low');
+  assert.equal(lowLegendRes.requiredCount, 4);
+
+  // Mythic (christmas_tree_ball) with 3 copies rejected (<4)
+  const lowMythicRes = validateBallForMarketSale('christmas_tree_ball', seller, 0, 50000, BALL_CATALOG);
+  assert.equal(lowMythicRes.valid, false);
+  assert.equal(lowMythicRes.reason, 'rarity_count_low');
+
+  // Mythic with 4+ copies & 50,000+ coins accepted, <50,000 rejected
+  const richMythicSeller = makeProfile({
+    ownedBalls: ['sponge_ball', 'christmas_tree_ball'],
+    ballCounts: { sponge_ball: 2, christmas_tree_ball: 4 },
+  });
+  assert.equal(validateBallForMarketSale('christmas_tree_ball', richMythicSeller, 0, 49999, BALL_CATALOG).valid, false);
+  assert.equal(validateBallForMarketSale('christmas_tree_ball', richMythicSeller, 0, 50000, BALL_CATALOG).valid, true);
 
   // Last remaining single ball rejected
   const loneSeller = makeProfile({
@@ -205,6 +251,36 @@ test('Offline Plaza enforces 10+ copies of rarity to buy balls, with NO limit on
   assert.equal(uniqueRes.ok, true);
   assert.equal(uniqueRes.nextProfile.coins, 50000);
   assert.ok(uniqueRes.nextProfile.ownedBalls.includes('titan_drill_ball'));
+
+  // Legend & Mythic purchase require 4+ copies of that rarity (3 blocked, 4 allowed)
+  const legendListing = {
+    listingId: 'mk_leg_buy',
+    itemType: 'ball',
+    sellerVisitorId: 'seller_v1',
+    ballId: 'iron_ball',
+    ballLevel: 1,
+    ballRarity: 'legend',
+    priceCoins: 10000,
+    status: 'active',
+  };
+  const buyerWith3Legends = makeProfile({
+    coins: 50000,
+    ownedBalls: ['sponge_ball', 'iron_ball'],
+    ballCounts: { sponge_ball: 1, iron_ball: 3 },
+  });
+  const legLow = canBuyerPurchaseMarketListing(buyerWith3Legends, legendListing, 'buyer_v2', BALL_CATALOG);
+  assert.equal(legLow.ok, false);
+  assert.equal(legLow.reason, 'rarity_count_low');
+  assert.equal(legLow.requiredCount, 4);
+
+  const buyerWith4Legends = makeProfile({
+    coins: 50000,
+    ownedBalls: ['sponge_ball', 'iron_ball'],
+    ballCounts: { sponge_ball: 1, iron_ball: 4 },
+  });
+  const legOk = applyMarketPurchaseForBuyer(buyerWith4Legends, legendListing, 'buyer_v2', BALL_CATALOG);
+  assert.equal(legOk.ok, true);
+  assert.equal(legOk.nextProfile.coins, 40000);
 });
 
 test('Crate selling, cancelling, and purchasing work cleanly in Offline Plaza without rarity limit', () => {
@@ -256,7 +332,7 @@ test('filterAndSortMarketListings filters by rarity (including crate) & price ra
   const listings = [
     { listingId: 'mk_1', status: 'active', itemType: 'ball', ballId: 'sponge_ball', ballRarity: 'common', priceCoins: 500, createdAtMs: 100 },
     { listingId: 'mk_2', status: 'active', itemType: 'ball', ballId: 'iron_ball', ballRarity: 'uncommon', priceCoins: 3500, createdAtMs: 300 },
-    { listingId: 'mk_3', status: 'sold', itemType: 'ball', ballId: 'gold_ball', ballRarity: 'legend', priceCoins: 250000, createdAtMs: 400 },
+    { listingId: 'mk_3', status: 'sold', itemType: 'ball', ballId: 'iron_ball', ballRarity: 'legend', priceCoins: 250000, createdAtMs: 400 },
     { listingId: 'mk_4', status: 'active', itemType: 'ball', ballId: 'ninja_ball', ballRarity: 'rare', priceCoins: 1200, createdAtMs: 200 },
     { listingId: 'mk_5', status: 'active', itemType: 'crate', ballId: 'frost_heal_crate', ballRarity: 'crate', priceCoins: 50000, createdAtMs: 500 },
   ];
@@ -279,6 +355,10 @@ test('filterAndSortMarketListings filters by rarity (including crate) & price ra
   assert.deepEqual(
     filterAndSortMarketListings(listings, { priceFilter: '1001_5000' }).map((l) => l.listingId),
     ['mk_2', 'mk_4']
+  );
+  assert.deepEqual(
+    filterAndSortMarketListings(listings, { priceFilter: '50k_100k' }).map((l) => l.listingId),
+    ['mk_5']
   );
   assert.deepEqual(
     filterAndSortMarketListings(listings, { minPrice: 10000, maxPrice: 100000 }).map((l) => l.listingId),
@@ -327,6 +407,14 @@ test('Online trade validation and swaps support balls, coins, and crates atomica
   assert.equal(getPlayerHighestRarity(commonReceiver, BALL_CATALOG), 'common');
   assert.equal(canPlayerReceiveRarity(commonReceiver, 'rare', BALL_CATALOG), false);
   assert.equal(validateBallForTrade('ninja_ball', sender, commonReceiver, BALL_CATALOG).valid, false);
+
+  // Legend & Mythic can be received in trade if recipient owns 4+ copies of that rarity
+  const legend4Receiver = makeProfile({
+    ownedBalls: ['sponge_ball', 'iron_ball'],
+    ballCounts: { sponge_ball: 1, iron_ball: 4 },
+  });
+  assert.equal(canPlayerReceiveRarity(legend4Receiver, 'legend', BALL_CATALOG), true);
+  assert.equal(canPlayerReceiveRarity(legend4Receiver, 'mythic', BALL_CATALOG), false);
 
   // Crate validation
   assert.equal(validateCrateForTrade('christmas_crate', 2, sender).valid, true);
@@ -400,13 +488,21 @@ test('Firestore trade & market normalizers sanitize fields, crate offers, and ra
   const legendDoc = normalizeMarketListingDoc('mk_leg', {
     sellerVisitorId: 'v1',
     ballId: 'iron_ball',
-    priceCoins: 5000, // clamped to min 250,000 for legend
+    priceCoins: 5000, // clamped to min 10,000 for legend
     ballLevel: 99,   // clamped to 50
   }, BALL_CATALOG);
-  assert.equal(legendDoc.priceCoins, 250000);
+  assert.equal(legendDoc.priceCoins, 10000);
   assert.equal(legendDoc.ballLevel, 50);
   assert.equal(legendDoc.ballRarity, 'legend');
   assert.equal(legendDoc.itemType, 'ball');
+
+  const mythicDoc = normalizeMarketListingDoc('mk_myt', {
+    sellerVisitorId: 'v1',
+    ballId: 'christmas_tree_ball',
+    priceCoins: 12000, // clamped to min 50,000 for mythic
+  }, BALL_CATALOG);
+  assert.equal(mythicDoc.priceCoins, 50000);
+  assert.equal(mythicDoc.ballRarity, 'mythic');
 
   const crateDoc = normalizeMarketListingDoc('mk_crt', {
     sellerVisitorId: 'v1',

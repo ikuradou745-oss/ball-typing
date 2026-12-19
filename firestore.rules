@@ -508,9 +508,9 @@ service cloud.firestore {
         data.priceCoins <= 1000000000 &&
         (
           (data.ballRarity == 'super_rare' && data.priceCoins >= 10000) ||
+          (data.ballRarity == 'legend' && data.priceCoins >= 10000) ||
+          (data.ballRarity == 'mythic' && data.priceCoins >= 50000) ||
           (data.ballRarity == 'unique' && data.priceCoins >= 100000) ||
-          (data.ballRarity == 'legend' && data.priceCoins >= 250000) ||
-          (data.ballRarity == 'mythic' && data.priceCoins >= 800000) ||
           (data.ballRarity in ['common', 'uncommon', 'rare', 'crate'] && data.priceCoins >= 500)
         ) &&
         data.status in ['active', 'sold', 'claimed', 'cancelled'] &&

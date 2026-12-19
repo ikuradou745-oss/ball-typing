@@ -32,10 +32,16 @@ export const RARITY_STYLES = {
     tier: 5,
     isMythic: true,
   },
+  godly: {
+    label: 'ゴッドリー',
+    cardBg: 'linear-gradient(135deg, #09090b 0%, #1e1b4b 45%, #0284c7 85%, #38bdf8 100%)',
+    tier: 6,
+    isGodly: true,
+  },
   unique: {
     label: 'ユニーク',
     cardBg: 'linear-gradient(135deg, #F472B6 0%, #A855F7 50%, #4ADE80 100%)',
-    tier: 4,
+    tier: 7,
     isUnique: true,
   },
 };
@@ -746,6 +752,244 @@ function createUpgradedBanhammerTitanAdminBallSvg() {
   `.trim();
 }
 
+function createCandyCaneBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <defs>
+        <clipPath id="candyCaneClip">
+          <circle cx="32" cy="32" r="27" />
+        </clipPath>
+      </defs>
+      <circle cx="32" cy="32" r="27" fill="#FFFFFF" stroke="#000000" stroke-width="4" />
+      <g clip-path="url(#candyCaneClip)">
+        <path d="M-8 8 L8 -8 M-2 20 L20 -2 M6 30 L30 6 M14 42 L42 14 M22 54 L54 22 M30 66 L66 30 M40 76 L76 40 M50 86 L86 50" stroke="#DC2626" stroke-width="6.5" stroke-linecap="butt" />
+        <path d="M2 10 L10 2 M10 22 L22 10 M18 34 L34 18 M26 46 L46 26 M34 58 L58 34 M42 70 L70 42" stroke="#16A34A" stroke-width="1.8" />
+        <path d="M8 42 A24 24 0 0 0 56 42 A26 22 0 0 1 8 42 Z" fill="#991B1B" opacity="0.32" />
+      </g>
+      <!-- Green festive bow -->
+      <path d="M32 20 Q24 12 25 21 Q28 23 32 21 Z" fill="#16A34A" stroke="#000000" stroke-width="1.8" />
+      <path d="M32 20 Q40 12 39 21 Q36 23 32 21 Z" fill="#16A34A" stroke="#000000" stroke-width="1.8" />
+      <circle cx="32" cy="20.5" r="2.2" fill="#FACC15" stroke="#000000" stroke-width="1.2" />
+      <ellipse cx="20.5" cy="16" rx="7" ry="3.5" transform="rotate(-26 20.5 16)" fill="#FFFFFF" opacity="0.85" />
+    </svg>
+  `.trim();
+}
+
+function createLedLightBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <defs>
+        <radialGradient id="ledGlowCore" cx="45%" cy="40%" r="55%">
+          <stop offset="0%" stop-color="#E0F2FE" />
+          <stop offset="55%" stop-color="#38BDF8" />
+          <stop offset="100%" stop-color="#0284C7" />
+        </radialGradient>
+      </defs>
+      <circle cx="32" cy="32" r="27" fill="url(#ledGlowCore)" stroke="#000000" stroke-width="4" />
+      <path d="M10 40 A24 24 0 0 0 54 40 A26 22 0 0 1 10 40 Z" fill="#0369A1" opacity="0.45" />
+      <!-- LED light cord string -->
+      <path d="M10 24 Q24 38 38 20 T56 34" fill="none" stroke="#1E293B" stroke-width="2.6" stroke-linecap="round" />
+      <!-- LED Bulbs & Glows -->
+      <circle cx="16" cy="27" r="4.2" fill="#EF4444" opacity="0.4" />
+      <circle cx="16" cy="27" r="2.8" fill="#F87171" stroke="#000000" stroke-width="1.2" />
+      <circle cx="27" cy="32" r="4.2" fill="#FACC15" opacity="0.4" />
+      <circle cx="27" cy="32" r="2.8" fill="#FEF08A" stroke="#000000" stroke-width="1.2" />
+      <circle cx="38" cy="21" r="4.2" fill="#22C55E" opacity="0.4" />
+      <circle cx="38" cy="21" r="2.8" fill="#4ADE80" stroke="#000000" stroke-width="1.2" />
+      <circle cx="48" cy="26" r="4.2" fill="#A855F7" opacity="0.4" />
+      <circle cx="48" cy="26" r="2.8" fill="#C084FC" stroke="#000000" stroke-width="1.2" />
+      <circle cx="53" cy="35" r="4.2" fill="#38BDF8" opacity="0.4" />
+      <circle cx="53" cy="35" r="2.8" fill="#BAE6FD" stroke="#000000" stroke-width="1.2" />
+      <ellipse cx="21" cy="16" rx="6.5" ry="3.2" transform="rotate(-26 21 16)" fill="#FFFFFF" opacity="0.88" />
+    </svg>
+  `.trim();
+}
+
+function createSockBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <circle cx="32" cy="32" r="27" fill="#DC2626" stroke="#000000" stroke-width="4" />
+      <path d="M10 40 A24 24 0 0 0 54 40 A26 22 0 0 1 10 40 Z" fill="#991B1B" opacity="0.45" />
+      <!-- Fluffy White Cuff at Top -->
+      <rect x="18" y="10" width="28" height="11" rx="5.5" fill="#FFFFFF" stroke="#000000" stroke-width="2.5" />
+      <circle cx="23" cy="15.5" r="3.2" fill="#F1F5F9" />
+      <circle cx="32" cy="15.5" r="3.2" fill="#F1F5F9" />
+      <circle cx="41" cy="15.5" r="3.2" fill="#F1F5F9" />
+      <!-- Holly Leaf & Berries on Cuff -->
+      <path d="M43 11 Q48 7 45 14 Z" fill="#16A34A" stroke="#000000" stroke-width="1.2" />
+      <circle cx="43" cy="12" r="1.5" fill="#EF4444" />
+      <circle cx="45" cy="14" r="1.5" fill="#EF4444" />
+      <!-- Knitted Star / Snowflake Pattern -->
+      <polygon points="32,27 34,32 39,32 35,35 37,40 32,37 27,40 29,35 25,32 30,32" fill="#FACC15" stroke="#000000" stroke-width="1.4" stroke-linejoin="round" />
+      <!-- Heel & Toe White accents -->
+      <ellipse cx="18" cy="42" rx="5" ry="4" fill="#FFFFFF" opacity="0.85" stroke="#000000" stroke-width="1.5" />
+      <ellipse cx="46" cy="42" rx="5" ry="4" fill="#FFFFFF" opacity="0.85" stroke="#000000" stroke-width="1.5" />
+      <circle cx="25" cy="47" r="2.2" fill="#FFFFFF" opacity="0.6" />
+    </svg>
+  `.trim();
+}
+
+function createGingerbreadBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <!-- Cookie Sphere -->
+      <circle cx="32" cy="32" r="27" fill="#B45309" stroke="#000000" stroke-width="4" />
+      <path d="M10 40 A24 24 0 0 0 54 40 A26 22 0 0 1 10 40 Z" fill="#78350F" opacity="0.45" />
+      <!-- White Royal Icing Border Trim -->
+      <path d="M12 28 Q15 24 18 28 Q21 32 24 28 Q27 24 30 28 Q33 32 36 28 Q39 24 42 28 Q45 32 48 28 Q51 24 54 28" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" />
+      <!-- Sugar Face -->
+      <circle cx="24" cy="22" r="3" fill="#FFFFFF" />
+      <circle cx="24" cy="22" r="1.6" fill="#1E293B" />
+      <circle cx="40" cy="22" r="3" fill="#FFFFFF" />
+      <circle cx="40" cy="22" r="1.6" fill="#1E293B" />
+      <!-- Cheerful Smile -->
+      <path d="M26 29 Q32 35 38 29" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" />
+      <!-- Bow Tie -->
+      <polygon points="32,36 26,33 26,39" fill="#EF4444" stroke="#000000" stroke-width="1.2" />
+      <polygon points="32,36 38,33 38,39" fill="#EF4444" stroke="#000000" stroke-width="1.2" />
+      <circle cx="32" cy="36" r="1.8" fill="#10B981" />
+      <!-- Gumdrop Buttons -->
+      <circle cx="32" cy="43" r="2.8" fill="#10B981" stroke="#FFFFFF" stroke-width="1.2" />
+      <circle cx="32" cy="51" r="2.8" fill="#EF4444" stroke="#FFFFFF" stroke-width="1.2" />
+      <ellipse cx="19" cy="16" rx="6" ry="2.8" transform="rotate(-26 19 16)" fill="#FFFFFF" opacity="0.75" />
+    </svg>
+  `.trim();
+}
+
+function createPresentTitanSantaBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <defs>
+        <radialGradient id="godlyCosmicAura" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.8" />
+          <stop offset="60%" stop-color="#0284C7" stop-opacity="0.4" />
+          <stop offset="100%" stop-color="#09090B" stop-opacity="0" />
+        </radialGradient>
+        <linearGradient id="godlyTitanBody" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#09090B" />
+          <stop offset="45%" stop-color="#1E1B4B" />
+          <stop offset="85%" stop-color="#0369A1" />
+          <stop offset="100%" stop-color="#38BDF8" />
+        </linearGradient>
+      </defs>
+      <!-- Radiant Godly Aura -->
+      <circle cx="32" cy="34" r="28" fill="url(#godlyCosmicAura)" />
+      <!-- Godly Golden Horns & Crown -->
+      <polygon points="12,18 4,8 16,13" fill="#FACC15" stroke="#000000" stroke-width="2.2" stroke-linejoin="round" />
+      <polygon points="52,18 60,8 48,13" fill="#FACC15" stroke="#000000" stroke-width="2.2" stroke-linejoin="round" />
+      <polygon points="22,13 27,4 32,10 37,4 42,13 38,17 26,17" fill="#FACC15" stroke="#000000" stroke-width="2.4" stroke-linejoin="round" />
+      <circle cx="32" cy="8" r="2.2" fill="#38BDF8" stroke="#000000" stroke-width="1.2" />
+      <!-- Core Titan Ball -->
+      <circle cx="32" cy="36" r="23" fill="url(#godlyTitanBody)" stroke="#000000" stroke-width="3.8" />
+      <!-- Glowing Obsidian Visor / Eyes -->
+      <rect x="18" y="29" width="28" height="11" rx="5.5" fill="#09090B" stroke="#38BDF8" stroke-width="2.2" />
+      <circle cx="26" cy="34.5" r="3.2" fill="#38BDF8" />
+      <circle cx="26" cy="34.5" r="1.4" fill="#FFFFFF" />
+      <circle cx="38" cy="34.5" r="3.2" fill="#38BDF8" />
+      <circle cx="38" cy="34.5" r="1.4" fill="#FFFFFF" />
+      <!-- Mystical Gift Box Held Forward -->
+      <rect x="23" y="42" width="18" height="15" rx="3" fill="#DC2626" stroke="#FACC15" stroke-width="1.8" />
+      <rect x="30" y="42" width="4" height="15" fill="#FACC15" />
+      <rect x="23" y="48" width="18" height="3" fill="#FACC15" />
+      <path d="M32 42 Q28 36 29 42 Q31 43 32 42 Z" fill="#FACC15" />
+      <path d="M32 42 Q36 36 35 42 Q33 43 32 42 Z" fill="#FACC15" />
+      <ellipse cx="21" cy="22" rx="4.5" ry="2" transform="rotate(-24 21 22)" fill="#FFFFFF" opacity="0.82" />
+    </svg>
+  `.trim();
+}
+
+function createUpgradedSleighTitanSantaBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <!-- High-tech Golden Sleigh Runners with Jet Flames -->
+      <path d="M4 52 Q20 54 44 52 Q56 50 60 44" fill="none" stroke="#FACC15" stroke-width="3.5" stroke-linecap="round" />
+      <path d="M12 48 L16 52 M36 48 L40 52" stroke="#F59E0B" stroke-width="2.5" />
+      <!-- Jet Thruster Flame -->
+      <polygon points="6,50 -2,52 6,54" fill="#EF4444" />
+      <polygon points="6,51 1,52 6,53" fill="#FACC15" />
+      <!-- Titan Armored Sleigh Shell -->
+      <path d="M14 44 Q32 48 50 44 L48 36 Q32 39 16 36 Z" fill="#991B1B" stroke="#000000" stroke-width="2.5" />
+      <!-- Titan Santa Armored Ball -->
+      <circle cx="32" cy="27" r="19" fill="#DC2626" stroke="#000000" stroke-width="3.5" />
+      <path d="M16 34 A18 18 0 0 0 48 34 A19 15 0 0 1 16 34 Z" fill="#991B1B" opacity="0.6" />
+      <!-- Golden Helm & Crest -->
+      <polygon points="23,9 32,2 41,9 37,13 27,13" fill="#FACC15" stroke="#000000" stroke-width="2.2" stroke-linejoin="round" />
+      <circle cx="32" cy="7" r="1.8" fill="#EF4444" />
+      <!-- Visor & Fluffy Beard -->
+      <rect x="20" y="20" width="24" height="9" rx="4.5" fill="#09090B" stroke="#FACC15" stroke-width="2" />
+      <circle cx="27" cy="24.5" r="2.2" fill="#FACC15" />
+      <circle cx="37" cy="24.5" r="2.2" fill="#FACC15" />
+      <path d="M22 30 Q32 42 42 30" fill="#FFFFFF" stroke="#000000" stroke-width="2" />
+      <ellipse cx="23" cy="17" rx="4" ry="1.8" transform="rotate(-24 23 17)" fill="#FFFFFF" opacity="0.8" />
+    </svg>
+  `.trim();
+}
+
+function createSleighSantaBossSvg() {
+  return `
+    <svg viewBox="0 0 80 80" class="ball-vector-svg sleigh-santa-boss-svg" aria-hidden="true">
+      <defs>
+        <radialGradient id="sleighBossGlow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#EF4444" stop-opacity="0.45" />
+          <stop offset="70%" stop-color="#B91C1C" stop-opacity="0.15" />
+          <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+        </radialGradient>
+        <linearGradient id="sleighWood" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#B45309" />
+          <stop offset="100%" stop-color="#78350F" />
+        </linearGradient>
+      </defs>
+      <circle cx="40" cy="42" r="38" fill="url(#sleighBossGlow)" />
+      <!-- Gift Sack in the Back -->
+      <path d="M14 26 Q12 14 26 15 Q36 16 38 32 Q24 38 14 26 Z" fill="#047857" stroke="#000000" stroke-width="2.6" />
+      <rect x="22" y="16" width="10" height="9" fill="#DC2626" stroke="#FACC15" stroke-width="1.4" />
+      <rect x="15" y="22" width="8" height="7" fill="#FACC15" stroke="#000000" stroke-width="1.2" />
+      <!-- Sleigh Carriage Body -->
+      <path d="M12 44 Q14 36 28 36 L52 36 Q64 36 68 46 L62 55 Q38 58 14 55 Z" fill="url(#sleighWood)" stroke="#000000" stroke-width="3" />
+      <path d="M14 44 Q38 48 66 44" fill="none" stroke="#FACC15" stroke-width="2.4" />
+      <!-- Sleigh Golden Runners -->
+      <path d="M8 64 Q28 66 58 64 Q72 62 76 52" fill="none" stroke="#FACC15" stroke-width="3.8" stroke-linecap="round" />
+      <line x1="20" y1="55" x2="24" y2="64" stroke="#FACC15" stroke-width="2.6" />
+      <line x1="48" y1="55" x2="52" y2="64" stroke="#FACC15" stroke-width="2.6" />
+      <!-- Santa Claus Figure -->
+      <!-- Red Coat Body -->
+      <path d="M34 32 Q44 26 54 32 L56 46 Q44 48 32 46 Z" fill="#DC2626" stroke="#000000" stroke-width="2.6" />
+      <rect x="33" y="41" width="22" height="4" fill="#09090B" />
+      <rect x="41" y="40" width="6" height="6" fill="#FACC15" stroke="#000000" stroke-width="1" />
+      <!-- Santa Head & Beard -->
+      <circle cx="44" cy="22" r="10" fill="#FDE047" opacity="0.3" />
+      <circle cx="44" cy="22" r="8" fill="#FCD34D" stroke="#000000" stroke-width="2" />
+      <!-- Rosy Cheeks & Eyes -->
+      <circle cx="40" cy="21" r="1.2" fill="#1E293B" />
+      <circle cx="48" cy="21" r="1.2" fill="#1E293B" />
+      <circle cx="44" cy="23" r="2.2" fill="#EF4444" />
+      <!-- Big Fluffy White Beard -->
+      <path d="M37 25 Q44 37 51 25 Q48 30 44 31 Q40 30 37 25 Z" fill="#FFFFFF" stroke="#000000" stroke-width="1.8" />
+      <!-- Santa Hat -->
+      <path d="M36 17 Q44 9 52 17 Z" fill="#DC2626" stroke="#000000" stroke-width="2" />
+      <rect x="35" y="16" width="18" height="4" rx="2" fill="#FFFFFF" stroke="#000000" stroke-width="1.4" />
+      <circle cx="53" cy="18" r="2.8" fill="#FFFFFF" stroke="#000000" stroke-width="1.2" />
+      <!-- Golden Reins in Hand -->
+      <path d="M50 36 Q62 38 72 34" fill="none" stroke="#FACC15" stroke-width="2" stroke-linecap="round" />
+    </svg>
+  `.trim();
+}
+
+function createMiniPresentSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <circle cx="32" cy="34" r="24" fill="#15803D" stroke="#000000" stroke-width="3.5" />
+      <rect x="28" y="10" width="8" height="48" fill="#EF4444" stroke="#000000" stroke-width="2" />
+      <rect x="8" y="30" width="48" height="8" fill="#EF4444" stroke="#000000" stroke-width="2" />
+      <!-- Bow at Top -->
+      <path d="M32 10 Q24 2 26 10 Q29 11 32 10 Z" fill="#EF4444" stroke="#000000" stroke-width="1.8" />
+      <path d="M32 10 Q40 2 38 10 Q35 11 32 10 Z" fill="#EF4444" stroke="#000000" stroke-width="1.8" />
+      <circle cx="32" cy="10" r="2.5" fill="#FACC15" stroke="#000000" stroke-width="1.2" />
+      <ellipse cx="21" cy="18" rx="5" ry="2.2" transform="rotate(-26 21 18)" fill="#FFFFFF" opacity="0.8" />
+    </svg>
+  `.trim();
+}
+
 export const BALL_CATALOG = {
   sponge_ball: {
     id: 'sponge_ball',
@@ -1417,6 +1661,95 @@ export const BALL_CATALOG = {
     ability: 'HP・攻撃力が∞（インフィニティ）。一番最初の攻撃は敵全体攻撃になる。単語入力中に横の「自滅」ボタンで自滅可能。レベル50になると2回連続攻撃が可能になる。',
     svg: createUpgradedBanhammerTitanAdminBallSvg(),
   },
+  candy_cane_ball: {
+    id: 'candy_cane_ball',
+    name: 'キャンディーケインボール',
+    rarity: 'uncommon',
+    level: 1,
+    hp: 11,
+    atk: 2.1,
+    attributes: ['ピンチ全回復&攻半減'],
+    piercing: false,
+    isPhysical: true,
+    abilityTitle: '特殊能力',
+    ability: 'HPが半分以下になると一度だけHPを全回復するが攻撃力が半分になる。',
+    svg: createCandyCaneBallSvg(),
+  },
+  led_light_ball: {
+    id: 'led_light_ball',
+    name: 'LEDライトボール',
+    rarity: 'rare',
+    level: 1,
+    hp: 16,
+    atk: 0.5,
+    multiHitCount: 2,
+    attributes: ['3T照射0.5x4連撃'],
+    piercing: false,
+    isPhysical: false,
+    abilityTitle: '特殊能力',
+    ability: '通常は0.5×2回攻撃。3ターンに一度相手を照らし、0.5×4の連続攻撃をする。',
+    svg: createLedLightBallSvg(),
+  },
+  sock_ball: {
+    id: 'sock_ball',
+    name: '靴下ボール',
+    rarity: 'super_rare',
+    level: 1,
+    hp: 30,
+    atk: 1.5,
+    attributes: ['2Tミニプレゼント召喚'],
+    piercing: false,
+    isPhysical: true,
+    abilityTitle: '特殊能力',
+    ability: '2ターンに一度ミニプレゼント（HP5、攻撃力0.5）を召喚する。（ミニプレゼントは重なる）',
+    svg: createSockBallSvg(),
+  },
+  gingerbread_ball: {
+    id: 'gingerbread_ball',
+    name: 'ジンジャーブレッドボール',
+    rarity: 'legend',
+    level: 1,
+    hp: 35,
+    atk: 2.6,
+    attributes: ['6-8T回復15%', '3T貫通アロー'],
+    piercing: true,
+    isPhysical: true,
+    abilityTitle: '特殊能力（回復＆貫通）',
+    ability: '回復と攻撃の2つを持っており、6〜8ターンに一度HPを15%回復し、3ターンに一度矢を放ち貫通ダメージを与える。',
+    svg: createGingerbreadBallSvg(),
+  },
+  present_titan_santa_ball: {
+    id: 'present_titan_santa_ball',
+    name: 'プレゼントタイタンサンタボール',
+    rarity: 'godly',
+    displaySlotRarity: 'legend',
+    level: 1,
+    hp: 75,
+    atk: 6,
+    sizeScale: 1.25,
+    attributes: ['ゴッドリー', '1T準備2T投擲', '赤/青/黄/黒/白ギフト'],
+    piercing: false,
+    isPhysical: true,
+    abilityTitle: '特殊能力（ゴッドリー）',
+    ability: '1ターン目にプレゼントを取り出し、2ターン目に投げる。（赤: 2T火傷、青: 敵攻75% 1T & 被ダメ+75% 3T、黄: 1Tスタン、黒: 2倍ダメージ、白: 飛び散り2T毒）',
+    svg: createPresentTitanSantaBallSvg(),
+  },
+  upgraded_sleigh_titan_santa_ball: {
+    id: 'upgraded_sleigh_titan_santa_ball',
+    name: 'ソリをアップグレードしたタイタンサンタボール',
+    rarity: 'unique',
+    displaySlotRarity: 'godly',
+    level: 1,
+    hp: 85,
+    atk: 2.2,
+    sizeScale: 1.3,
+    attributes: ['4Tソリ全体攻撃&スタン', '10Tソリ突進4倍'],
+    piercing: false,
+    isPhysical: true,
+    abilityTitle: '特殊能力（ユニーク）',
+    ability: '4ターンに一度ソリに乗って飛び、敵ボール全体に攻撃力の1倍のダメージを与え、その後1ターンスタンする。さらに10ターンに一度ソリで突進し4倍のダメージを与える。',
+    svg: createUpgradedSleighTitanSantaBallSvg(),
+  },
 };
 
 export const EVO_TITAN_RAID_MINION_SVG = `
@@ -1481,18 +1814,56 @@ export const TITAN_RAID_BOSS_SPEC = Object.freeze({
   `.trim(),
 });
 
+export const SLEIGH_SANTA_BOSS_SPEC = Object.freeze({
+  id: 'sleigh_santa',
+  name: 'ソリサンタ',
+  rarity: 'unique',
+  displaySlotRarity: 'godly',
+  level: 1,
+  hp: 70,
+  atk: 6,
+  sizeScale: 1.35,
+  isNonBall: true,
+  attributes: ['イベントボス', '3Tプレゼント投げ（赤・青・黄）'],
+  piercing: false,
+  isPhysical: true,
+  excludeFromVs: true,
+  abilityTitle: 'ソリサンタの能力',
+  ability: 'ボールではなくソリに乗ったサンタ。3ターンに一度袋からプレゼントボックスを投げつける（攻撃力の1.5倍ダメージ。赤: ダメージ1.5倍、青: 1ターン被ダメージ25%増加、黄: 1ターンスタン）。',
+  svg: createSleighSantaBossSvg(),
+});
+
+export const MINI_PRESENT_SPEC = Object.freeze({
+  id: 'mini_present',
+  name: 'ミニプレゼント',
+  rarity: 'common',
+  level: 1,
+  hp: 5,
+  atk: 0.5,
+  sizeScale: 0.85,
+  isMinion: true,
+  attributes: ['召喚ミニオン'],
+  piercing: false,
+  isPhysical: true,
+  excludeFromVs: true,
+  abilityTitle: 'お供のプレゼント',
+  ability: '靴下ボールから召喚されたミニプレゼント。HP5、攻撃力0.5。',
+  svg: createMiniPresentSvg(),
+});
+
 export function getCatalogBallsByRarity(rarity) {
   return Object.values(BALL_CATALOG).filter((ball) => ball.rarity === rarity);
 }
 
 export function getVsCatalogBallsByRarity(rarity) {
-  if (!rarity || rarity === 'unique' || rarity === 'mythic') return [];
+  if (!rarity || rarity === 'unique' || rarity === 'mythic' || rarity === 'godly') return [];
   return Object.values(BALL_CATALOG).filter(
     (ball) =>
       ball &&
       ball.rarity === rarity &&
       ball.rarity !== 'unique' &&
       ball.rarity !== 'mythic' &&
+      ball.rarity !== 'godly' &&
       !ball.excludeFromVs &&
       !ball.adminOnly
   );
@@ -1544,6 +1915,27 @@ const CRATE_SVGS = Object.freeze({
       <rect x="27" y="14" width="10" height="42" fill="#FACC15" stroke="#000000" stroke-width="2.6" />
       <rect x="10" y="34" width="44" height="9" fill="#FACC15" stroke="#000000" stroke-width="2.6" />
       <polygon points="22,14 27,4 32,10 37,4 42,14" fill="#FACC15" stroke="#000000" stroke-width="2.4" stroke-linejoin="round" />
+    </svg>
+  `.trim(),
+  boss_santa_crate: `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="bossCrateBody" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#0F172A" />
+          <stop offset="50%" stop-color="#1E1B4B" />
+          <stop offset="100%" stop-color="#0369A1" />
+        </linearGradient>
+      </defs>
+      <rect x="10" y="20" width="44" height="36" rx="5" fill="url(#bossCrateBody)" stroke="#FACC15" stroke-width="3" />
+      <rect x="7" y="14" width="50" height="10" rx="4" fill="#09090B" stroke="#FACC15" stroke-width="3" />
+      <!-- Golden Ribbons -->
+      <rect x="27" y="14" width="10" height="42" fill="#FACC15" stroke="#000000" stroke-width="2" />
+      <rect x="10" y="34" width="44" height="9" fill="#FACC15" stroke="#000000" stroke-width="2" />
+      <!-- Ornate Bow -->
+      <path d="M32 14 Q20 2 22 14 Q27 16 32 14 Z" fill="#EF4444" stroke="#FACC15" stroke-width="2.2" stroke-linejoin="round" />
+      <path d="M32 14 Q44 2 42 14 Q37 16 32 14 Z" fill="#EF4444" stroke="#FACC15" stroke-width="2.2" stroke-linejoin="round" />
+      <!-- Santa Hat Jewel Center -->
+      <circle cx="32" cy="14" r="3.4" fill="#EF4444" stroke="#FFFFFF" stroke-width="1.8" />
     </svg>
   `.trim(),
 });

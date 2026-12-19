@@ -7929,6 +7929,30 @@ body {
   border-color: #000000;
 }
 
+/* Godly Rarity Card & Badge Styling */
+.ball-card-godly {
+  border-color: #0284c7 !important;
+  box-shadow: 0 4px 0 #0c4a6e, 0 0 16px rgba(56, 189, 248, 0.55) !important;
+}
+
+.ball-card-godly .ball-tag {
+  background-color: #0c4a6e;
+  color: #e0f2fe;
+  border-color: #000000;
+}
+
+.battle-chip-godly {
+  background-color: #0c4a6e;
+  color: #7dd3fc;
+  border-color: #38bdf8;
+}
+
+.battle-chip-curse {
+  background-color: #7f1d1d;
+  color: #fecaca;
+  border-color: #f87171;
+}
+
 .equip-owned-tile.is-crate {
   background: linear-gradient(180deg, #fffbeb 0%, #fee2e2 100%);
   border-color: #991b1b;
@@ -10770,4 +10794,1328 @@ body {
     padding: 14px;
   }
 }
+
+/* Story Mode Hub & Animated Cinema Player */
+.mode-btn-story {
+  background: linear-gradient(135deg, #4f46e5 0%, #3730a3 60%, #312e81 100%);
+  color: #ffffff;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55);
+}
+
+.story-stage {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 18px;
+  padding: 12px 16px 34px;
+}
+
+.story-hub-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  max-width: 920px;
+  padding: 20px;
+  background-color: #fffdf7;
+}
+
+.story-hub-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.story-hub-lead {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.story-hub-progress-text {
+  font-size: 13px;
+  font-weight: 900;
+  color: #3730a3;
+}
+
+.story-chapters-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.story-chapter-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 16px;
+  background-color: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), background-color 120ms ease;
+}
+
+.story-chapter-available {
+  background: linear-gradient(155deg, #fefce8 0%, #fef3c7 100%);
+}
+
+.story-chapter-available:hover {
+  transform: translateY(-2px);
+  background: linear-gradient(155deg, #fef9c3 0%, #fde68a 100%);
+}
+
+.story-chapter-available:active {
+  transform: translateY(1px);
+}
+
+.story-chapter-locked {
+  background-color: #f1f5f9;
+  color: #64748b;
+  opacity: 0.8;
+  cursor: not-allowed;
+}
+
+.story-chapter-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.story-chapter-num {
+  font-size: 13px;
+  font-weight: 900;
+  color: #3730a3;
+}
+
+.story-chapter-locked .story-chapter-num {
+  color: #64748b;
+}
+
+.story-chapter-status {
+  font-size: 12px;
+  font-weight: 900;
+  color: #047857;
+}
+
+.story-chapter-locked .story-chapter-status {
+  color: #64748b;
+}
+
+.story-chapter-title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 900;
+  color: #0f172a;
+  line-height: 1.3;
+}
+
+.story-chapter-locked .story-chapter-title {
+  color: #475569;
+}
+
+.story-chapter-desc {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #334155;
+  line-height: 1.5;
+}
+
+.story-chapter-locked .story-chapter-desc {
+  color: #64748b;
+}
+
+.story-chapter-cta {
+  margin-top: auto;
+  padding-top: 6px;
+  font-size: 14px;
+  font-weight: 900;
+  color: #b45309;
+}
+
+.story-chapter-locked .story-chapter-cta {
+  color: #64748b;
+}
+
+.story-watch-row {
+  display: flex;
+  justify-content: center;
+  padding-top: 4px;
+}
+
+.story-watch-btn {
+  width: 100%;
+  max-width: 360px;
+  min-height: 52px;
+  font-size: 18px;
+  border-radius: 14px;
+}
+
+/* Story Cinema Modal */
+.story-player-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 780px;
+  max-height: 92dvh;
+  overflow: hidden;
+  border-radius: 18px;
+  background-color: #fffdf7;
+}
+
+.story-player-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  padding: 16px 18px 20px;
+}
+
+.story-cinema-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 8.5;
+  min-height: 220px;
+  overflow: hidden;
+  border: 3px solid #000000;
+  border-radius: 14px;
+  background-color: #38bdf8;
+  box-shadow: 0 4px 0 #000000;
+}
+
+.story-stage-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.story-town-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.story-sky-crisis {
+  opacity: 0;
+  transition: opacity 550ms ease;
+}
+
+.story-sun,
+.story-clouds {
+  transition: opacity 550ms ease;
+}
+
+.story-cinema-stage.phase-enemy_invasion .story-sky-crisis,
+.story-cinema-stage.phase-sponge_battle .story-sky-crisis,
+.story-cinema-stage.phase-to_be_continued .story-sky-crisis {
+  opacity: 0.92;
+}
+
+.story-cinema-stage.phase-enemy_invasion .story-sun,
+.story-cinema-stage.phase-sponge_battle .story-sun,
+.story-cinema-stage.phase-to_be_continued .story-sun {
+  opacity: 0.12;
+}
+
+.story-stage-meta {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  pointer-events: none;
+}
+
+.story-scene-badge,
+.story-scene-step-text {
+  padding: 4px 10px;
+  border: 2px solid #000000;
+  border-radius: 8px;
+  background-color: rgba(15, 23, 42, 0.85);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.story-stage-actors {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-around;
+  padding: 0 28px 32px;
+  pointer-events: none;
+}
+
+.story-actor {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1), opacity 300ms ease;
+}
+
+.story-actor-sprite {
+  width: 74px;
+  height: 74px;
+  filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.35));
+}
+
+.story-actor-sprite svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.story-actor-name {
+  padding: 2px 8px;
+  border: 2px solid #000000;
+  border-radius: 6px;
+  background-color: #ffffff;
+  color: #0f172a;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.story-actor-enemy .story-actor-name {
+  background-color: #fee2e2;
+  color: #991b1b;
+}
+
+.story-actor-cheer {
+  animation: storyActorHop 1.05s ease-in-out infinite;
+}
+
+.story-actor-play {
+  animation: storyActorPlay 0.85s ease-in-out infinite alternate;
+}
+
+.story-actor-march {
+  animation: storyActorMarch 0.9s ease-in-out infinite alternate;
+}
+
+.story-actor-attack-hero {
+  animation: storyActorChargeRight 0.95s ease-in-out infinite alternate;
+}
+
+.story-actor-attack-enemy {
+  animation: storyActorChargeLeft 0.95s ease-in-out infinite alternate;
+}
+
+@keyframes storyActorHop {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes storyActorPlay {
+  0% {
+    transform: translate(-10px, 0) rotate(-6deg);
+  }
+  100% {
+    transform: translate(10px, -12px) rotate(6deg);
+  }
+}
+
+@keyframes storyActorMarch {
+  0% {
+    transform: translateX(18px) translateY(0);
+  }
+  100% {
+    transform: translateX(-8px) translateY(-6px);
+  }
+}
+
+@keyframes storyActorChargeRight {
+  0% {
+    transform: translateX(-6px) scale(1.04);
+  }
+  100% {
+    transform: translateX(26px) translateY(-8px) scale(1.1);
+  }
+}
+
+@keyframes storyActorChargeLeft {
+  0% {
+    transform: translateX(10px);
+  }
+  100% {
+    transform: translateX(-20px) translateY(-4px);
+  }
+}
+
+.story-clash-fx {
+  position: absolute;
+  left: 50%;
+  bottom: 62px;
+  z-index: 4;
+  transform: translateX(-50%);
+  font-size: 38px;
+  pointer-events: none;
+  animation: storyClashPulse 0.6s ease-in-out infinite alternate;
+}
+
+@keyframes storyClashPulse {
+  0% {
+    transform: translateX(-50%) scale(0.9);
+    opacity: 0.8;
+  }
+  100% {
+    transform: translateX(-50%) scale(1.22);
+    opacity: 1;
+  }
+}
+
+.story-ended-banner {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 18px;
+  background-color: rgba(15, 23, 42, 0.72);
+  text-align: center;
+}
+
+.story-ended-pill {
+  padding: 6px 16px;
+  border: 3px solid #000000;
+  border-radius: 10px;
+  background-color: #facc15;
+  color: #0f172a;
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.story-ended-note {
+  margin: 0;
+  max-width: 440px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1.5;
+}
+
+.story-progress-track {
+  width: 100%;
+  height: 10px;
+  border: 2px solid #000000;
+  border-radius: 999px;
+  background-color: #e2e8f0;
+  overflow: hidden;
+}
+
+.story-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #4f46e5 0%, #f59e0b 100%);
+  transition: width 260ms ease;
+}
+
+.story-dialogue-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 3px solid #000000;
+  border-radius: 14px;
+  background-color: #ffffff;
+}
+
+.story-dialogue-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.story-speaker-name {
+  padding: 2px 10px;
+  border: 2px solid #000000;
+  border-radius: 8px;
+  background-color: #e0e7ff;
+  color: #312e81;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.story-scene-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.story-scene-text {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #1e293b;
+  line-height: 1.65;
+  min-height: 48px;
+}
+
+.story-controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.story-controls-left,
+.story-controls-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Story Preparation & Archive Modals */
+.story-prep-dialog,
+.story-archive-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 560px;
+  max-height: 90dvh;
+  overflow: hidden;
+  border-radius: 16px;
+  background-color: #fffdf7;
+}
+
+.story-prep-body,
+.story-archive-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  padding: 18px 20px 22px;
+}
+
+.story-prep-lead {
+  margin: 0;
+  font-size: 16px;
+  color: #0f172a;
+  line-height: 1.5;
+}
+
+.story-prep-sub {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: #475569;
+  line-height: 1.6;
+}
+
+.story-prep-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.story-archive-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.story-archive-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 2.5px solid #000000;
+  border-radius: 12px;
+  background-color: #ffffff;
+}
+
+.story-archive-item.is-locked {
+  background-color: #f1f5f9;
+  opacity: 0.78;
+}
+
+.story-archive-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.story-archive-item-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.story-archive-item-meta {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #475569;
+}
+
+@media (max-width: 640px) {
+  .story-chapters-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .story-actor-sprite {
+    width: 54px;
+    height: 54px;
+  }
+
+  .story-stage-actors {
+    padding: 0 12px 24px;
+  }
+
+  .story-archive-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .story-actor-cheer,
+  .story-actor-play,
+  .story-actor-march,
+  .story-actor-attack-hero,
+  .story-actor-attack-enemy,
+  .story-clash-fx {
+    animation: none;
+  }
+}
+
+/* ==========================================================================
+   Defeat Santa (サンタを倒す) & Santa Shop Styles
+   ========================================================================== */
+.menu-btn-xmas-defeat-santa {
+  background: linear-gradient(135deg, #dc2626 0%, #991b1b 60%, #450a0a 100%) !important;
+  color: #ffffff !important;
+  border: 4px solid #facc15 !important;
+  box-shadow: 0 4px 0 #7f1d1d, 0 8px 16px rgba(220, 38, 38, 0.4) !important;
+  text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000;
+}
+.menu-btn-xmas-defeat-santa:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 #7f1d1d, 0 12px 20px rgba(220, 38, 38, 0.5) !important;
+}
+
+.defeat-santa-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 16px 12px 32px;
+}
+
+.defeat-santa-board {
+  width: 100%;
+  background: linear-gradient(180deg, #090d16 0%, #111827 50%, #0f172a 100%);
+  border: 4px solid #facc15;
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), inset 0 0 40px rgba(56, 189, 248, 0.08);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.defeat-santa-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid rgba(250, 204, 21, 0.3);
+}
+
+.defeat-santa-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.defeat-santa-back-btn {
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 800;
+  border-radius: 8px;
+  background-color: #334155;
+  color: #ffffff;
+  border: 2px solid #000;
+  box-shadow: 0 3px 0 #0f172a;
+  cursor: pointer;
+}
+.defeat-santa-back-btn:hover {
+  background-color: #475569;
+}
+
+.defeat-santa-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 900;
+  color: #fef08a;
+  letter-spacing: 0.5px;
+}
+
+.defeat-santa-currencies {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.currency-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-weight: 900;
+  font-size: 14px;
+  border: 2px solid #000;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.4);
+}
+
+.blue-present-pill {
+  background: linear-gradient(135deg, #1e3a8a 0%, #0369a1 100%);
+  color: #e0f2fe;
+  border-color: #38bdf8;
+}
+
+.ticket-pill {
+  background: linear-gradient(135deg, #581c87 0%, #7e22ce 100%);
+  color: #fdf4ff;
+  border-color: #e879f9;
+}
+
+.currency-balance {
+  font-variant-numeric: tabular-nums;
+  font-size: 16px;
+}
+
+/* Boss Hero Showcase */
+.defeat-santa-boss-hero {
+  width: 100%;
+}
+
+.boss-hero-card {
+  background: linear-gradient(135deg, #1e1b4b 0%, #31102f 40%, #1f2937 100%);
+  border: 3px solid #facc15;
+  border-radius: 14px;
+  padding: 16px 20px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45), inset 0 0 20px rgba(239, 68, 68, 0.15);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.boss-hero-badge-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.boss-hero-tag {
+  background-color: #dc2626;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 900;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1.5px solid #000;
+}
+
+.boss-hero-hp-tag {
+  background-color: #16a34a;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 900;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1.5px solid #000;
+}
+
+.boss-hero-atk-tag {
+  background-color: #d97706;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 900;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1.5px solid #000;
+}
+
+.boss-hero-content {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+@media (max-width: 640px) {
+  .boss-hero-content {
+    flex-direction: column;
+    text-align: center;
+  }
+}
+
+.boss-hero-sprite {
+  flex-shrink: 0;
+  width: 100px;
+  height: 100px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 6px 12px rgba(239, 68, 68, 0.4));
+  animation: floatSleigh 3s ease-in-out infinite;
+}
+
+@keyframes floatSleigh {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+.boss-hero-sprite svg {
+  width: 100%;
+  height: 100%;
+}
+
+.boss-hero-info {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+
+.boss-hero-name {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+  color: #ffffff;
+  text-shadow: 1px 1px 0 #000;
+}
+
+.boss-hero-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #cbd5e1;
+}
+
+.boss-box-desc {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 12px;
+  background-color: rgba(0, 0, 0, 0.3);
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.boss-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.sleigh-battle-btn {
+  background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%) !important;
+  color: #ffffff !important;
+  border: 3px solid #fde047 !important;
+  padding: 10px 24px;
+  font-size: 16px;
+  font-weight: 900;
+  border-radius: 10px;
+  box-shadow: 0 4px 0 #7f1d1d, 0 6px 14px rgba(239, 68, 68, 0.4);
+  cursor: pointer;
+  transition: transform 0.1s, box-shadow 0.1s;
+}
+.sleigh-battle-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 #7f1d1d, 0 10px 18px rgba(239, 68, 68, 0.5);
+}
+.sleigh-battle-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #7f1d1d;
+}
+
+.sleigh-rates-btn {
+  background: #1e293b;
+  color: #f1f5f9;
+  border: 2px solid #64748b;
+  padding: 9px 16px;
+  font-size: 14px;
+  font-weight: 800;
+  border-radius: 8px;
+  box-shadow: 0 3px 0 #0f172a;
+  cursor: pointer;
+}
+.sleigh-rates-btn:hover {
+  background: #334155;
+  border-color: #94a3b8;
+}
+
+/* Santa Shop Panel */
+.santa-shop-panel {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.santa-shop-header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.santa-shop-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 900;
+  color: #fde047;
+}
+
+.santa-shop-subtitle {
+  font-size: 13px;
+  color: #94a3b8;
+  font-weight: 700;
+}
+
+.santa-shop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.santa-shop-item-card {
+  background: #1e293b;
+  border: 3px solid #334155;
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  position: relative;
+  gap: 10px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+
+.crate-item-card {
+  border-color: #0284c7;
+  background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%);
+}
+
+.ticket-item-card {
+  border-color: #a855f7;
+  background: linear-gradient(180deg, #1e1b4b 0%, #1e293b 100%);
+}
+
+.unique-ball-card {
+  border: 3px solid transparent;
+  background: linear-gradient(#1e293b, #1e293b) padding-box,
+              linear-gradient(135deg, #f472b6, #a855f7, #4ade80) border-box;
+}
+
+.shop-item-badge {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  background-color: #0284c7;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 900;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #000;
+  white-space: nowrap;
+}
+
+.unique-badge {
+  background: linear-gradient(135deg, #ec4899, #8b5cf6);
+}
+
+.shop-item-icon-wrap {
+  width: 68px;
+  height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 6px;
+}
+.shop-item-icon-wrap svg {
+  width: 100%;
+  height: 100%;
+}
+
+.shop-item-name {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 900;
+  color: #f8fafc;
+}
+
+.shop-item-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #94a3b8;
+  flex: 1;
+}
+
+.shop-item-price-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 15px;
+  font-weight: 900;
+  color: #38bdf8;
+  background-color: rgba(0, 0, 0, 0.4);
+  padding: 4px 12px;
+  border-radius: 8px;
+  border: 1.5px solid #0284c7;
+}
+
+.ticket-cost-tag {
+  color: #fde047;
+  border-color: #eab308;
+}
+
+/* Bulk Buy Controller */
+.bulk-buy-controller {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  background-color: rgba(0, 0, 0, 0.25);
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.bulk-qty-quick-buttons {
+  display: flex;
+  gap: 4px;
+  justify-content: center;
+}
+
+.bulk-btn {
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 800;
+  border-radius: 6px;
+  background-color: #334155;
+  color: #ffffff;
+  border: 1.5px solid #000;
+  box-shadow: 0 2px 0 #0f172a;
+  cursor: pointer;
+}
+.bulk-btn:hover {
+  background-color: #475569;
+}
+.bulk-max-btn {
+  background-color: #0284c7;
+  color: #ffffff;
+}
+.bulk-max-btn:hover {
+  background-color: #0369a1;
+}
+
+.bulk-input-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.bulk-input-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: #94a3b8;
+}
+
+.bulk-number-input {
+  width: 60px;
+  padding: 3px 6px;
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+  border-radius: 6px;
+  border: 2px solid #000;
+  background-color: #0f172a;
+  color: #f8fafc;
+}
+
+.bulk-total-cost {
+  font-size: 12px;
+  font-weight: 800;
+  color: #38bdf8;
+}
+
+.shop-buy-btn {
+  width: 100%;
+  padding: 10px;
+  font-size: 14px;
+  font-weight: 900;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+  color: #ffffff;
+  border: 2px solid #38bdf8;
+  box-shadow: 0 3px 0 #0c4a6e;
+  cursor: pointer;
+}
+.shop-buy-btn:hover {
+  background: linear-gradient(135deg, #0369a1 0%, #075985 100%);
+}
+
+.shop-exchange-btn {
+  width: 100%;
+  padding: 10px;
+  font-size: 14px;
+  font-weight: 900;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #eab308 0%, #ca8a04 100%);
+  color: #000000;
+  border: 2px solid #fef08a;
+  box-shadow: 0 3px 0 #854d0e;
+  cursor: pointer;
+}
+.shop-exchange-btn:hover {
+  background: linear-gradient(135deg, #facc15 0%, #d97706 100%);
+}
+
+/* Sleigh Santa Curse Card Picker Modal */
+.sleigh-card-modal-dialog {
+  max-width: 680px !important;
+  width: 95%;
+}
+
+.sleigh-card-intro {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.sleigh-card-counter-wrap {
+  margin-bottom: 14px;
+}
+
+.sleigh-counter-text {
+  display: inline-block;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background-color: #334155;
+  color: #f8fafc;
+  font-weight: 900;
+  font-size: 13px;
+  border: 1.5px solid #000;
+}
+
+.sleigh-counter-text.is-ready {
+  background-color: #16a34a;
+  color: #ffffff;
+}
+
+.sleigh-card-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin: 10px 0;
+}
+
+@media (max-width: 600px) {
+  .sleigh-card-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sleigh-curse-card {
+  background: #1e293b;
+  border: 3px solid #475569;
+  border-radius: 12px;
+  padding: 14px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: transform 0.15s, border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
+  user-select: none;
+}
+
+.sleigh-curse-card:hover {
+  transform: translateY(-2px);
+  border-color: #94a3b8;
+}
+
+.sleigh-curse-card.is-selected {
+  background: linear-gradient(180deg, #311b24 0%, #1e293b 100%);
+  border-color: #ef4444;
+  box-shadow: 0 0 16px rgba(239, 68, 68, 0.4);
+  transform: translateY(-3px);
+}
+
+.curse-card-badge {
+  font-size: 10px;
+  font-weight: 900;
+  background-color: #dc2626;
+  color: #ffffff;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid #000;
+}
+
+.curse-card-icon {
+  font-size: 32px;
+  line-height: 1;
+}
+
+.curse-card-name {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 900;
+  color: #f8fafc;
+}
+
+.curse-card-desc {
+  margin: 0;
+  font-size: 12px;
+  color: #cbd5e1;
+  line-height: 1.4;
+  flex: 1;
+}
+
+.curse-card-check-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 900;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background-color: #334155;
+  color: #94a3b8;
+  border: 1px solid #000;
+}
+
+.sleigh-curse-card.is-selected .curse-card-check-state {
+  background-color: #ef4444;
+  color: #ffffff;
+}
+
+/* Sleigh Santa Rates Modal */
+.sleigh-rates-modal-dialog {
+  max-width: 640px !important;
+  width: 95%;
+}
+
+.modal-header-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sleigh-rates-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 580px) {
+  .sleigh-rates-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rates-box {
+  background: #0f172a;
+  border: 2px solid #334155;
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rates-box.full-span {
+  grid-column: 1 / -1;
+}
+
+.rates-box-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.rates-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  text-align: left;
+}
+
+.rates-list li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.rates-pct {
+  font-weight: 900;
+  min-width: 44px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rates-item {
+  color: #f1f5f9;
+  font-weight: 700;
+}
+
+.crate-inner-list li {
+  font-size: 12px;
+}
+
+
 

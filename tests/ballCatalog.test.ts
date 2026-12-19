@@ -120,6 +120,7 @@ test('rare rarity style is light blue and laser_ball, sword_ball, bandage_ball a
   assert.deepEqual(rares.sort(), [
     'bandage_ball',
     'laser_ball',
+    'led_light_ball',
     'snow_sponge_ball',
     'spear_ball',
     'sword_ball',
@@ -296,6 +297,7 @@ test('super_rare rarity follows rare in yellow-green and registers red_laser_bal
     'raid_sponge_ball',
     'red_laser_ball',
     'shield_ball',
+    'sock_ball',
   ]);
 
   // Rare -> Super Rare upgrade probability is 1.25% when owning 6+ rare balls
@@ -514,6 +516,7 @@ test('legend rarity registers iron_ball, yellow_laser_ball, and frost_ball with 
     'clock_ball',
     'fire_ball',
     'frost_ball',
+    'gingerbread_ball',
     'iron_ball',
     'present_elf_ball',
     'purple_laser_ball',

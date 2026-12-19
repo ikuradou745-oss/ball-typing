@@ -4,9 +4,12 @@ import {
   CLONE_BALL_ID_SUFFIX,
   EVO_TITAN_RAID_MINION_SVG,
   FLOWER_UNIT_SVG,
+  NPC_ENEMY_BALLS,
   RARITY_ORDER,
   RARITY_STYLES,
   SEED_UNIT_SVG,
+  SLEIGH_SANTA_BOSS_SPEC,
+  MINI_PRESENT_SPEC,
   SPROUT_UNIT_SVG,
   TITAN_RAID_BOSS_SPEC,
   WOOD_WALL_SVG,
@@ -110,6 +113,9 @@ import {
 } from './lib/adminCommandHelpers.js';
 import {
   ADVENT_CALENDAR_REWARDS,
+  BOSS_SANTA_CRATE_ID,
+  BOSS_SANTA_CRATE_PRICE,
+  BOSS_SANTA_TICKET_PRICE,
   CHRISTMAS_CRATE_DROPS,
   CHRISTMAS_CRATE_ID,
   CHRISTMAS_CRATE_PRICE,
@@ -118,7 +124,12 @@ import {
   FROST_HEAL_CRATE_ID,
   FROST_HEAL_CRATE_PRICE,
   RAID_CRATE_ID,
+  SLEIGH_SANTA_CURSES,
+  UPGRADED_SANTA_TICKETS_COST,
+  applySleighSantaReward,
   claimAdventCalendarDay,
+  dealSleighSantaCards,
+  exchangeUpgradedSleighSantaBall,
   formatAdventRewardDisplay,
   getCrateSpec,
   getOwnedEquipItemEntries,
@@ -128,7 +139,10 @@ import {
   normalizeOwnedItems,
   normalizeEquippedItems,
   openCratesById,
+  purchaseBossSantaCrates,
+  purchaseBossSantaTicket,
   purchaseCrate,
+  rollSleighSantaReward,
   hasEquippedItem,
   toggleEquipItem,
   splitChristmasNameChars,
@@ -219,9 +233,15 @@ import {
   CLOCK_BALL_MAX_TICKS,
   POISON_MULTIPLIERS,
   advanceClockBallTick,
+  addOrStackMiniPresentBehindSock,
+  applyCandyCaneHeal,
   applyClockAlarmDebuff,
+  applyGingerbreadHeal,
   applyPurpleLaserPoison,
   computeTitanSpongeReviveHp,
+  resolveSleighSantaPresent,
+  resolveTitanSantaGift,
+  shouldTriggerCandyCaneHeal,
   shouldTriggerEvoMinionDoubleHit,
   shouldTriggerEvoTitanMinigun,
   shouldTriggerFireBallAll,
@@ -229,18 +249,26 @@ import {
   applySnowSpongeFreeze,
   shouldTriggerChristmasTreePresent,
   shouldTriggerFirstAttackAoe,
+  shouldTriggerGingerbreadArrow,
+  shouldTriggerGingerbreadHeal,
   shouldTriggerIcicleAttack,
   shouldTriggerIronSpikes,
+  shouldTriggerLedLightIllumination,
   shouldTriggerMagicianSpell,
   shouldTriggerPresentBox,
   shouldTriggerPresentColorSkill,
   shouldTriggerRaidLaserHyper,
   shouldTriggerRaidMagicianGreatBurn,
+  shouldTriggerSleighSantaPresent,
   shouldTriggerSnowSpongeFreeze,
+  shouldTriggerSockMiniPresent,
   shouldTriggerTitanEat,
   shouldTriggerTitanPresentDebuff,
   shouldTriggerTitanRaidPierce,
   shouldTriggerTitanRaidTripleAtk,
+  shouldTriggerTitanSantaGiftThrow,
+  shouldTriggerUpgradedSleighTitanAoe,
+  shouldTriggerUpgradedSleighTitanRush,
   shouldTriggerYellowLaserStun,
   syncPresentStackAfterDamage,
   tickEatenUnitsInTeam,
@@ -266,6 +294,8 @@ import {
   getMarketPricePresetsForMin,
   getMinMarketPrice,
   getPlayerHighestRarity,
+  getRequiredMarketCopiesForRarity,
+  getRequiredTradeCopiesForRarity,
   isMarketCrateId,
   isTradeBlockedForSender,
   sanitizeTradeCratesMap,
@@ -345,6 +375,15 @@ import {
   NEWS_TITLE_MAX,
   formatNewsJstTimestamp,
 } from './lib/newsHelpers.js';
+import {
+  getStoryArchiveEntries,
+  getStoryChapterById,
+  getStoryScenesForChapter,
+  hasWatchedStoryChapter,
+  markStoryChapterWatched,
+  normalizeWatchedStoryChapters,
+  resolveStoryChapterClickAction,
+} from './lib/storyHelpers.js';
 
 const GRID_SIZE = 16;
 const TOTAL_PIXELS = GRID_SIZE * GRID_SIZE;
@@ -501,6 +540,8 @@ function normalizeParsedProfile(raw) {
       activeCoinBoost: null,
       activePresentBoost: null,
       presents: 0,
+      bluePresents: 0,
+      bossSantaTickets: 0,
       crates: normalizeCrates(null),
       ownedItems: normalizeOwnedItems({}),
       equippedItems: [],
@@ -514,6 +555,7 @@ function normalizeParsedProfile(raw) {
       clonedBalls: {},
       endlessBestWave: 0,
       claimedEndlessWeeks: [],
+      storyWatchedChapters: [],
     };
   }
   const parsed = raw;
@@ -538,6 +580,9 @@ function normalizeParsedProfile(raw) {
   const activeCoinBoost = normalizeActiveCoinBoost(parsed.activeCoinBoost);
   const activePresentBoost = normalizeActivePresentBoost(parsed.activePresentBoost);
   const presents = typeof parsed.presents === 'number' ? Math.max(0, Math.floor(parsed.presents)) : 0;
+  const bluePresents = typeof parsed.bluePresents === 'number' ? Math.max(0, Math.floor(parsed.bluePresents)) : 0;
+  const bossSantaTickets =
+    typeof parsed.bossSantaTickets === 'number' ? Math.max(0, Math.floor(parsed.bossSantaTickets)) : 0;
   const crates = normalizeCrates(parsed.crates);
   const ownedItems = normalizeOwnedItems(parsed.ownedItems);
   const equippedItems = normalizeEquippedItems(parsed.equippedItems, ownedItems);
@@ -599,6 +644,7 @@ function normalizeParsedProfile(raw) {
         )
       )
     : [];
+  const storyWatchedChapters = normalizeWatchedStoryChapters(parsed.storyWatchedChapters);
 
   const cleanProfile = {
     username,
@@ -613,6 +659,8 @@ function normalizeParsedProfile(raw) {
     activeCoinBoost,
     activePresentBoost,
     presents,
+    bluePresents,
+    bossSantaTickets,
     crates,
     ownedItems,
     equippedItems,
@@ -626,6 +674,7 @@ function normalizeParsedProfile(raw) {
     clonedBalls,
     endlessBestWave,
     claimedEndlessWeeks,
+    storyWatchedChapters,
   };
   return sanitizeOperatorClonedBalls(cleanProfile, {
     isOperator: isOperatorMode,
@@ -1100,6 +1149,7 @@ const homeScreenEl = document.getElementById('home-screen');
 const modeScreenEl = document.getElementById('mode-screen');
 const endlessScreenEl = document.getElementById('endless-screen');
 const raidScreenEl = document.getElementById('raid-screen');
+const storyScreenEl = document.getElementById('story-screen');
 const partyScreenEl = document.getElementById('party-screen');
 const shopScreenEl = document.getElementById('shop-screen');
 const equipScreenEl = document.getElementById('equip-screen');
@@ -1200,9 +1250,47 @@ const tradeWantPickerModal = document.getElementById('trade-want-picker-modal');
 const tradeWantPickerCloseBtn = document.getElementById('trade-want-picker-close-btn');
 const tradeWantPickerGrid = document.getElementById('trade-want-picker-grid');
 const modeVsBtn = document.getElementById('mode-vs-btn');
+const modeStoryBtn = document.getElementById('mode-story-btn');
 const modeEndlessBtn = document.getElementById('mode-endless-btn');
 const modeRaidBtn = document.getElementById('mode-raid-btn');
 const modePartyBtn = document.getElementById('mode-party-btn');
+
+const storyProgressSummaryEl = document.getElementById('story-progress-summary');
+const storyChapter1Btn = document.getElementById('story-chapter-1-btn');
+const storyCh1StatusLabelEl = document.getElementById('story-ch1-status-label');
+const storyCh1CtaEl = document.getElementById('story-ch1-cta');
+const storyWatchBtn = document.getElementById('story-watch-btn');
+const storyPlayerModal = document.getElementById('story-player-modal');
+const storyPlayerTitleEl = document.getElementById('story-player-title');
+const storyXBtn = document.getElementById('story-x-btn');
+const storyCinemaStageEl = document.getElementById('story-cinema-stage');
+const storySceneBadgeEl = document.getElementById('story-scene-badge');
+const storySceneStepTextEl = document.getElementById('story-scene-step-text');
+const storyStageActorsEl = document.getElementById('story-stage-actors');
+const storyClashFxEl = document.getElementById('story-clash-fx');
+const storyEndedBannerEl = document.getElementById('story-ended-banner');
+const storyProgressFillEl = document.getElementById('story-progress-fill');
+const storySpeakerNameEl = document.getElementById('story-speaker-name');
+const storySceneTitleEl = document.getElementById('story-scene-title');
+const storySceneTextEl = document.getElementById('story-scene-text');
+const storyPrevBtn = document.getElementById('story-prev-btn');
+const storyPlayPauseBtn = document.getElementById('story-playpause-btn');
+const storyNextBtn = document.getElementById('story-next-btn');
+const storyReplayBtn = document.getElementById('story-replay-btn');
+const storyCloseBtn = document.getElementById('story-close-btn');
+const storyPrepModal = document.getElementById('story-prep-modal');
+const storyPrepXBtn = document.getElementById('story-prep-x-btn');
+const storyPrepRewatchBtn = document.getElementById('story-prep-rewatch-btn');
+const storyPrepCloseBtn = document.getElementById('story-prep-close-btn');
+const storyArchiveModal = document.getElementById('story-archive-modal');
+const storyArchiveXBtn = document.getElementById('story-archive-x-btn');
+const storyArchiveListEl = document.getElementById('story-archive-list');
+const storyArchiveCloseBtn = document.getElementById('story-archive-close-btn');
+let activeStoryChapterId = '';
+let activeStoryScenes = [];
+let activeStorySceneIndex = 0;
+let isStoryAutoPlaying = true;
+let storySceneTimer = null;
 const openNextBallGuideBtn = document.getElementById('open-next-ball-guide-btn');
 const matchmakingOverlay = document.getElementById('matchmaking-overlay');
 const matchmakingTextEl = matchmakingOverlay ? matchmakingOverlay.querySelector('.matchmaking-text') : null;
@@ -1212,8 +1300,41 @@ const christmasEventScreenEl = document.getElementById('christmas-event-screen')
 const xmasPlayBtn = document.getElementById('xmas-play-btn');
 const xmasAdventBtn = document.getElementById('xmas-advent-btn');
 const xmasShopBtn = document.getElementById('xmas-shop-btn');
+const xmasDefeatSantaBtn = document.getElementById('xmas-defeat-santa-btn');
 const xmasComingSoonModal = document.getElementById('xmas-coming-soon-modal');
 const xmasComingSoonCloseBtn = document.getElementById('xmas-coming-soon-close-btn');
+
+const defeatSantaScreenEl = document.getElementById('defeat-santa-screen');
+const defeatSantaBackBtn = document.getElementById('defeat-santa-back-btn');
+const defeatSantaBlueBalanceEl = document.getElementById('defeat-santa-blue-balance');
+const defeatSantaTicketBalanceEl = document.getElementById('defeat-santa-ticket-balance');
+const defeatSantaStatusMsg = document.getElementById('defeat-santa-status-msg');
+const sleighSantaHeroSprite = document.getElementById('sleigh-santa-hero-sprite');
+const sleighSantaBattleBtn = document.getElementById('sleigh-santa-battle-btn');
+const sleighSantaRatesBtn = document.getElementById('sleigh-santa-rates-btn');
+const bossSantaCrateShopIcon = document.getElementById('boss-santa-crate-shop-icon');
+const upgradedSleighSantaShopIcon = document.getElementById('upgraded-sleigh-santa-shop-icon');
+const bulkCrateInput = document.getElementById('bulk-crate-input');
+const bulkCrateTotalCostEl = document.getElementById('bulk-crate-total-cost');
+const bulkCrateMaxBtn = document.getElementById('bulk-crate-max-btn');
+const bulkQtyButtons = Array.from(document.querySelectorAll('.bulk-qty-quick-buttons .bulk-btn[data-qty]'));
+const buyBossSantaCrateBtn = document.getElementById('buy-boss-santa-crate-btn');
+const buyBossSantaTicketBtn = document.getElementById('buy-boss-santa-ticket-btn');
+const exchangeUpgradedSantaBallBtn = document.getElementById('exchange-upgraded-santa-ball-btn');
+const sleighCardModal = document.getElementById('sleigh-card-modal');
+const sleighCardGrid = document.getElementById('sleigh-card-grid');
+const sleighCardSelectedCountEl = document.getElementById('sleigh-card-selected-count');
+const sleighCardCounterWrap = sleighCardModal ? sleighCardModal.querySelector('.sleigh-counter-text') : null;
+const sleighCardCancelBtn = document.getElementById('sleigh-card-cancel-btn');
+const sleighCardConfirmBtn = document.getElementById('sleigh-card-confirm-btn');
+const sleighSantaRatesModal = document.getElementById('sleigh-santa-rates-modal');
+const sleighRatesCloseBtn = document.getElementById('sleigh-rates-close-btn');
+const sleighRatesConfirmBtn = document.getElementById('sleigh-rates-confirm-btn');
+
+let dealtSleighCards = [];
+let selectedSleighCardIds = [];
+let pendingSleighCurses = [];
+let defeatSantaFeedbackTimer = null;
 
 const xmasDifficultyModal = document.getElementById('xmas-difficulty-modal');
 const xmasDiffEasyBtn = document.getElementById('xmas-diff-easy-btn');
@@ -1703,11 +1824,155 @@ function renderHud() {
   if (hudPresentText) {
     hudPresentText.textContent = (profile.presents || 0).toLocaleString();
   }
+  if (defeatSantaBlueBalanceEl) {
+    defeatSantaBlueBalanceEl.textContent = (profile.bluePresents || 0).toLocaleString();
+  }
+  if (defeatSantaTicketBalanceEl) {
+    defeatSantaTicketBalanceEl.textContent = (profile.bossSantaTickets || 0).toLocaleString();
+  }
   renderAvatarCanvas(hudAvatarCanvas, profile.pixels);
   hudAvatarCanvas.setAttribute('aria-label', `${profile.username}のアイコン`);
   updateRenamePromptVisibility();
   renderBoostTimerWidget();
   renderNewsComposerVisibility();
+}
+
+function getBallCardRarityClass(rarity) {
+  if (rarity === 'mythic') return 'ball-card-mythic';
+  if (rarity === 'godly') return 'ball-card-godly';
+  return '';
+}
+
+function showDefeatSantaFeedback(message) {
+  if (!defeatSantaStatusMsg) return;
+  if (!message) {
+    defeatSantaStatusMsg.textContent = '';
+    defeatSantaStatusMsg.classList.add('hidden');
+    return;
+  }
+  defeatSantaStatusMsg.textContent = message;
+  defeatSantaStatusMsg.classList.remove('hidden');
+  if (defeatSantaFeedbackTimer) clearTimeout(defeatSantaFeedbackTimer);
+  defeatSantaFeedbackTimer = setTimeout(() => {
+    defeatSantaStatusMsg.classList.add('hidden');
+  }, 3200);
+}
+
+function updateBulkCrateCostLabel() {
+  if (!bulkCrateTotalCostEl || !bulkCrateInput) return;
+  const qty = Math.max(1, Math.min(999, Math.floor(Number(bulkCrateInput.value) || 1)));
+  if (String(qty) !== bulkCrateInput.value && document.activeElement !== bulkCrateInput) {
+    bulkCrateInput.value = String(qty);
+  }
+  const totalCost = qty * BOSS_SANTA_CRATE_PRICE;
+  bulkCrateTotalCostEl.textContent = `合計: ${totalCost.toLocaleString()} 青P`;
+  const blueBalance = Math.max(0, Math.floor(Number(profile.bluePresents) || 0));
+  if (buyBossSantaCrateBtn) {
+    buyBossSantaCrateBtn.textContent = `${qty}個まとめて購入 (${totalCost.toLocaleString()} 青P)`;
+    buyBossSantaCrateBtn.disabled = blueBalance < totalCost;
+  }
+}
+
+function renderDefeatSantaScreen() {
+  const blueBalance = Math.max(0, Math.floor(Number(profile.bluePresents) || 0));
+  const tickets = Math.max(0, Math.floor(Number(profile.bossSantaTickets) || 0));
+  if (defeatSantaBlueBalanceEl) {
+    defeatSantaBlueBalanceEl.textContent = blueBalance.toLocaleString();
+  }
+  if (defeatSantaTicketBalanceEl) {
+    defeatSantaTicketBalanceEl.textContent = tickets.toLocaleString();
+  }
+  if (sleighSantaHeroSprite && !sleighSantaHeroSprite.dataset.svgInjected) {
+    sleighSantaHeroSprite.innerHTML = SLEIGH_SANTA_BOSS_SPEC.svg;
+    sleighSantaHeroSprite.dataset.svgInjected = '1';
+  }
+  if (bossSantaCrateShopIcon && !bossSantaCrateShopIcon.dataset.svgInjected) {
+    bossSantaCrateShopIcon.innerHTML = getCrateSvg(BOSS_SANTA_CRATE_ID);
+    bossSantaCrateShopIcon.dataset.svgInjected = '1';
+  }
+  if (upgradedSleighSantaShopIcon && !upgradedSleighSantaShopIcon.dataset.svgInjected) {
+    upgradedSleighSantaShopIcon.innerHTML = BALL_CATALOG.upgraded_sleigh_titan_santa_ball?.svg || '';
+    upgradedSleighSantaShopIcon.dataset.svgInjected = '1';
+  }
+  updateBulkCrateCostLabel();
+  if (buyBossSantaTicketBtn) {
+    buyBossSantaTicketBtn.disabled = blueBalance < BOSS_SANTA_TICKET_PRICE;
+  }
+  if (exchangeUpgradedSantaBallBtn) {
+    exchangeUpgradedSantaBallBtn.disabled = tickets < UPGRADED_SANTA_TICKETS_COST;
+  }
+}
+
+function openSleighRatesModal() {
+  if (!sleighSantaRatesModal) return;
+  playOpenSound(profile.volume);
+  sleighSantaRatesModal.classList.remove('hidden');
+}
+
+function closeSleighRatesModal({ playSound = true } = {}) {
+  if (!sleighSantaRatesModal || sleighSantaRatesModal.classList.contains('hidden')) return;
+  if (playSound) playClickSound(profile.volume);
+  sleighSantaRatesModal.classList.add('hidden');
+}
+
+function renderSleighCardGrid() {
+  if (!sleighCardGrid) return;
+  sleighCardGrid.innerHTML = '';
+  const selectedCount = selectedSleighCardIds.length;
+  if (sleighCardSelectedCountEl) {
+    sleighCardSelectedCountEl.textContent = String(selectedCount);
+  }
+  if (sleighCardCounterWrap) {
+    sleighCardCounterWrap.classList.toggle('is-ready', selectedCount === 2);
+  }
+  if (sleighCardConfirmBtn) {
+    sleighCardConfirmBtn.disabled = selectedCount !== 2;
+  }
+
+  dealtSleighCards.forEach((card) => {
+    const isSelected = selectedSleighCardIds.includes(card.id);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `sleigh-curse-card ${isSelected ? 'is-selected' : ''}`.trim();
+    btn.dataset.curseId = card.id;
+    btn.setAttribute('aria-pressed', String(isSelected));
+    btn.innerHTML = `
+      <span class="curse-card-badge">${card.badge}</span>
+      <span class="curse-card-icon" aria-hidden="true">${card.icon}</span>
+      <h3 class="curse-card-name">${card.name}</h3>
+      <p class="curse-card-desc">${card.description}</p>
+      <span class="curse-card-check-state">${isSelected ? '✓ 選択中' : 'タップで選択'}</span>
+    `;
+    btn.addEventListener('click', () => {
+      playClickSound(profile.volume);
+      if (selectedSleighCardIds.includes(card.id)) {
+        selectedSleighCardIds = selectedSleighCardIds.filter((id) => id !== card.id);
+      } else {
+        if (selectedSleighCardIds.length >= 2) {
+          selectedSleighCardIds = [selectedSleighCardIds[1], card.id];
+        } else {
+          selectedSleighCardIds = [...selectedSleighCardIds, card.id];
+        }
+      }
+      renderSleighCardGrid();
+    });
+    sleighCardGrid.appendChild(btn);
+  });
+}
+
+function openSleighCardModal() {
+  if (!sleighCardModal) return;
+  playOpenSound(profile.volume);
+  dealtSleighCards = dealSleighSantaCards();
+  selectedSleighCardIds = [];
+  renderSleighCardGrid();
+  sleighCardModal.classList.remove('hidden');
+}
+
+function closeSleighCardModal({ playSound = true } = {}) {
+  if (!sleighCardModal || sleighCardModal.classList.contains('hidden')) return;
+  if (playSound) playClickSound(profile.volume);
+  sleighCardModal.classList.add('hidden');
 }
 
 function showEquipFeedback(message) {
@@ -2532,7 +2797,7 @@ function handleOpenCrates(openRequest) {
       const cardBtn = document.createElement('button');
       const card = createBallCardHTML(ball, footer, { isCloned: false, showOriginalBadge: true });
       cardBtn.type = 'button';
-      cardBtn.className = `ball-card ${ball.rarity === 'mythic' ? 'ball-card-mythic' : ''}`.trim();
+      cardBtn.className = `ball-card ${getBallCardRarityClass(ball.rarity)}`.trim();
       cardBtn.style.background = card.bg;
       cardBtn.setAttribute('aria-label', `${footer}（詳細を見る）`);
       cardBtn.innerHTML = card.html;
@@ -2759,7 +3024,7 @@ function renderEquipScreen() {
         isCloned: Boolean(ball.isCloned || isClonedBallId(ball.id)),
       });
       slotBtn.type = 'button';
-      slotBtn.className = `ball-card ${ball.rarity === 'mythic' ? 'ball-card-mythic' : ''}`.trim();
+      slotBtn.className = `ball-card ${getBallCardRarityClass(ball.rarity)}`.trim();
       slotBtn.style.background = card.bg;
       slotBtn.setAttribute(
         'aria-label',
@@ -2828,7 +3093,7 @@ function renderEquipScreen() {
         isCloned: Boolean(ball.isCloned || isClonedBallId(ballId)),
       });
       cardBtn.type = 'button';
-      cardBtn.className = `ball-card ${ball.rarity === 'mythic' ? 'ball-card-mythic' : ''} ${isEquipped && !isLevelupMode ? 'ball-card-equipped-highlight' : ''}`.trim();
+      cardBtn.className = `ball-card ${getBallCardRarityClass(ball.rarity)} ${isEquipped && !isLevelupMode ? 'ball-card-equipped-highlight' : ''}`.trim();
       cardBtn.style.background = card.bg;
       cardBtn.setAttribute('aria-pressed', String(isEquipped));
       cardBtn.setAttribute(
@@ -2913,11 +3178,15 @@ function createUnitInstance(ball, uid) {
     isPresentStack: false,
     presentQueue: [],
     presentFrontTurnCounter: 0,
-    spawnedByUid: '',
+    spawnedByUid: String(ball.spawnedByUid || ''),
+    ownerUid: String(ball.ownerUid || ''),
+    stackCount: Math.max(1, Number(ball.stackCount) || 1),
     blizzardCharge: 0,
     usedFirstAoeAttack: false,
     growthStage: 'none',
     flowerSpawned: false,
+    usedCandyCaneHeal: Boolean(ball.usedCandyCaneHeal),
+    nextGingerHealTurn: Number(ball.nextGingerHealTurn) || 7,
     attacksMade: 0,
     turnCounter: 0,
     benchTurnCounter: 0,
@@ -2949,9 +3218,15 @@ function createUnitInstance(ball, uid) {
     clockTick: 0,
     poisonStacks: 0,
     poisonHalfAtk: 0,
+    poisonTurns: 0,
+    damageTakenVulnTurns: 0,
+    damageTakenVulnMult: 1,
+    sleighBlueVulnTurns: 0,
+    sleighBlueVulnMult: 1,
+    sleighAtk75Turns: 0,
     oneShotPerfectCount: 0,
     sizeScale: Number(ball.sizeScale) || 1,
-    isMinion: Boolean(ball.isMinion),
+    isMinion: Boolean(ball.isMinion || getBaseBallId(ball.id) === 'mini_present'),
     spawnedMinions: Boolean(ball.spawnedMinions),
     parryTurns: Math.max(0, Number(ball.parryTurns) || 0),
     parryJustActivated: Boolean(ball.parryJustActivated),
@@ -3144,16 +3419,49 @@ function initBattleState(mode = 'vs', startWave = 1) {
     const ball = resolveBallSpec(entry.ballId, BALL_CATALOG) || BALL_CATALOG[DEFAULT_BALL_ID];
     return createUnitInstance(ball, entry.uid);
   });
-  applyYellowLaserSynergyToTeam(playerTeam);
-
   const isChristmasEasy = mode === 'xmas_easy';
   const isChristmasNormal = mode === 'xmas_normal';
   const isChristmasHard = mode === 'xmas_hard';
   const isChristmasNightmare = mode === 'xmas_nightmare';
   const isChristmasBattle = isChristmasEasy || isChristmasNormal || isChristmasHard || isChristmasNightmare;
+  const isSleighSanta = mode === 'sleigh_santa';
+  const sleighCurses = isSleighSanta ? [...pendingSleighCurses] : [];
+  if (isSleighSanta) {
+    pendingSleighCurses = [];
+  }
   const isRaid = mode === 'raid';
+
+  if (isSleighSanta && sleighCurses.includes('slot_limit_3') && playerTeam.length > 3) {
+    playerTeam.splice(3);
+  }
+  applyYellowLaserSynergyToTeam(playerTeam);
+
+  if (isSleighSanta) {
+    if (sleighCurses.includes('hp_75_percent')) {
+      for (const pu of playerTeam) {
+        const scaledMaxHp = Math.max(1, roundStat(decodeInfinityToken(pu.maxHp, 1) * 0.75));
+        pu.maxHp = scaledMaxHp;
+        pu.hp = scaledMaxHp;
+      }
+    }
+    if (sleighCurses.includes('atk_75_boss_atk_125')) {
+      for (const pu of playerTeam) {
+        pu.sleighAtk75Turns = 5;
+      }
+    }
+  }
+
   let enemyTeam;
-  if (isRaid) {
+  if (isSleighSanta) {
+    const bossSpec = { ...SLEIGH_SANTA_BOSS_SPEC };
+    if (sleighCurses.includes('boss_hp_125')) {
+      bossSpec.hp = Math.round(SLEIGH_SANTA_BOSS_SPEC.hp * 1.25);
+    }
+    if (sleighCurses.includes('atk_75_boss_atk_125')) {
+      bossSpec.atk = roundStat(SLEIGH_SANTA_BOSS_SPEC.atk * 1.25);
+    }
+    enemyTeam = [createUnitInstance(bossSpec, 'e_sleigh_santa')];
+  } else if (isRaid) {
     const bossUnit = createUnitInstance(TITAN_RAID_BOSS_SPEC, 'e_raid_boss');
     const clampedHp = Math.max(1, Math.min(bossUnit.maxHp, Number(pendingRaidBossHp) || bossUnit.maxHp));
     bossUnit.hp = clampedHp;
@@ -3226,6 +3534,9 @@ function initBattleState(mode = 'vs', startWave = 1) {
     battleMode: mode,
     isEndless,
     isRaid,
+    isSleighSanta,
+    sleighCurses,
+    sleighDisableAbilityTurns: isSleighSanta && sleighCurses.includes('disable_ability_5_turns') ? 5 : 0,
     raidHourKey: isRaid ? (pendingRaidHourKey || latestRaidState?.hourKey || getJstRaidHourKey(getSyncedNowMs())) : '',
     raidLastSyncedHp: isRaid ? (enemyTeam[0]?.hp || RAID_BOSS_MAX_HP) : 0,
     raidDamageBuffer: 0,
@@ -3582,6 +3893,93 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
           : `<span class="battle-unit-status-chip battle-chip-pierce">貫き ${tStep6}/6</span>`
       );
     }
+    if (baseId === 'candy_cane_ball') {
+      chips.push(
+        unit.usedCandyCaneHeal
+          ? '<span class="battle-unit-status-chip battle-chip-shield">回復済</span>'
+          : '<span class="battle-unit-status-chip battle-chip-tree-present">半減時全快</span>'
+      );
+    }
+    if (baseId === 'led_light_ball') {
+      const lStep = (Number(unit.turnCounter) || 0) % 3;
+      chips.push(
+        lStep === 2
+          ? '<span class="battle-unit-status-chip battle-chip-laser">次 光4連撃!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-laser">光 ${lStep}/3</span>`
+      );
+    }
+    if (baseId === 'sock_ball') {
+      const kStep = (Number(unit.turnCounter) || 0) % 2;
+      chips.push(
+        kStep === 1
+          ? '<span class="battle-unit-status-chip battle-chip-tree-present">次 🧦召喚!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-tree-present">🧦 ${kStep}/2</span>`
+      );
+    }
+    if (baseId === 'mini_present' && (Number(unit.stackCount) || 1) > 1) {
+      chips.push(`<span class="battle-unit-status-chip battle-chip-tree-present">🎁 ×${unit.stackCount}</span>`);
+    }
+    if (baseId === 'gingerbread_ball') {
+      const gArrow = (Number(unit.turnCounter) || 0) % 3;
+      const turnsToHeal = Math.max(1, (Number(unit.nextGingerHealTurn) || 7) - (Number(unit.turnCounter) || 0));
+      chips.push(
+        gArrow === 2
+          ? '<span class="battle-unit-status-chip battle-chip-pierce">次 貫通アロー!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-pierce">弓 ${gArrow}/3</span>`
+      );
+      chips.push(`<span class="battle-unit-status-chip battle-chip-tree-present">回復まで${turnsToHeal}T</span>`);
+    }
+    if (baseId === 'present_titan_santa_ball') {
+      const pStep = (Number(unit.turnCounter) || 0) % 2;
+      chips.push(
+        pStep === 1
+          ? '<span class="battle-unit-status-chip battle-chip-godly">次 ギフト投擲!</span>'
+          : '<span class="battle-unit-status-chip battle-chip-godly">🎁準備待機</span>'
+      );
+    }
+    if (baseId === 'upgraded_sleigh_titan_santa_ball') {
+      const uAoe = (Number(unit.turnCounter) || 0) % 4;
+      const uRush = (Number(unit.turnCounter) || 0) % 10;
+      chips.push(
+        uAoe === 3
+          ? '<span class="battle-unit-status-chip battle-chip-titan-aoe">次 全体1倍!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-titan">全体 ${uAoe}/4</span>`
+      );
+      chips.push(
+        uRush === 9
+          ? '<span class="battle-unit-status-chip battle-chip-crit">次 突進4倍!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-burn">突進 ${uRush}/10</span>`
+      );
+    }
+    if (baseId === 'sleigh_santa') {
+      const sBoss = (Number(unit.turnCounter) || 0) % 3;
+      chips.push(
+        sBoss === 2
+          ? '<span class="battle-unit-status-chip battle-chip-burn">次 🎁1.5倍!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-godly">🎁 ${sBoss}/3</span>`
+      );
+    }
+    if (!isEnemy && (Number(battleState?.sleighDisableAbilityTurns) || 0) > 0) {
+      chips.push(
+        `<span class="battle-unit-status-chip battle-chip-curse">能力封印(${battleState.sleighDisableAbilityTurns})</span>`
+      );
+    }
+    if ((Number(unit.sleighAtk75Turns) || 0) > 0) {
+      chips.push(
+        `<span class="battle-unit-status-chip battle-chip-curse">試練攻75%(${unit.sleighAtk75Turns})</span>`
+      );
+    }
+    if ((Number(unit.sleighBlueVulnTurns) || 0) > 0) {
+      chips.push(
+        `<span class="battle-unit-status-chip battle-chip-ice">青箱被ダメ+25%(${unit.sleighBlueVulnTurns})</span>`
+      );
+    }
+    if ((Number(unit.damageTakenVulnTurns) || 0) > 0) {
+      const vulnPct = Math.round(((Number(unit.damageTakenVulnMult) || 1.75) - 1) * 100);
+      chips.push(
+        `<span class="battle-unit-status-chip battle-chip-titan-debuff">被ダメ+${vulnPct}%(${unit.damageTakenVulnTurns})</span>`
+      );
+    }
   }
 
   const persistentOverlays = [];
@@ -3881,8 +4279,12 @@ function renderBattleHudStrip() {
   if (battleWaveBadge) {
     const isEndless = Boolean(battleState.isEndless);
     const isRaid = Boolean(battleState.isRaid);
-    battleWaveBadge.classList.toggle('hidden', !isEndless && !isRaid);
-    if (isRaid) {
+    const isSleighSanta = Boolean(battleState.isSleighSanta);
+    battleWaveBadge.classList.toggle('hidden', !isEndless && !isRaid && !isSleighSanta);
+    if (isSleighSanta) {
+      const sealRem = Math.max(0, Number(battleState.sleighDisableAbilityTurns) || 0);
+      battleWaveBadge.textContent = sealRem > 0 ? `🛷 ソリサンタ（能力封印 あと${sealRem}T）` : '🛷 ソリサンタ';
+    } else if (isRaid) {
       battleWaveBadge.textContent = 'レイド ⚔ タイタン';
     } else if (isEndless) {
       battleWaveBadge.textContent = `Wave ${Math.max(1, Number(battleState.wave) || 1)}`;
@@ -4761,6 +5163,36 @@ function recordRaidBossDamageDelta(damageDealt, sessionId) {
   }
 }
 
+function applyDamageWithRaidTracking(target, damage, sessionId) {
+  const prevHp = Number(target?.hp) || 0;
+  const res = applyDamageWithShield(target, damage);
+  if (battleState?.isRaid && target?.uid === 'e_raid_boss') {
+    const hpDelta = Math.max(0, prevHp - (Number(target.hp) || 0));
+    if (hpDelta > 0) {
+      recordRaidBossDamageDelta(hpDelta, sessionId);
+    }
+  }
+  return res;
+}
+
+async function triggerCandyCaneSurvivalIfReady(unit, sessionId) {
+  if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return false;
+  if (!shouldTriggerCandyCaneHeal(unit)) return false;
+  const healRes = applyCandyCaneHeal(unit);
+  if ((healRes?.healed || 0) <= 0 && !unit.usedCandyCaneHeal) return false;
+  playHealSound(profile.volume);
+  renderBattleUnits();
+  spawnUnitFxOverlay(unit.uid, 'heal');
+  showUnitImpactAndPopup(
+    unit.uid,
+    `🍭 全回復! (+${formatStat(healRes.healed)} / 攻半減)`,
+    'battle-float-heal',
+    false
+  );
+  await battleDelay(240);
+  return true;
+}
+
 function openBattleResultModal(didWin) {
   if (!battleState || battleState.turn === 'finished') return;
   if (battleState.isParty) {
@@ -4768,7 +5200,8 @@ function openBattleResultModal(didWin) {
     return;
   }
   const xmasDiff = battleState.battleMode || 'xmas_easy';
-  const isChristmasBattle = Boolean(battleState.isChristmasBattle || xmasDiff.startsWith('xmas_'));
+  const isSleighSanta = Boolean(battleState.isSleighSanta || battleState.battleMode === 'sleigh_santa');
+  const isChristmasBattle = !isSleighSanta && Boolean(battleState.isChristmasBattle || xmasDiff.startsWith('xmas_'));
   const isEndless = Boolean(battleState.isEndless);
   const isRaid = Boolean(battleState.isRaid);
   const achievedWave = isEndless ? Math.max(1, Number(battleState.wave) || 1) : 1;
@@ -4789,20 +5222,38 @@ function openBattleResultModal(didWin) {
   battleResultHeader.classList.toggle('battle-result-header-lose', isEndless || !didWin);
   battleResultTitle.textContent = isEndless
     ? 'エンドレス終了'
-    : isRaid
+    : isSleighSanta
       ? didWin
-        ? 'レイドボス討伐！'
-        : 'レイド終了...'
-      : didWin
-        ? '勝利！'
-        : '敗北...';
+        ? 'ソリサンタ撃破！'
+        : 'ソリサンタに敗北...'
+      : isRaid
+        ? didWin
+          ? 'レイドボス討伐！'
+          : 'レイド終了...'
+        : didWin
+          ? '勝利！'
+          : '敗北...';
 
   let earnedCoins = 0;
   let boostMultiplierUsed = 1;
   let earnedPresents = 0;
   let presentBoostMultUsed = 1;
   let presentRewardSummary = '';
-  if (isRaid) {
+  let sleighRewardMessage = '';
+  if (isSleighSanta) {
+    battleState.pendingPresentRewards = [];
+    const rolledReward = rollSleighSantaReward(didWin);
+    const rewardRes = applySleighSantaReward(profile, rolledReward);
+    profile = rewardRes.nextProfile;
+    sleighRewardMessage = rewardRes.message;
+    saveProfile(profile);
+    renderHud();
+    if (didWin) {
+      playVictoryFanfare(profile.volume);
+    } else {
+      playKnockoutSound(profile.volume);
+    }
+  } else if (isRaid) {
     battleState.pendingPresentRewards = [];
     saveProfile(profile);
     if (didWin) {
@@ -4876,18 +5327,22 @@ function openBattleResultModal(didWin) {
   const raidSessionDamage = Math.round(Number(battleState.raidSessionDamage) || 0);
   battleResultSummary.textContent = isEndless
     ? `到達Wave: Wave ${achievedWave} / 自己ベスト: Wave ${profile.endlessBestWave || achievedWave} / 入力単語数: ${battleState.wordsCompleted}語`
-    : isRaid
+    : isSleighSanta
       ? didWin
-        ? `タイタンレイドボールを討伐しました！今回の与ダメージ: ${raidSessionDamage.toLocaleString()} / 入力単語数: ${battleState.wordsCompleted}語（1〜10位の報酬は右上の🎁から受け取れます）`
-        : `今回の与ダメージ: ${raidSessionDamage.toLocaleString()} / 入力単語数: ${battleState.wordsCompleted}語 / 最大倍率: ×${battleState.maxMultiplierReached.toFixed(1)}`
-      : isChristmasBattle
+        ? `ソリサンタを撃破しました！報酬: ${sleighRewardMessage} / 入力単語数: ${battleState.wordsCompleted}語（所持 青P: ${(profile.bluePresents || 0).toLocaleString()}）`
+        : `ソリサンタに敗北... 参加報酬: ${sleighRewardMessage} / 入力単語数: ${battleState.wordsCompleted}語`
+      : isRaid
         ? didWin
-          ? `クリスマスバトル（${diffLabel}）勝利！ / 獲得プレゼント: +${earnedPresents.toLocaleString()} 🎁${presentBoostMultUsed > 1 ? ` (×${presentBoostMultUsed})` : ''}${presentRewardSummary} / 入力単語数: ${battleState.wordsCompleted}語`
-          : `クリスマスバトル（${diffLabel}）敗北... もう一度挑戦してみよう！ / 入力単語数: ${battleState.wordsCompleted}語`
-        : `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${battleState.maxMultiplierReached.toFixed(1)}${didWin && earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙${boostMultiplierUsed > 1 ? ` (×${boostMultiplierUsed})` : ''}` : ''}${didWin ? presentRewardSummary : ''}`;
+          ? `タイタンレイドボールを討伐しました！今回の与ダメージ: ${raidSessionDamage.toLocaleString()} / 入力単語数: ${battleState.wordsCompleted}語（1〜10位の報酬は右上の🎁から受け取れます）`
+          : `今回の与ダメージ: ${raidSessionDamage.toLocaleString()} / 入力単語数: ${battleState.wordsCompleted}語 / 最大倍率: ×${battleState.maxMultiplierReached.toFixed(1)}`
+        : isChristmasBattle
+          ? didWin
+            ? `クリスマスバトル（${diffLabel}）勝利！ / 獲得プレゼント: +${earnedPresents.toLocaleString()} 🎁${presentBoostMultUsed > 1 ? ` (×${presentBoostMultUsed})` : ''}${presentRewardSummary} / 入力単語数: ${battleState.wordsCompleted}語`
+            : `クリスマスバトル（${diffLabel}）敗北... もう一度挑戦してみよう！ / 入力単語数: ${battleState.wordsCompleted}語`
+          : `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${battleState.maxMultiplierReached.toFixed(1)}${didWin && earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙${boostMultiplierUsed > 1 ? ` (×${boostMultiplierUsed})` : ''}` : ''}${didWin ? presentRewardSummary : ''}`;
   renderBoostTimerWidget();
 
-  if (!isEndless && !isChristmasBattle && !isRaid && didWin) {
+  if (!isEndless && !isChristmasBattle && !isSleighSanta && !isRaid && didWin) {
     battleRewardSection.classList.remove('hidden');
     battleRewardClaimedMsg.classList.add('hidden');
     battleRetryBtn.classList.add('hidden');
@@ -4901,7 +5356,7 @@ function openBattleResultModal(didWin) {
       const btn = document.createElement('button');
       const card = createBallCardHTML(ball, ball.name, { isCloned: false, showOriginalBadge: true });
       btn.type = 'button';
-      btn.className = `ball-card ${ball.rarity === 'mythic' ? 'ball-card-mythic' : ''}`.trim();
+      btn.className = `ball-card ${getBallCardRarityClass(ball.rarity)}`.trim();
       btn.style.background = card.bg;
       btn.setAttribute('aria-label', `${ball.name}を受け取る`);
       btn.innerHTML = card.html;
@@ -4951,7 +5406,8 @@ function openBattleResultModal(didWin) {
     if (raidBossCleared) {
       battleRetryBtn.classList.add('hidden');
     } else {
-      battleRetryBtn.textContent = isEndless || isChristmasBattle || isRaid ? 'もう一度挑戦' : 'もう一度戦う';
+      battleRetryBtn.textContent =
+        isEndless || isChristmasBattle || isSleighSanta || isRaid ? 'もう一度挑戦' : 'もう一度戦う';
       battleRetryBtn.classList.remove('hidden');
     }
     battleResultEquipBtn.classList.add('hidden');
@@ -4987,6 +5443,9 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
   unit.clockTick = 0;
   unit.poisonStacks = 0;
   unit.poisonHalfAtk = 0;
+  unit.poisonTurns = 0;
+  unit.sleighBlueVulnTurns = 0;
+  unit.damageTakenVulnTurns = 0;
   unit.parryTurns = 0;
   unit.parryJustActivated = false;
 
@@ -4995,6 +5454,9 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
   }
 
   if (unit.isWall || unit.isPresentStack) return;
+  if (battleState && ownTeam === battleState.playerTeam && (Number(battleState.sleighDisableAbilityTurns) || 0) > 0) {
+    return;
+  }
 
   const baseId = getBaseBallId(unit.ballId);
 
@@ -5143,7 +5605,7 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
       const defeatedTargets = [];
       for (const strike of strikes) {
         const target = strike.target;
-        const dmgRes = applyDamageWithShield(target, strike.damage);
+        const dmgRes = applyDamageWithRaidTracking(target, strike.damage, sessionId);
         if (target.isPresentStack && !target.dead && Array.isArray(target.presentQueue) && target.presentQueue.length > 0) {
           target.svg = getPresentBoxSvg(target.presentQueue[0]);
         }
@@ -5199,7 +5661,7 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
         isPhysical: false,
         isPiercing: false,
       });
-      const blastRes = applyDamageWithShield(blastTarget, boomDmg);
+      const blastRes = applyDamageWithRaidTracking(blastTarget, boomDmg, sessionId);
       if (blastTarget.isPresentStack && !blastTarget.dead && Array.isArray(blastTarget.presentQueue) && blastTarget.presentQueue.length > 0) {
         blastTarget.svg = getPresentBoxSvg(blastTarget.presentQueue[0]);
       }
@@ -5224,6 +5686,8 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
 
       if (blastTarget.dead) {
         await handleUnitDefeat(blastTarget, ownTeam, opposingTeam, sessionId);
+      } else {
+        await triggerCandyCaneSurvivalIfReady(blastTarget, sessionId);
       }
     }
   }
@@ -5250,6 +5714,7 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
 
 async function runBenchBandageHealing(team, activeFrontUnit, sessionId) {
   if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+  if (team === battleState.playerTeam && (Number(battleState.sleighDisableAbilityTurns) || 0) > 0) return;
   const benchBandages = team.filter(
     (u) => !u.dead && getBaseBallId(u.ballId) === 'bandage_ball' && (!activeFrontUnit || u.uid !== activeFrontUnit.uid)
   );
@@ -5292,6 +5757,7 @@ async function runBenchBandageHealing(team, activeFrontUnit, sessionId) {
 
 async function runBenchSantaSupport(team, opposingTeam, activeFrontUnit, sessionId) {
   if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+  if (team === battleState.playerTeam && (Number(battleState.sleighDisableAbilityTurns) || 0) > 0) return;
   const benchSantas = team.filter(
     (u) => !u.dead && getBaseBallId(u.ballId) === 'santa_ball' && (!activeFrontUnit || u.uid !== activeFrontUnit.uid)
   );
@@ -5365,7 +5831,8 @@ async function executeUnitTurn(
     (attacker.poisonStacks || 0) > 0 ||
     (attacker.iceTurns || 0) > 0 ||
     (attacker.frostFreezeTurns || 0) > 0 ||
-    (attacker.stunTurns || 0) > 0
+    (attacker.stunTurns || 0) > 0 ||
+    (attacker.damageTakenVulnTurns || 0) > 0
   ) {
     const prevHpBeforeStatus = Number(attacker.hp) || 0;
     const statusOutcome = processStartOfTurnStatuses(attacker, Math.random(), Math.random());
@@ -5456,9 +5923,12 @@ async function executeUnitTurn(
 
   attacker.turnCounter += 1;
   const baseId = getBaseBallId(attacker.ballId);
+  const isAbilitySealed = Boolean(
+    isPlayerAttacker && (Number(battleState?.sleighDisableAbilityTurns) || 0) > 0
+  );
 
   // Fire Ball: 12T -> burns all enemies for 2T. 5T -> burns front enemy for 2T.
-  if (baseId === 'fire_ball') {
+  if (!isAbilitySealed && baseId === 'fire_ball') {
     if (shouldTriggerFireBallAll(attacker)) {
       const livingEnemies = defenderTeam.filter((u) => !u.dead);
       if (livingEnemies.length > 0) {
@@ -5489,7 +5959,7 @@ async function executeUnitTurn(
   }
 
   // Stone Ball: every 3rd turn enters "固まる" state (halves incoming damage, skips attack)
-  if (baseId === 'stone_ball' && attacker.turnCounter % 3 === 0) {
+  if (!isAbilitySealed && baseId === 'stone_ball' && attacker.turnCounter % 3 === 0) {
     attacker.isHardened = true;
     renderBattleUnits();
     playHealSound(profile.volume);
@@ -5499,7 +5969,7 @@ async function executeUnitTurn(
   }
 
   // Blue Laser Ball: every 3rd turn charges laser without attacking (next attack deals 2.5x)
-  if (baseId === 'laser_ball' && attacker.turnCounter % 3 === 0) {
+  if (!isAbilitySealed && baseId === 'laser_ball' && attacker.turnCounter % 3 === 0) {
     attacker.laserCharged = true;
     renderBattleUnits();
     playOpenSound(profile.volume);
@@ -5529,7 +5999,7 @@ async function executeUnitTurn(
   }
 
   // Bandage Ball: every 4th turn heals self by 18% of max HP (max 8, rounded to 0.01) AND still attacks!
-  if (baseId === 'bandage_ball' && attacker.turnCounter % 4 === 0) {
+  if (!isAbilitySealed && baseId === 'bandage_ball' && attacker.turnCounter % 4 === 0) {
     const selfHeal = computeBandageSelfHeal(attacker.maxHp);
     const actualSelfHeal = applyHealToUnit(attacker, selfHeal);
     renderBattleUnits();
@@ -5546,7 +6016,7 @@ async function executeUnitTurn(
   }
 
   // Shield Ball: every 3rd turn grants +5 permanent shield HP
-  if (baseId === 'shield_ball') {
+  if (!isAbilitySealed && baseId === 'shield_ball') {
     const shieldRes = resolveShieldGainOnTurn(attacker);
     if (shieldRes.gained) {
       renderBattleUnits();
@@ -5559,7 +6029,7 @@ async function executeUnitTurn(
   }
 
   // Snow Sponge Ball: every 5 turns freezes the enemy for 1 turn
-  if (shouldTriggerSnowSpongeFreeze(attacker)) {
+  if (!isAbilitySealed && shouldTriggerSnowSpongeFreeze(attacker)) {
     const freezeTarget = findFrontTarget(defenderTeam);
     if (freezeTarget && !freezeTarget.dead) {
       applySnowSpongeFreeze(freezeTarget, 1);
@@ -5573,7 +6043,7 @@ async function executeUnitTurn(
   }
 
   // Axe Ball: every 4th turn grants 1.75x damage buff for 2 turns
-  if (baseId === 'axe_ball') {
+  if (!isAbilitySealed && baseId === 'axe_ball') {
     const axeRes = resolveAxeBuffOnTurn(attacker);
     if (axeRes.applied) {
       renderBattleUnits();
@@ -5591,7 +6061,7 @@ async function executeUnitTurn(
   }
 
   // Tree Ball: Turn 1 plants seed -> Turn 2 grows to cotyledon -> Turn 3 blooms into a Flower (HP 10, ATK 1, no ability)
-  if (baseId === 'tree_ball' && !attacker.flowerSpawned) {
+  if (!isAbilitySealed && baseId === 'tree_ball' && !attacker.flowerSpawned) {
     const growth = advanceTreeBallGrowth(attacker);
     if (growth.changed) {
       if (growth.shouldSpawnFlower) {
@@ -5620,13 +6090,19 @@ async function executeUnitTurn(
   }
 
   // Iron Ball: every 3rd turn fires 8 radial spikes (each spike ATK = ATK / 3)
-  if (shouldTriggerIronSpikes(attacker)) {
+  if (!isAbilitySealed && shouldTriggerIronSpikes(attacker)) {
+    const raidBossUnit = battleState?.isRaid ? defenderTeam.find((u) => u && u.uid === 'e_raid_boss') : null;
+    const prevRaidHpForIron = raidBossUnit ? Number(raidBossUnit.hp) || 0 : 0;
     const spikeRes = computeIronSpikeStrikes(
       attacker,
       defenderTeam,
       isPlayerAttacker ? typingMultiplier : 1
     );
     if (spikeRes.triggered) {
+      if (raidBossUnit) {
+        const ironDelta = Math.max(0, prevRaidHpForIron - (Number(raidBossUnit.hp) || 0));
+        if (ironDelta > 0) recordRaidBossDamageDelta(ironDelta, sessionId);
+      }
       spawnIronSpikesFx(attacker.uid, spikeRes.targetHits);
       await battleDelay(230);
       if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
@@ -5657,6 +6133,8 @@ async function executeUnitTurn(
         if (hit.died) {
           if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
           await handleUnitDefeat(hit.target, ownTeam, defenderTeam, sessionId);
+        } else if (hit.target) {
+          await triggerCandyCaneSurvivalIfReady(hit.target, sessionId);
         }
       }
       await battleDelay(240);
@@ -5665,7 +6143,7 @@ async function executeUnitTurn(
   }
 
   // Present Elf Ball: every 3 turns gives a random present gift
-  if (shouldTriggerPresentBox(attacker)) {
+  if (!isAbilitySealed && shouldTriggerPresentBox(attacker)) {
     const giftRes = resolvePresentBoxGift(attacker, ownTeam, { isPlayerAttacker });
     renderBattleUnits();
     playHealSound(profile.volume);
@@ -5676,7 +6154,7 @@ async function executeUnitTurn(
   }
 
   // Christmas Tree Ball: every 2 turns spawns/stacks a random colored Present chunk behind itself
-  if (shouldTriggerChristmasTreePresent(attacker)) {
+  if (!isAbilitySealed && shouldTriggerChristmasTreePresent(attacker)) {
     const color = pickRandomPresentColor();
     const spawnRes = addOrStackPresentBehindTree(attacker, ownTeam, color);
     if (spawnRes.stackUnit) {
@@ -5694,6 +6172,51 @@ async function executeUnitTurn(
       await battleDelay(300);
       if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
     }
+  }
+
+  // Sock Ball: every 2 turns summons/stacks Mini Present (HP 5, ATK 0.5)
+  if (!isAbilitySealed && shouldTriggerSockMiniPresent(attacker)) {
+    const miniSpawn = addOrStackMiniPresentBehindSock(attacker, ownTeam);
+    if (miniSpawn.miniUnit) {
+      miniSpawn.miniUnit.svg = MINI_PRESENT_SPEC.svg;
+      renderBattleUnits();
+      playHealSound(profile.volume);
+      spawnUnitFxOverlay(miniSpawn.miniUnit.uid, 'heal');
+      showUnitImpactAndPopup(
+        attacker.uid,
+        miniSpawn.stacked ? `🎁ミニプレゼント合体 ×${miniSpawn.stackCount}!` : '🧦 ミニプレゼント召喚!',
+        'battle-float-heal',
+        false
+      );
+      await battleDelay(280);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    }
+  }
+
+  // Gingerbread Ball: heals 15% every 6-8 turns
+  if (!isAbilitySealed && shouldTriggerGingerbreadHeal(attacker)) {
+    const gingerRes = applyGingerbreadHeal(attacker);
+    renderBattleUnits();
+    playHealSound(profile.volume);
+    spawnUnitFxOverlay(attacker.uid, 'heal');
+    showUnitImpactAndPopup(
+      attacker.uid,
+      gingerRes.healAmount > 0 ? `+${formatStat(gingerRes.healAmount)} (ジンジャー回復!)` : 'ジンジャー回復 (満タン)',
+      'battle-float-heal',
+      false
+    );
+    await battleDelay(280);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+  }
+
+  // Present Titan Santa Ball: odd turn prepares gift and skips attack
+  if (!isAbilitySealed && baseId === 'present_titan_santa_ball' && doesFrontAbilitySkipAttack(attacker.ballId, attacker.turnCounter)) {
+    renderBattleUnits();
+    playOpenSound(profile.volume);
+    spawnUnitFxOverlay(attacker.uid, 'charge-flare', 'blue');
+    showUnitImpactAndPopup(attacker.uid, '🎁 プレゼント取り出し中...', 'battle-float-present', false);
+    await battleDelay(320);
+    return;
   }
 
   // Present Stack chunk: front color skill activates on turn interval
@@ -5735,6 +6258,7 @@ async function executeUnitTurn(
 
   // Blizzard Ball: Charge mode adds +1 charge and skips normal attack
   if (
+    !isAbilitySealed &&
     baseId === 'blizzard_ball' &&
     isPlayerAttacker &&
     actionMode === 'charge' &&
@@ -5773,6 +6297,9 @@ async function executeUnitTurn(
       attacker.atkDebuffTurns -= 1;
       if (attacker.atkDebuffTurns === 0) attacker.atkMultiplier = 1;
     }
+    if ((attacker.sleighAtk75Turns || 0) > 0) {
+      attacker.sleighAtk75Turns -= 1;
+    }
     if ((attacker.atkBuffTurns || 0) > 0) {
       attacker.atkBuffTurns -= 1;
       if (attacker.atkBuffTurns === 0) attacker.atkBuffMultiplier = 1;
@@ -5793,7 +6320,7 @@ async function executeUnitTurn(
   const titanAtkDebuffMult = Math.max(0.5, 1 - Math.min(0.5, Number(attacker.titanAtkDebuffPct) || 0));
 
   // Blizzard Ball: when charge >= 4, next completed word triggers 2-target AoE "ふぶき" and resets charge to 0
-  if (baseId === 'blizzard_ball' && (Number(attacker.blizzardCharge) || 0) >= BLIZZARD_CHARGE_MAX) {
+  if (!isAbilitySealed && baseId === 'blizzard_ball' && (Number(attacker.blizzardCharge) || 0) >= BLIZZARD_CHARGE_MAX) {
     attacker.blizzardCharge = 0;
     if (isPlayerAttacker && battleState) {
       battleState.blizzardActionMode = 'attack';
@@ -5802,6 +6329,8 @@ async function executeUnitTurn(
     const eatenMult = (attacker.eatenTurns || 0) > 0 ? 0.5 : 1;
     const hadAtkDebuff = attacker.atkDebuffTurns > 0;
     const turnAtkDebuffMult = hadAtkDebuff ? attacker.atkMultiplier : 1;
+    const hadSleighAtk75 = (attacker.sleighAtk75Turns || 0) > 0;
+    const turnSleighAtk75Mult = hadSleighAtk75 ? 0.75 : 1;
     const hadAtkBuff = (attacker.atkBuffTurns || 0) > 0;
     const turnAtkBuffMult = hadAtkBuff ? Number(attacker.atkBuffMultiplier) || AXE_BUFF_MULTIPLIER : 1;
     const hadPresentAtkBuff = Boolean(attacker.presentAtkBuff);
@@ -5810,6 +6339,9 @@ async function executeUnitTurn(
     if (hadAtkDebuff) {
       attacker.atkDebuffTurns -= 1;
       if (attacker.atkDebuffTurns === 0) attacker.atkMultiplier = 1;
+    }
+    if (hadSleighAtk75) {
+      attacker.sleighAtk75Turns -= 1;
     }
     if (hadAtkBuff) {
       attacker.atkBuffTurns -= 1;
@@ -5840,6 +6372,7 @@ async function executeUnitTurn(
         eatenMult *
         titanAtkDebuffMult *
         turnAtkDebuffMult *
+        turnSleighAtk75Mult *
         turnAtkBuffMult *
         turnPresentAtkMult *
         BLIZZARD_AOE_MULTIPLIER *
@@ -5851,7 +6384,7 @@ async function executeUnitTurn(
       }
       dmg = roundStat(dmg);
       resolveParryOnDefender(target, dmg, { isPhysical: false, isPiercing: false });
-      const hitRes = applyDamageWithShield(target, dmg);
+      const hitRes = applyDamageWithRaidTracking(target, dmg, sessionId);
       if (target.isPresentStack && !hitRes.died && target.presentQueue?.length > 0) {
         target.svg = getPresentBoxSvg(target.presentQueue[0]);
       }
@@ -5888,17 +6421,24 @@ async function executeUnitTurn(
       if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
       await handleUnitDefeat(deadTarget, ownTeam, defenderTeam, sessionId);
     }
+    for (const { target, hitRes } of stormOutcomes) {
+      if (!hitRes.died) {
+        await triggerCandyCaneSurvivalIfReady(target, sessionId);
+      }
+    }
     await battleDelay(240);
     return;
   }
 
   // Upgraded Banhammer Titan Admin Ball: First attack is AoE (hits all living opponents); Lv.50 hits twice
-  if (shouldTriggerFirstAttackAoe(attacker)) {
+  if (!isAbilitySealed && shouldTriggerFirstAttackAoe(attacker)) {
     attacker.usedFirstAoeAttack = true;
     attacker.attacksMade += 1;
     const eatenMult = (attacker.eatenTurns || 0) > 0 ? 0.5 : 1;
     const hadAtkDebuff = attacker.atkDebuffTurns > 0;
     const turnAtkDebuffMult = hadAtkDebuff ? attacker.atkMultiplier : 1;
+    const hadSleighAtk75 = (attacker.sleighAtk75Turns || 0) > 0;
+    const turnSleighAtk75Mult = hadSleighAtk75 ? 0.75 : 1;
     const hadAtkBuff = (attacker.atkBuffTurns || 0) > 0;
     const turnAtkBuffMult = hadAtkBuff ? Number(attacker.atkBuffMultiplier) || AXE_BUFF_MULTIPLIER : 1;
     const hadPresentAtkBuff = Boolean(attacker.presentAtkBuff);
@@ -5907,6 +6447,9 @@ async function executeUnitTurn(
     if (hadAtkDebuff) {
       attacker.atkDebuffTurns -= 1;
       if (attacker.atkDebuffTurns === 0) attacker.atkMultiplier = 1;
+    }
+    if (hadSleighAtk75) {
+      attacker.sleighAtk75Turns -= 1;
     }
     if (hadAtkBuff) {
       attacker.atkBuffTurns -= 1;
@@ -5947,6 +6490,7 @@ async function executeUnitTurn(
               eatenMult *
               titanAtkDebuffMult *
               turnAtkDebuffMult *
+              turnSleighAtk75Mult *
               turnAtkBuffMult *
               turnPresentAtkMult *
               getEffectiveIncomingDamageMultiplier(target);
@@ -5963,11 +6507,11 @@ async function executeUnitTurn(
         });
         if (parryResult.parried) {
           const reflectedDmg = decodeInfinityToken(parryResult.reflectedDamage, 0);
-          const reflectRes = reflectedDmg > 0 ? applyDamageWithShield(attacker, reflectedDmg) : { totalDamage: 0, died: false };
+          const reflectRes = reflectedDmg > 0 ? applyDamageWithRaidTracking(attacker, reflectedDmg, sessionId) : { totalDamage: 0, died: false };
           hitOutcomes.push({ target, parried: true, reflectRes });
           continue;
         }
-        const hitRes = applyDamageWithShield(target, dmg);
+        const hitRes = applyDamageWithRaidTracking(target, dmg, sessionId);
         if (target.isPresentStack && !hitRes.died && target.presentQueue?.length > 0) {
           target.svg = getPresentBoxSvg(target.presentQueue[0]);
         }
@@ -6010,6 +6554,8 @@ async function executeUnitTurn(
           );
           if (item.hitRes.died) {
             defeatedTargets.push(item.target);
+          } else {
+            await triggerCandyCaneSurvivalIfReady(item.target, sessionId);
           }
         }
       }
@@ -6026,7 +6572,192 @@ async function executeUnitTurn(
     return;
   }
 
-  const willCastMagicianSpell = shouldTriggerMagicianSpell(attacker);
+  // Sleigh Santa Boss: every 3rd turn throws Red/Blue/Yellow present box (1.5x ATK)
+  if (!isAbilitySealed && shouldTriggerSleighSantaPresent(attacker)) {
+    attacker.attacksMade += 1;
+    const sleighTarget = findFrontTarget(defenderTeam);
+    if (sleighTarget && !sleighTarget.dead) {
+      const incomingMultBefore = getEffectiveIncomingDamageMultiplier(sleighTarget);
+      const giftRes = resolveSleighSantaPresent(attacker, sleighTarget);
+      if ((attacker.sleighAtk75Turns || 0) > 0) attacker.sleighAtk75Turns -= 1;
+      const giftDmg = roundStat(
+        giftRes.rawDamage * (sleighTarget.isHardened ? 0.5 : 1) * incomingMultBefore
+      );
+      const attEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${attacker.uid}"]`);
+      if (attEl) {
+        attEl.classList.add(isPlayerAttacker ? 'battle-unit-lunge-left' : 'battle-unit-lunge-right');
+      }
+      spawnProjectileFx(isPlayerAttacker, 'present-box', attacker.uid, sleighTarget.uid);
+      await battleDelay(260);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+
+      const hitRes = applyDamageWithRaidTracking(sleighTarget, giftDmg, sessionId);
+      if (hitRes.died) {
+        playKnockoutSound(profile.volume);
+      } else {
+        playAttackHitSound(profile.volume, true);
+      }
+      renderBattleUnits();
+      const giftCls =
+        giftRes.color === 'red'
+          ? 'battle-float-fire'
+          : giftRes.color === 'blue'
+            ? 'battle-float-ice'
+            : 'battle-float-thunder';
+      showUnitImpactAndPopup(attacker.uid, `🎁 ${giftRes.description}`, giftCls, false);
+      showUnitImpactAndPopup(
+        sleighTarget.uid,
+        `-${formatStat(hitRes.totalDamage)} (${giftRes.color === 'red' ? '赤' : giftRes.color === 'blue' ? '青' : '黄'}プレゼント!)`,
+        giftCls,
+        true,
+        'present-box'
+      );
+      if (sleighTarget.dead) {
+        await handleUnitDefeat(sleighTarget, ownTeam, defenderTeam, sessionId);
+      } else {
+        if (giftRes.stunned) {
+          spawnThunderBoltFx(sleighTarget.uid);
+          spawnUnitFxOverlay(sleighTarget.uid, 'thunder-burst');
+        }
+        await triggerCandyCaneSurvivalIfReady(sleighTarget, sessionId);
+      }
+      await battleDelay(240);
+    }
+    return;
+  }
+
+  // Present Titan Santa Ball: even turn throws 1 of 5 gifts
+  if (!isAbilitySealed && shouldTriggerTitanSantaGiftThrow(attacker)) {
+    attacker.attacksMade += 1;
+    const giftTarget = findFrontTarget(defenderTeam);
+    if (giftTarget && !giftTarget.dead) {
+      const attEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${attacker.uid}"]`);
+      if (attEl) {
+        attEl.classList.add(isPlayerAttacker ? 'battle-unit-lunge-left' : 'battle-unit-lunge-right');
+      }
+      spawnProjectileFx(isPlayerAttacker, 'present-box', attacker.uid, giftTarget.uid);
+      await battleDelay(260);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+
+      const giftRes = resolveTitanSantaGift(attacker, giftTarget);
+      if ((attacker.sleighAtk75Turns || 0) > 0) attacker.sleighAtk75Turns -= 1;
+      let hitRes = null;
+      if (giftRes.giftType === 'black' && giftRes.damage > 0) {
+        const blackDmg = roundStat(
+          giftRes.damage *
+            (isPlayerAttacker ? typingMultiplier : 1) *
+            (giftTarget.isHardened ? 0.5 : 1) *
+            getEffectiveIncomingDamageMultiplier(giftTarget)
+        );
+        hitRes = applyDamageWithRaidTracking(giftTarget, blackDmg, sessionId);
+      }
+      if (giftTarget.dead) {
+        playKnockoutSound(profile.volume);
+      } else {
+        playAttackHitSound(profile.volume, true);
+      }
+      renderBattleUnits();
+      const giftCls =
+        giftRes.giftType === 'red'
+          ? 'battle-float-fire'
+          : giftRes.giftType === 'blue'
+            ? 'battle-float-ice'
+            : giftRes.giftType === 'yellow'
+              ? 'battle-float-thunder'
+              : giftRes.giftType === 'white'
+                ? 'battle-float-poison'
+                : 'battle-float-crit';
+      showUnitImpactAndPopup(attacker.uid, `🎁 ${giftRes.description}`, giftCls, false);
+      if (hitRes && hitRes.totalDamage > 0) {
+        showUnitImpactAndPopup(
+          giftTarget.uid,
+          `-${formatStat(hitRes.totalDamage)} (黒プレゼント2倍!)`,
+          'battle-float-crit',
+          true,
+          'present-box'
+        );
+      } else if (!giftTarget.dead) {
+        if (giftRes.burnApplied) spawnUnitFxOverlay(giftTarget.uid, 'burn-burst');
+        if (giftRes.stunApplied) {
+          spawnThunderBoltFx(giftTarget.uid);
+          spawnUnitFxOverlay(giftTarget.uid, 'thunder-burst');
+        }
+        if (giftRes.poisonApplied) spawnUnitFxOverlay(giftTarget.uid, 'poison-burst');
+        showUnitImpactAndPopup(giftTarget.uid, giftRes.description, giftCls, false);
+      }
+      if (giftTarget.dead) {
+        await handleUnitDefeat(giftTarget, ownTeam, defenderTeam, sessionId);
+      } else {
+        await triggerCandyCaneSurvivalIfReady(giftTarget, sessionId);
+      }
+      await battleDelay(240);
+    }
+    return;
+  }
+
+  // Upgraded Sleigh Titan Santa Ball: every 4th turn AoE 1x ATK + self 1T stun
+  if (!isAbilitySealed && shouldTriggerUpgradedSleighTitanAoe(attacker)) {
+    attacker.attacksMade += 1;
+    const baseAoeAtk = getEffectiveUnitAtk(attacker) || 2.2;
+    if ((attacker.sleighAtk75Turns || 0) > 0) attacker.sleighAtk75Turns -= 1;
+    const targets = defenderTeam.filter((u) => u && !u.dead);
+    if (targets.length > 0) {
+      const attEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${attacker.uid}"]`);
+      if (attEl) {
+        attEl.classList.add(isPlayerAttacker ? 'battle-unit-lunge-left' : 'battle-unit-lunge-right');
+      }
+      for (const target of targets) {
+        spawnProjectileFx(isPlayerAttacker, 'present-box', attacker.uid, target.uid);
+      }
+      await battleDelay(260);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+
+      const hitOutcomes = [];
+      const defeatedTargets = [];
+      for (const target of targets) {
+        const dmg = roundStat(
+          baseAoeAtk *
+            (isPlayerAttacker ? typingMultiplier : 1) *
+            (target.isHardened ? 0.5 : 1) *
+            getEffectiveIncomingDamageMultiplier(target)
+        );
+        const hitRes = applyDamageWithRaidTracking(target, dmg, sessionId);
+        if (hitRes.died) defeatedTargets.push(target);
+        hitOutcomes.push({ target, hitRes });
+      }
+      attacker.stunTurns = Math.max(Number(attacker.stunTurns) || 0, 1);
+
+      if (defeatedTargets.length > 0) {
+        playKnockoutSound(profile.volume);
+      } else {
+        playAttackHitSound(profile.volume, true);
+      }
+      renderBattleUnits();
+      showUnitImpactAndPopup(attacker.uid, '🛷 ソリ飛翔全体攻撃! (自身1Tスタン)', 'battle-float-crit', false);
+      for (const { target, hitRes } of hitOutcomes) {
+        showUnitImpactAndPopup(
+          target.uid,
+          `-${formatStat(hitRes.totalDamage)} (ソリ全体!)`,
+          'battle-float-crit',
+          true,
+          'present-box'
+        );
+      }
+      for (const deadTarget of defeatedTargets) {
+        if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+        await handleUnitDefeat(deadTarget, ownTeam, defenderTeam, sessionId);
+      }
+      for (const { target, hitRes } of hitOutcomes) {
+        if (!hitRes.died) {
+          await triggerCandyCaneSurvivalIfReady(target, sessionId);
+        }
+      }
+      await battleDelay(240);
+    }
+    return;
+  }
+
+  const willCastMagicianSpell = !isAbilitySealed && shouldTriggerMagicianSpell(attacker);
   let chosenSpell = null;
   if (willCastMagicianSpell) {
     const spellKey = getNextMagicianSpell(attacker);
@@ -6043,54 +6774,64 @@ async function executeUnitTurn(
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
   }
 
-  const willTitanEat = shouldTriggerTitanEat(attacker);
-  const isIcicleAttack = shouldTriggerIcicleAttack(attacker);
-  const isTitanPresentBox = shouldTriggerTitanPresentDebuff(attacker);
+  const willTitanEat = !isAbilitySealed && shouldTriggerTitanEat(attacker);
+  const isIcicleAttack = !isAbilitySealed && shouldTriggerIcicleAttack(attacker);
+  const isTitanPresentBox = !isAbilitySealed && shouldTriggerTitanPresentDebuff(attacker);
   attacker.attacksMade += 1;
   const eatenMult = (attacker.eatenTurns || 0) > 0 ? 0.5 : 1;
   const hadAtkDebuff = attacker.atkDebuffTurns > 0;
   const turnAtkDebuffMult = hadAtkDebuff ? attacker.atkMultiplier : 1;
+  const hadSleighAtk75 = (attacker.sleighAtk75Turns || 0) > 0;
+  const turnSleighAtk75Mult = hadSleighAtk75 ? 0.75 : 1;
   const hadAtkBuff = (attacker.atkBuffTurns || 0) > 0;
   const turnAtkBuffMult = hadAtkBuff ? Number(attacker.atkBuffMultiplier) || AXE_BUFF_MULTIPLIER : 1;
   const hadPresentAtkBuff = Boolean(attacker.presentAtkBuff);
   const turnPresentAtkMult = hadPresentAtkBuff ? PRESENT_ATK_BUFF_MULTIPLIER : 1;
 
   let isLaserShot = false;
-  if (baseId === 'laser_ball' && attacker.laserCharged) {
+  if (!isAbilitySealed && baseId === 'laser_ball' && attacker.laserCharged) {
     attacker.laserCharged = false;
     isLaserShot = true;
   }
-  const turnShotInfo = getTurnShotCountAndMult(attacker);
+  const turnShotInfo = isAbilitySealed
+    ? { shotCount: getAttackMultiHitCount({ ...attacker, isIlluminating: false }), dmgMult: 1, mode: 'normal' }
+    : getTurnShotCountAndMult(attacker);
   const isRaidLaserHyper = turnShotInfo.mode === 'raid_hyper_laser';
   const isEvoTitanMinigun = turnShotInfo.mode === 'evo_minigun';
   const isEvoMinionDouble = turnShotInfo.mode === 'evo_minion_double';
-  const isRaidMagicianGreatBurn = shouldTriggerRaidMagicianGreatBurn(attacker);
-  const isTitanRaidTriple = shouldTriggerTitanRaidTripleAtk(attacker);
-  const isTitanRaidPierce = shouldTriggerTitanRaidPierce(attacker);
+  const isLedIllumination = turnShotInfo.mode === 'led_illumination';
+  const isRaidMagicianGreatBurn = !isAbilitySealed && shouldTriggerRaidMagicianGreatBurn(attacker);
+  const isTitanRaidTriple = !isAbilitySealed && shouldTriggerTitanRaidTripleAtk(attacker);
+  const isTitanRaidPierce = !isAbilitySealed && shouldTriggerTitanRaidPierce(attacker);
+  const isSleighRush = !isAbilitySealed && shouldTriggerUpgradedSleighTitanRush(attacker);
 
   const laserMult = isLaserShot ? 2.5 : 1;
   const titanRaidMult = isTitanRaidTriple ? 3 : 1;
+  const sleighRushMult = isSleighRush ? 4 : 1;
   const turnShotMult = turnShotInfo.dmgMult ?? 1;
   const isRedLaserShot = baseId === 'red_laser_ball';
   const isYellowLaserShot = baseId === 'yellow_laser_ball';
-  const isYellowThunderLaser = shouldTriggerYellowLaserStun(attacker);
+  const isYellowThunderLaser = !isAbilitySealed && shouldTriggerYellowLaserStun(attacker);
   const isFrostShot = baseId === 'frost_ball';
   const isAssaultRifle = baseId === 'present_elf_ball' || attacker.weaponType === 'assault_rifle';
 
   let isRubberCrit = false;
-  if (baseId === 'rubber_ball' && attacker.attacksMade % 2 === 0) {
+  if (!isAbilitySealed && baseId === 'rubber_ball' && attacker.attacksMade % 2 === 0) {
     isRubberCrit = true;
   }
   const rubberMult = isRubberCrit ? 1.5 : 1;
   const spellMult = chosenSpell ? chosenSpell.atkMultiplier : 1;
-  const isSuperJump = baseId === 'super_ball' && attacker.attacksMade % 3 === 0;
-  const isBushAttack = baseId === 'grass_ball' && attacker.turnCounter % 4 === 0;
+  const isSuperJump = !isAbilitySealed && baseId === 'super_ball' && attacker.attacksMade % 3 === 0;
+  const isBushAttack = !isAbilitySealed && baseId === 'grass_ball' && attacker.turnCounter % 4 === 0;
 
   if (hadAtkDebuff) {
     attacker.atkDebuffTurns -= 1;
     if (attacker.atkDebuffTurns === 0) {
       attacker.atkMultiplier = 1;
     }
+  }
+  if (hadSleighAtk75) {
+    attacker.sleighAtk75Turns -= 1;
   }
   if (hadAtkBuff) {
     attacker.atkBuffTurns -= 1;
@@ -6136,6 +6877,10 @@ async function executeUnitTurn(
     );
   } else if (isTitanRaidPierce) {
     showUnitImpactAndPopup(attacker.uid, '⚡ 貫き攻撃!', 'battle-float-crit', false);
+  } else if (isSleighRush) {
+    showUnitImpactAndPopup(attacker.uid, '💨 ソリ突進 4倍!', 'battle-float-crit', false);
+  } else if (isLedIllumination) {
+    showUnitImpactAndPopup(attacker.uid, '💡 4連光照射!', 'battle-float-thunder', false);
   }
 
   for (let shotIndex = 0; shotIndex < multiHitCount; shotIndex += 1) {
@@ -6199,10 +6944,12 @@ async function executeUnitTurn(
             eatenMult *
             titanAtkDebuffMult *
             turnAtkDebuffMult *
+            turnSleighAtk75Mult *
             turnAtkBuffMult *
             turnPresentAtkMult *
             laserMult *
             titanRaidMult *
+            sleighRushMult *
             turnShotMult *
             rubberMult *
             spellMult *
@@ -6370,6 +7117,8 @@ async function executeUnitTurn(
       else if (isYellowLaserShot) dmgLabel += ' (黄レーザー!)';
       else if (isIcicleAttack) dmgLabel += ' (つららアタック!)';
       else if (isTitanPresentBox && shotIndex === 0) dmgLabel += ' (プレゼント砲!)';
+      else if (isLedIllumination) dmgLabel += ` (光照射 ${shotIndex + 1}/${multiHitCount})`;
+      else if (isSleighRush) dmgLabel += ' (ソリ突進4倍!)';
       else if (isAssaultRifle) dmgLabel += ` (${shotIndex + 1}/${multiHitCount})`;
       else if (chosenSpell) dmgLabel += ` (${chosenSpell.label}!)`;
       else if (isRubberCrit) dmgLabel += ' (1.5倍!)';
@@ -6462,20 +7211,23 @@ async function executeUnitTurn(
 
       if (defender.dead) {
         defeatedInShot.push(defender);
-      } else if (willTitanEat && targetIdx === 0) {
-        const swallowRes = applySwallowToUnit(defender, attacker, 2);
-        if (swallowRes.applied) {
-          renderBattleUnits();
-          playTitanEatSound(profile.volume);
-          showUnitImpactAndPopup(attacker.uid, 'ドリル捕食!', 'battle-float-titan', false);
-          showUnitImpactAndPopup(
-            defender.uid,
-            `食べた! (${swallowRes.turns}T捕食・攻50%)`,
-            'battle-float-titan',
-            true,
-            'titan-eat'
-          );
-          await battleDelay(280);
+      } else {
+        await triggerCandyCaneSurvivalIfReady(defender, sessionId);
+        if (willTitanEat && targetIdx === 0) {
+          const swallowRes = applySwallowToUnit(defender, attacker, 2);
+          if (swallowRes.applied) {
+            renderBattleUnits();
+            playTitanEatSound(profile.volume);
+            showUnitImpactAndPopup(attacker.uid, 'ドリル捕食!', 'battle-float-titan', false);
+            showUnitImpactAndPopup(
+              defender.uid,
+              `食べた! (${swallowRes.turns}T捕食・攻50%)`,
+              'battle-float-titan',
+              true,
+              'titan-eat'
+            );
+            await battleDelay(280);
+          }
         }
       }
     }
@@ -6485,6 +7237,44 @@ async function executeUnitTurn(
       await handleUnitDefeat(deadTarget, ownTeam, defenderTeam, sessionId);
     }
     if (attacker.dead) break;
+  }
+
+  // Gingerbread Ball: every 3rd turn fires piercing arrow hitting 1 unit behind enemy front
+  if (!isAbilitySealed && shouldTriggerGingerbreadArrow(attacker) && !attacker.dead) {
+    const secondTarget = defenderTeam.filter((u) => u && !u.dead)[1] || null;
+    if (secondTarget) {
+      const arrowAtk = getEffectiveUnitAtk(attacker) || 2.6;
+      const arrowDmg = roundStat(
+        arrowAtk *
+          (isPlayerAttacker ? typingMultiplier : 1) *
+          (secondTarget.isHardened ? 0.5 : 1) *
+          getEffectiveIncomingDamageMultiplier(secondTarget)
+      );
+      spawnProjectileFx(isPlayerAttacker, 'normal', attacker.uid, secondTarget.uid);
+      await battleDelay(180);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+      const arrowRes = applyDamageWithRaidTracking(secondTarget, arrowDmg, sessionId);
+      if (arrowRes.died) {
+        playKnockoutSound(profile.volume);
+      } else {
+        playAttackHitSound(profile.volume, true);
+      }
+      renderBattleUnits();
+      showUnitImpactAndPopup(attacker.uid, '🏹 貫通アロー!', 'battle-float-spear', false);
+      showUnitImpactAndPopup(
+        secondTarget.uid,
+        `-${formatStat(arrowRes.totalDamage)} (貫通アロー!)`,
+        'battle-float-spear',
+        true
+      );
+      if (secondTarget.dead) {
+        await handleUnitDefeat(secondTarget, ownTeam, defenderTeam, sessionId);
+      } else {
+        await triggerCandyCaneSurvivalIfReady(secondTarget, sessionId);
+      }
+      await battleDelay(200);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    }
   }
 
   // Snow Ball: each attack costs 25% of max HP
@@ -6600,6 +7390,11 @@ async function resolveCombatRound(typingMultiplier) {
   if (consumeIncomingParryTurnAfterAttack(battleState.enemyTeam).length > 0) {
     renderBattleUnits();
   }
+  if ((Number(battleState.sleighDisableAbilityTurns) || 0) > 0) {
+    battleState.sleighDisableAbilityTurns = Math.max(0, Number(battleState.sleighDisableAbilityTurns) - 1);
+    renderBattleHudStrip();
+    renderBattleUnits();
+  }
 
   if (battleState.enemyTeam.every((u) => u.dead)) {
     if (battleState.isRaid) {
@@ -6629,6 +7424,10 @@ async function resolveCombatRound(typingMultiplier) {
   await battleDelay(360);
   if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
 
+  for (const pu of battleState.playerTeam) {
+    if (pu) pu._hadSleighBlueVulnBeforeEnemy = (Number(pu.sleighBlueVulnTurns) || 0) > 0;
+  }
+
   const activeEnemy = findFrontAttacker(battleState.enemyTeam);
   if (activeEnemy && battleState.playerTeam.some((u) => !u.dead)) {
     await executeUnitTurn(
@@ -6647,6 +7446,15 @@ async function resolveCombatRound(typingMultiplier) {
   }
   await processSoloEatenTeamTicks(battleState.enemyTeam, battleState.playerTeam, sessionId);
   if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+
+  for (const pu of battleState.playerTeam) {
+    if (pu && pu._hadSleighBlueVulnBeforeEnemy) {
+      delete pu._hadSleighBlueVulnBeforeEnemy;
+      pu.sleighBlueVulnTurns = Math.max(0, (Number(pu.sleighBlueVulnTurns) || 0) - 1);
+    } else if (pu) {
+      delete pu._hadSleighBlueVulnBeforeEnemy;
+    }
+  }
 
   if (consumeIncomingParryTurnAfterAttack(battleState.playerTeam).length > 0) {
     renderBattleUnits();
@@ -6721,6 +7529,12 @@ function hydratePartyUnitSvg(unit) {
   if (unit.isPresentStack) {
     const frontColor = Array.isArray(unit.presentQueue) && unit.presentQueue.length > 0 ? unit.presentQueue[0] : 'red';
     return { ...unit, svg: getPresentBoxSvg(frontColor) };
+  }
+  if (unit.ballId === 'mini_present') {
+    return { ...unit, svg: MINI_PRESENT_SPEC.svg };
+  }
+  if (unit.ballId === 'sleigh_santa') {
+    return { ...unit, svg: SLEIGH_SANTA_BOSS_SPEC.svg };
   }
   if (unit.isMinion || unit.ballId === 'evo_titan_raid_minion') {
     return { ...unit, svg: EVO_TITAN_RAID_MINION_SVG };
@@ -8321,7 +9135,12 @@ function handleTypingChar(rawChar) {
     (giftModal && !giftModal.classList.contains('hidden')) ||
     (tradeRoomModal && !tradeRoomModal.classList.contains('hidden')) ||
     (marketSellModal && !marketSellModal.classList.contains('hidden')) ||
-    (marketBuyConfirmModal && !marketBuyConfirmModal.classList.contains('hidden'))
+    (marketBuyConfirmModal && !marketBuyConfirmModal.classList.contains('hidden')) ||
+    (storyPlayerModal && !storyPlayerModal.classList.contains('hidden')) ||
+    (storyPrepModal && !storyPrepModal.classList.contains('hidden')) ||
+    (storyArchiveModal && !storyArchiveModal.classList.contains('hidden')) ||
+    (sleighCardModal && !sleighCardModal.classList.contains('hidden')) ||
+    (sleighSantaRatesModal && !sleighSantaRatesModal.classList.contains('hidden'))
   ) {
     return;
   }
@@ -8685,15 +9504,17 @@ function startVsMatchmaking(mode = 'vs', startWave = 1) {
           ? pendingBattleStartWave > 1
             ? `Wave ${pendingBattleStartWave} から挑戦！`
             : 'エンドレスモード開始！'
-          : pendingBattleMode === 'xmas_nightmare'
-            ? 'クリスマスバトル（ナイトメア）開始！'
-            : pendingBattleMode === 'xmas_hard'
-              ? 'クリスマスバトル（ハード）開始！'
-              : pendingBattleMode === 'xmas_normal'
-                ? 'クリスマスバトル（ノーマル）開始！'
-                : pendingBattleMode === 'xmas_easy'
-                  ? 'クリスマスバトル（イージー）開始！'
-                  : '相手を探しています';
+          : pendingBattleMode === 'sleigh_santa'
+            ? 'ソリサンタとの決戦！'
+            : pendingBattleMode === 'xmas_nightmare'
+              ? 'クリスマスバトル（ナイトメア）開始！'
+              : pendingBattleMode === 'xmas_hard'
+                ? 'クリスマスバトル（ハード）開始！'
+                : pendingBattleMode === 'xmas_normal'
+                  ? 'クリスマスバトル（ノーマル）開始！'
+                  : pendingBattleMode === 'xmas_easy'
+                    ? 'クリスマスバトル（イージー）開始！'
+                    : '相手を探しています';
   }
   playOpenSound(profile.volume);
 
@@ -8720,6 +9541,7 @@ function applyScreenVisibility() {
   const isMode = currentScreen === 'mode';
   const isEndless = currentScreen === 'endless';
   const isRaid = currentScreen === 'raid';
+  const isStory = currentScreen === 'story';
   const isParty = currentScreen === 'party';
   const isShop = currentScreen === 'shop';
   const isTrade = currentScreen === 'trade';
@@ -8728,6 +9550,7 @@ function applyScreenVisibility() {
   const isChristmasEvent = currentScreen === 'christmas_event';
   const isAdventCalendar = currentScreen === 'advent_calendar';
   const isChristmasShop = currentScreen === 'christmas_shop';
+  const isDefeatSanta = currentScreen === 'defeat_santa';
 
   if (appShellEl) {
     appShellEl.classList.toggle('is-battle-active', isBattle);
@@ -8738,6 +9561,7 @@ function applyScreenVisibility() {
   modeScreenEl.classList.toggle('hidden', !isMode);
   if (endlessScreenEl) endlessScreenEl.classList.toggle('hidden', !isEndless);
   if (raidScreenEl) raidScreenEl.classList.toggle('hidden', !isRaid);
+  if (storyScreenEl) storyScreenEl.classList.toggle('hidden', !isStory);
   if (partyScreenEl) partyScreenEl.classList.toggle('hidden', !isParty);
   if (shopScreenEl) shopScreenEl.classList.toggle('hidden', !isShop);
   if (tradeScreenEl) tradeScreenEl.classList.toggle('hidden', !isTrade);
@@ -8745,11 +9569,12 @@ function applyScreenVisibility() {
   if (christmasEventScreenEl) christmasEventScreenEl.classList.toggle('hidden', !isChristmasEvent);
   if (adventCalendarScreenEl) adventCalendarScreenEl.classList.toggle('hidden', !isAdventCalendar);
   if (christmasShopScreenEl) christmasShopScreenEl.classList.toggle('hidden', !isChristmasShop);
+  if (defeatSantaScreenEl) defeatSantaScreenEl.classList.toggle('hidden', !isDefeatSanta);
   if (battlePartyChatPanel) {
     battlePartyChatPanel.classList.toggle('hidden', !isBattle || !battleState?.isParty || !currentPartyRoom);
   }
   battleScreenEl.classList.toggle('hidden', !isBattle);
-  equipBackBtn.classList.toggle('hidden', isHome || isBattle || isTrade);
+  equipBackBtn.classList.toggle('hidden', isHome || isBattle || isTrade || isDefeatSanta);
   updateRenamePromptVisibility();
   renderBattleKeyboardVisibility();
   renderBoostTimerWidget();
@@ -10635,6 +11460,221 @@ function closeGiftModal() {
   giftModal.classList.add('hidden');
 }
 
+function clearStoryAutoTimer() {
+  if (storySceneTimer) {
+    clearTimeout(storySceneTimer);
+    storySceneTimer = null;
+  }
+}
+
+function resolveStoryActorSpec(actorId) {
+  const fromCatalog = resolveBallSpec(actorId, BALL_CATALOG);
+  if (fromCatalog) return fromCatalog;
+  const fromEnemy = NPC_ENEMY_BALLS.find((b) => b.id === actorId);
+  if (fromEnemy) return fromEnemy;
+  return { id: actorId, name: actorId, svg: '' };
+}
+
+function renderStoryScreen() {
+  const ch1Watched = hasWatchedStoryChapter(profile.storyWatchedChapters, 'chapter_1');
+  if (storyCh1StatusLabelEl) {
+    storyCh1StatusLabelEl.textContent = ch1Watched ? '視聴済み' : '再生可能';
+  }
+  if (storyCh1CtaEl) {
+    storyCh1CtaEl.textContent = ch1Watched
+      ? '📖 視聴済み（この先は準備中・タップで再確認）'
+      : '🎬 ストーリーを開始';
+  }
+  if (storyProgressSummaryEl) {
+    storyProgressSummaryEl.textContent = ch1Watched
+      ? 'チャプター1 視聴済み（続きは準備中）'
+      : 'チャプター1 公開中';
+  }
+}
+
+function renderStoryScene() {
+  clearStoryAutoTimer();
+  const scenes = activeStoryScenes;
+  if (!Array.isArray(scenes) || scenes.length === 0) return;
+  const idx = Math.max(0, Math.min(scenes.length - 1, activeStorySceneIndex));
+  activeStorySceneIndex = idx;
+  const scene = scenes[idx];
+  const isLast = idx >= scenes.length - 1;
+
+  if (storyCinemaStageEl) {
+    storyCinemaStageEl.className = `story-cinema-stage phase-${scene.phase}`;
+  }
+  if (storySceneBadgeEl) storySceneBadgeEl.textContent = scene.badge || '';
+  if (storySceneStepTextEl) storySceneStepTextEl.textContent = `${idx + 1} / ${scenes.length}`;
+  if (storyProgressFillEl) {
+    storyProgressFillEl.style.width = `${Math.round(((idx + 1) / scenes.length) * 100)}%`;
+  }
+  if (storySpeakerNameEl) storySpeakerNameEl.textContent = scene.speaker || 'ナレーション';
+  if (storySceneTitleEl) storySceneTitleEl.textContent = scene.title || '';
+  if (storySceneTextEl) storySceneTextEl.textContent = scene.text || '';
+
+  if (storyStageActorsEl) {
+    storyStageActorsEl.innerHTML = '';
+    const castIds = Array.isArray(scene.cast) ? scene.cast : [];
+    castIds.forEach((actorId) => {
+      const spec = resolveStoryActorSpec(actorId);
+      const isEnemy = actorId === 'rival_ball';
+      let motionClass = 'story-actor-cheer';
+      if (scene.phase === 'playing_together') {
+        motionClass = 'story-actor-play';
+      } else if (scene.phase === 'enemy_invasion') {
+        motionClass = isEnemy ? 'story-actor-march story-actor-enemy' : 'story-actor-cheer';
+      } else if (scene.phase === 'sponge_battle') {
+        motionClass = isEnemy ? 'story-actor-attack-enemy story-actor-enemy' : 'story-actor-attack-hero';
+      }
+
+      const actorEl = document.createElement('div');
+      actorEl.className = `story-actor ${motionClass}`;
+      actorEl.innerHTML = `
+        <div class="story-actor-sprite">${spec.svg || ''}</div>
+        <span class="story-actor-name">${spec.name || actorId}</span>
+      `;
+      storyStageActorsEl.appendChild(actorEl);
+    });
+  }
+
+  if (storyClashFxEl) {
+    storyClashFxEl.classList.toggle('hidden', scene.phase !== 'sponge_battle');
+  }
+  if (storyEndedBannerEl) {
+    storyEndedBannerEl.classList.toggle('hidden', scene.phase !== 'to_be_continued');
+  }
+
+  if (storyPrevBtn) storyPrevBtn.disabled = idx <= 0;
+  if (storyNextBtn) storyNextBtn.disabled = isLast;
+  if (storyPlayPauseBtn) {
+    storyPlayPauseBtn.disabled = isLast;
+    storyPlayPauseBtn.textContent = isLast
+      ? '🎬 完結'
+      : isStoryAutoPlaying
+        ? '⏸ 一時停止'
+        : '▶ 自動再生';
+  }
+
+  if (
+    isStoryAutoPlaying &&
+    !isLast &&
+    scene.durationMs > 0 &&
+    storyPlayerModal &&
+    !storyPlayerModal.classList.contains('hidden')
+  ) {
+    storySceneTimer = setTimeout(() => {
+      if (
+        !isStoryAutoPlaying ||
+        !storyPlayerModal ||
+        storyPlayerModal.classList.contains('hidden')
+      ) {
+        return;
+      }
+      if (activeStorySceneIndex < activeStoryScenes.length - 1) {
+        activeStorySceneIndex += 1;
+        renderStoryScene();
+      }
+    }, scene.durationMs);
+  }
+}
+
+function openStoryPlayer(chapterId = 'chapter_1', { markWatched = true } = {}) {
+  const chapter = getStoryChapterById(chapterId);
+  const scenes = getStoryScenesForChapter(chapterId);
+  if (!chapter || scenes.length === 0 || !storyPlayerModal) return;
+
+  if (markWatched && !hasWatchedStoryChapter(profile.storyWatchedChapters, chapterId)) {
+    profile = {
+      ...profile,
+      storyWatchedChapters: markStoryChapterWatched(profile.storyWatchedChapters, chapterId),
+    };
+    saveProfile(profile);
+    renderStoryScreen();
+  }
+
+  activeStoryChapterId = chapterId;
+  activeStoryScenes = scenes;
+  activeStorySceneIndex = 0;
+  isStoryAutoPlaying = true;
+  if (storyPlayerTitleEl) {
+    storyPlayerTitleEl.textContent = `🎬 ${chapter.title}：${chapter.subtitle}`;
+  }
+  playOpenSound(profile.volume);
+  storyPlayerModal.classList.remove('hidden');
+  renderStoryScene();
+}
+
+function closeStoryPlayerModal({ playSound = true } = {}) {
+  clearStoryAutoTimer();
+  isStoryAutoPlaying = false;
+  if (!storyPlayerModal || storyPlayerModal.classList.contains('hidden')) return;
+  if (playSound) playClickSound(profile.volume);
+  storyPlayerModal.classList.add('hidden');
+}
+
+function openStoryPrepModal() {
+  if (!storyPrepModal) return;
+  playOpenSound(profile.volume);
+  storyPrepModal.classList.remove('hidden');
+}
+
+function closeStoryPrepModal({ playSound = true } = {}) {
+  if (!storyPrepModal || storyPrepModal.classList.contains('hidden')) return;
+  if (playSound) playClickSound(profile.volume);
+  storyPrepModal.classList.add('hidden');
+}
+
+function openStoryArchiveModal() {
+  if (!storyArchiveModal || !storyArchiveListEl) return;
+  const entries = getStoryArchiveEntries(profile.storyWatchedChapters);
+  storyArchiveListEl.innerHTML = '';
+
+  entries.forEach((entry) => {
+    const row = document.createElement('div');
+    row.className = `story-archive-item ${entry.canWatchNow ? '' : 'is-locked'}`;
+
+    const info = document.createElement('div');
+    info.className = 'story-archive-info';
+    const statusText = !entry.canWatchNow
+      ? '準備中'
+      : entry.watched
+        ? '視聴済み・いつでも再生可能'
+        : '公開中（未視聴）';
+    info.innerHTML = `
+      <h3 class="story-archive-item-title">${entry.title}：${entry.subtitle}</h3>
+      <p class="story-archive-item-meta">${statusText} — ${entry.summary}</p>
+    `;
+    row.appendChild(info);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    if (entry.canWatchNow) {
+      btn.className = 'arcade-btn-sm btn-gold';
+      btn.textContent = '🎬 再生する';
+      btn.addEventListener('click', () => {
+        closeStoryArchiveModal({ playSound: false });
+        openStoryPlayer(entry.id, { markWatched: true });
+      });
+    } else {
+      btn.className = 'arcade-btn-sm btn-slate';
+      btn.textContent = '準備中';
+      btn.disabled = true;
+    }
+    row.appendChild(btn);
+    storyArchiveListEl.appendChild(row);
+  });
+
+  playOpenSound(profile.volume);
+  storyArchiveModal.classList.remove('hidden');
+}
+
+function closeStoryArchiveModal({ playSound = true } = {}) {
+  if (!storyArchiveModal || storyArchiveModal.classList.contains('hidden')) return;
+  if (playSound) playClickSound(profile.volume);
+  storyArchiveModal.classList.add('hidden');
+}
+
 function setScreen(screen) {
   currentScreen = screen;
   const isShop = currentScreen === 'shop';
@@ -10642,11 +11682,17 @@ function setScreen(screen) {
   const isEquip = currentScreen === 'equip';
   const isEndless = currentScreen === 'endless';
   const isRaid = currentScreen === 'raid';
+  const isStory = currentScreen === 'story';
   const isParty = currentScreen === 'party';
   const isBattle = currentScreen === 'battle';
   const isAdventCalendar = currentScreen === 'advent_calendar';
   const isChristmasShop = currentScreen === 'christmas_shop';
+  const isDefeatSanta = currentScreen === 'defeat_santa';
 
+  if (!isDefeatSanta) {
+    closeSleighCardModal({ playSound: false });
+    closeSleighRatesModal({ playSound: false });
+  }
   if (!isParty) {
     closePartyInviteModal({ playSound: false });
   }
@@ -10659,6 +11705,11 @@ function setScreen(screen) {
     closeMarketBuyConfirmModal({ playSound: false });
     closeTradeGuideModal({ playSound: false });
     closeMarketCrateDetailModal({ playSound: false });
+  }
+  if (!isStory) {
+    closeStoryPlayerModal({ playSound: false });
+    closeStoryPrepModal({ playSound: false });
+    closeStoryArchiveModal({ playSound: false });
   }
   if (!isBattle && !isParty && currentPartyRoom) {
     leaveCurrentPartyRoomIfJoined();
@@ -10679,6 +11730,9 @@ function setScreen(screen) {
 
   applyScreenVisibility();
 
+  if (isStory) {
+    renderStoryScreen();
+  }
   if (isEndless) {
     renderEndlessScreen();
     ensureEndlessLeaderboardSubscription().catch(() => {});
@@ -10720,6 +11774,10 @@ function setScreen(screen) {
 
   if (isChristmasShop) {
     renderChristmasShopScreen();
+  }
+
+  if (isDefeatSanta) {
+    renderDefeatSantaScreen();
   }
 
   if (isTrade) {
@@ -11092,6 +12150,133 @@ if (xmasShopBtn) {
     setScreen('christmas_shop');
   });
 }
+if (xmasDefeatSantaBtn) {
+  xmasDefeatSantaBtn.addEventListener('click', () => {
+    playOpenSound(profile.volume);
+    setScreen('defeat_santa');
+  });
+}
+if (defeatSantaBackBtn) {
+  defeatSantaBackBtn.addEventListener('click', () => {
+    playClickSound(profile.volume);
+    setScreen('christmas_event');
+  });
+}
+if (sleighSantaBattleBtn) {
+  sleighSantaBattleBtn.addEventListener('click', () => {
+    openSleighCardModal();
+  });
+}
+if (sleighSantaRatesBtn) {
+  sleighSantaRatesBtn.addEventListener('click', () => {
+    openSleighRatesModal();
+  });
+}
+if (sleighRatesCloseBtn) {
+  sleighRatesCloseBtn.addEventListener('click', () => closeSleighRatesModal());
+}
+if (sleighRatesConfirmBtn) {
+  sleighRatesConfirmBtn.addEventListener('click', () => closeSleighRatesModal());
+}
+if (sleighSantaRatesModal) {
+  sleighSantaRatesModal.addEventListener('click', (e) => {
+    if (e.target === sleighSantaRatesModal) closeSleighRatesModal();
+  });
+}
+if (sleighCardCancelBtn) {
+  sleighCardCancelBtn.addEventListener('click', () => closeSleighCardModal());
+}
+if (sleighCardModal) {
+  sleighCardModal.addEventListener('click', (e) => {
+    if (e.target === sleighCardModal) closeSleighCardModal();
+  });
+}
+if (sleighCardConfirmBtn) {
+  sleighCardConfirmBtn.addEventListener('click', () => {
+    if (selectedSleighCardIds.length !== 2) {
+      playErrorSound(profile.volume);
+      return;
+    }
+    pendingSleighCurses = [...selectedSleighCardIds];
+    closeSleighCardModal({ playSound: false });
+    startVsMatchmaking('sleigh_santa', 1);
+  });
+}
+bulkQtyButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    if (!bulkCrateInput) return;
+    playClickSound(profile.volume);
+    const qty = Math.max(1, Math.floor(Number(btn.dataset.qty) || 1));
+    bulkCrateInput.value = String(qty);
+    updateBulkCrateCostLabel();
+  });
+});
+if (bulkCrateMaxBtn) {
+  bulkCrateMaxBtn.addEventListener('click', () => {
+    if (!bulkCrateInput) return;
+    playClickSound(profile.volume);
+    const maxAffordable = Math.max(
+      1,
+      Math.min(999, Math.floor((Number(profile.bluePresents) || 0) / BOSS_SANTA_CRATE_PRICE))
+    );
+    bulkCrateInput.value = String(maxAffordable);
+    updateBulkCrateCostLabel();
+  });
+}
+if (bulkCrateInput) {
+  bulkCrateInput.addEventListener('input', () => {
+    updateBulkCrateCostLabel();
+  });
+}
+if (buyBossSantaCrateBtn) {
+  buyBossSantaCrateBtn.addEventListener('click', () => {
+    const qty = Math.max(1, Math.min(999, Math.floor(Number(bulkCrateInput?.value) || 1)));
+    const res = purchaseBossSantaCrates(profile, qty);
+    if (!res.ok) {
+      playErrorSound(profile.volume);
+      showDefeatSantaFeedback(res.message);
+      return;
+    }
+    profile = res.nextProfile;
+    saveProfile(profile);
+    renderHud();
+    renderDefeatSantaScreen();
+    playSaveSound(profile.volume);
+    showDefeatSantaFeedback(`${res.message}（装備 → アイテム/ブースト で開封できます）`);
+  });
+}
+if (buyBossSantaTicketBtn) {
+  buyBossSantaTicketBtn.addEventListener('click', () => {
+    const res = purchaseBossSantaTicket(profile, 1);
+    if (!res.ok) {
+      playErrorSound(profile.volume);
+      showDefeatSantaFeedback(res.message);
+      return;
+    }
+    profile = res.nextProfile;
+    saveProfile(profile);
+    renderHud();
+    renderDefeatSantaScreen();
+    playSaveSound(profile.volume);
+    showDefeatSantaFeedback(res.message);
+  });
+}
+if (exchangeUpgradedSantaBallBtn) {
+  exchangeUpgradedSantaBallBtn.addEventListener('click', () => {
+    const res = exchangeUpgradedSleighSantaBall(profile);
+    if (!res.ok) {
+      playErrorSound(profile.volume);
+      showDefeatSantaFeedback(res.message);
+      return;
+    }
+    profile = res.nextProfile;
+    saveProfile(profile);
+    renderHud();
+    renderDefeatSantaScreen();
+    playSaveSound(profile.volume);
+    showDefeatSantaFeedback(res.message);
+  });
+}
 
 if (openShopBtn) {
   openShopBtn.addEventListener('click', () => {
@@ -11163,7 +12348,7 @@ equipBackBtn.addEventListener('click', () => {
     setScreen('mode');
     return;
   }
-  if (currentScreen === 'endless' || currentScreen === 'raid') {
+  if (currentScreen === 'endless' || currentScreen === 'raid' || currentScreen === 'story') {
     setScreen('mode');
     return;
   }
@@ -11171,6 +12356,97 @@ equipBackBtn.addEventListener('click', () => {
 });
 
 modeVsBtn.addEventListener('click', () => startVsMatchmaking('vs'));
+if (modeStoryBtn) {
+  modeStoryBtn.addEventListener('click', () => {
+    playOpenSound(profile.volume);
+    setScreen('story');
+  });
+}
+if (storyChapter1Btn) {
+  storyChapter1Btn.addEventListener('click', () => {
+    const decision = resolveStoryChapterClickAction('chapter_1', profile.storyWatchedChapters);
+    if (decision.action === 'play_story') {
+      openStoryPlayer('chapter_1', { markWatched: true });
+    } else if (decision.action === 'show_preparing') {
+      openStoryPrepModal();
+    }
+  });
+}
+if (storyWatchBtn) {
+  storyWatchBtn.addEventListener('click', openStoryArchiveModal);
+}
+if (storyXBtn) {
+  storyXBtn.addEventListener('click', () => closeStoryPlayerModal());
+}
+if (storyCloseBtn) {
+  storyCloseBtn.addEventListener('click', () => closeStoryPlayerModal());
+}
+if (storyPlayerModal) {
+  storyPlayerModal.addEventListener('click', (e) => {
+    if (e.target === storyPlayerModal) closeStoryPlayerModal();
+  });
+}
+if (storyPrevBtn) {
+  storyPrevBtn.addEventListener('click', () => {
+    if (activeStorySceneIndex <= 0) return;
+    playClickSound(profile.volume);
+    isStoryAutoPlaying = false;
+    activeStorySceneIndex -= 1;
+    renderStoryScene();
+  });
+}
+if (storyNextBtn) {
+  storyNextBtn.addEventListener('click', () => {
+    if (activeStorySceneIndex >= activeStoryScenes.length - 1) return;
+    playClickSound(profile.volume);
+    activeStorySceneIndex += 1;
+    renderStoryScene();
+  });
+}
+if (storyPlayPauseBtn) {
+  storyPlayPauseBtn.addEventListener('click', () => {
+    if (activeStorySceneIndex >= activeStoryScenes.length - 1) return;
+    playClickSound(profile.volume);
+    isStoryAutoPlaying = !isStoryAutoPlaying;
+    renderStoryScene();
+  });
+}
+if (storyReplayBtn) {
+  storyReplayBtn.addEventListener('click', () => {
+    playClickSound(profile.volume);
+    activeStorySceneIndex = 0;
+    isStoryAutoPlaying = true;
+    renderStoryScene();
+  });
+}
+if (storyPrepXBtn) {
+  storyPrepXBtn.addEventListener('click', () => closeStoryPrepModal());
+}
+if (storyPrepCloseBtn) {
+  storyPrepCloseBtn.addEventListener('click', () => closeStoryPrepModal());
+}
+if (storyPrepRewatchBtn) {
+  storyPrepRewatchBtn.addEventListener('click', () => {
+    closeStoryPrepModal({ playSound: false });
+    openStoryPlayer('chapter_1', { markWatched: true });
+  });
+}
+if (storyPrepModal) {
+  storyPrepModal.addEventListener('click', (e) => {
+    if (e.target === storyPrepModal) closeStoryPrepModal();
+  });
+}
+if (storyArchiveXBtn) {
+  storyArchiveXBtn.addEventListener('click', () => closeStoryArchiveModal());
+}
+if (storyArchiveCloseBtn) {
+  storyArchiveCloseBtn.addEventListener('click', () => closeStoryArchiveModal());
+}
+if (storyArchiveModal) {
+  storyArchiveModal.addEventListener('click', (e) => {
+    if (e.target === storyArchiveModal) closeStoryArchiveModal();
+  });
+}
 if (modeEndlessBtn) {
   modeEndlessBtn.addEventListener('click', () => {
     playOpenSound(profile.volume);
@@ -11493,6 +12769,26 @@ window.addEventListener('keydown', (e) => {
       closeNewsModal();
       return;
     }
+    if (storyPlayerModal && !storyPlayerModal.classList.contains('hidden')) {
+      closeStoryPlayerModal();
+      return;
+    }
+    if (storyPrepModal && !storyPrepModal.classList.contains('hidden')) {
+      closeStoryPrepModal();
+      return;
+    }
+    if (storyArchiveModal && !storyArchiveModal.classList.contains('hidden')) {
+      closeStoryArchiveModal();
+      return;
+    }
+    if (sleighCardModal && !sleighCardModal.classList.contains('hidden')) {
+      closeSleighCardModal();
+      return;
+    }
+    if (sleighSantaRatesModal && !sleighSantaRatesModal.classList.contains('hidden')) {
+      closeSleighRatesModal();
+      return;
+    }
     if (!ballLevelupModal.classList.contains('hidden')) {
       closeBallLevelUpModal();
       return;
@@ -11622,6 +12918,12 @@ battleRetryBtn.addEventListener('click', () => {
   if (mode === 'raid') {
     battleResultModal.classList.add('hidden');
     startRaidBattleFlow();
+    return;
+  }
+  if (mode === 'sleigh_santa') {
+    battleResultModal.classList.add('hidden');
+    setScreen('defeat_santa');
+    openSleighCardModal();
     return;
   }
   const wasEndless = mode === 'endless';
@@ -14474,12 +15776,10 @@ function getCurrentPriceRangeBounds() {
   const val = marketPriceRangeEl ? marketPriceRangeEl.value : 'all';
   if (val === '500-1000') return { minPrice: 500, maxPrice: 1000 };
   if (val === '1001-5000') return { minPrice: 1001, maxPrice: 5000 };
-  if (val === '5001-20000') return { minPrice: 5001, maxPrice: 20000 };
-  if (val === '10000-100000') return { minPrice: 10000, maxPrice: 100000 };
-  if (val === '100000-250000') return { minPrice: 100000, maxPrice: 250000 };
-  if (val === '250000-800000') return { minPrice: 250000, maxPrice: 800000 };
-  if (val === '800000+') return { minPrice: 800000, maxPrice: null };
-  if (val === '20001+') return { minPrice: 20001, maxPrice: null };
+  if (val === '5001-10000') return { minPrice: 5001, maxPrice: 10000 };
+  if (val === '10000-50000') return { minPrice: 10000, maxPrice: 50000 };
+  if (val === '50000-100000') return { minPrice: 50000, maxPrice: 100000 };
+  if (val === '100000+') return { minPrice: 100000, maxPrice: null };
   return { minPrice: null, maxPrice: null };
 }
 
@@ -14616,12 +15916,14 @@ function renderOfflineMarketGrid() {
         actionBtn.disabled = isMarketActionBusy;
         actionBtn.addEventListener('click', () => openMarketBuyConfirmModal(listing));
       } else if (buyCheck.reason === 'rarity_count_low') {
-        actionBtn.textContent = `🔒 ${buyCheck.ownedInRarity}/10個未満`;
+        const reqCount = buyCheck.requiredCount || getRequiredMarketCopiesForRarity(buyCheck.rarity, buyCheck.itemType);
+        const unitWord = reqCount === 4 ? '体' : '個';
+        actionBtn.textContent = `🔒 ${buyCheck.ownedInRarity}/${reqCount}${unitWord}未満`;
         actionBtn.disabled = true;
         actionBtn.title = buyCheck.error;
         lockHintEl = document.createElement('div');
         lockHintEl.className = 'market-rarity-lock-hint';
-        lockHintEl.textContent = '※同レア10個以上で解禁';
+        lockHintEl.textContent = `※同レア${reqCount}${unitWord}以上で解禁`;
       } else if (buyCheck.reason === 'insufficient_coins') {
         actionBtn.textContent = 'コイン不足';
         actionBtn.disabled = true;
@@ -14828,7 +16130,13 @@ function renderMarketSellGrid() {
       <div class="card-thumb">${spec.svg || ''}</div>
       <div class="card-name">${spec.name}</div>
       <span class="card-badge" style="background:${rarityInfo.cardBg || '#e2e8f0'};">残${count}・Lv.${lv}・${minLabel}</span>
-      ${check.ok ? '' : '<span class="card-badge" style="background:#fee2e2;color:#b91c1c;">出品不可</span>'}
+      ${
+        check.ok
+          ? ''
+          : check.reason === 'rarity_count_low'
+            ? `<span class="card-badge" style="background:#fee2e2;color:#b91c1c;">${check.requiredCount || 4}体以上で出品可</span>`
+            : '<span class="card-badge" style="background:#fee2e2;color:#b91c1c;">出品不可</span>'
+      }
     `;
     if (!check.ok && check.error) {
       card.title = check.error;
@@ -15285,7 +16593,8 @@ function canPartnerReceiveBallSpec(partner, spec) {
   const ballRank = RARITY_RANK[spec.rarity] ?? 0;
   const partnerHighestRank = RARITY_RANK[partner?.highestRarity || 'common'] ?? 0;
   if (ballRank <= partnerHighestRank) return true;
-  return (Number(partner?.rarityCounts?.[spec.rarity]) || 0) >= 10;
+  const reqCopies = getRequiredTradeCopiesForRarity(spec.rarity);
+  return (Number(partner?.rarityCounts?.[spec.rarity]) || 0) >= reqCopies;
 }
 
 function getTradeSelfAndPartner(session) {
@@ -15603,7 +16912,7 @@ function renderTradePickerGrid() {
   if (tradePickerNoticeEl) {
     tradePickerNoticeEl.textContent = isCrateMode
       ? '※ 所持しているクレートをタップして1個ずつ追加できます。'
-      : '※ 複製ボールや相手の最高レアリティ（10体未満）を超えるボールは提示できません。';
+      : '※ 複製ボールや相手の最高レアリティ（通常10体 / レジェンド・ミシック4体未満）を超えるボールは提示できません。';
   }
 
   const currentBalls = Array.isArray(self.offer?.balls) ? [...self.offer.balls] : [];

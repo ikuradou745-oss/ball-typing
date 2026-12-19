@@ -222,7 +222,7 @@ export const DIRTY_DOZEN_CASES = [
   },
   {
     id: 28,
-    name: 'Offline Market Rarity Price Floor Bypass Rejected (Legend < 250k)',
+    name: 'Offline Market Rarity Price Floor Bypass Rejected (Legend < 10k)',
     operation: 'create',
     path: '/marketListings/mk_low_legend',
     payload: { listingId: 'mk_low_legend', itemType: 'ball', ballId: 'iron_ball', ballRarity: 'legend', priceCoins: 5000, status: 'active' },
