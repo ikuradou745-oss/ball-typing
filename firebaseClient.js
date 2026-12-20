@@ -67,8 +67,12 @@ import {
 } from './lib/adminCodeStatic.js';
 import {
   ADMIN_COMMAND_SCOPE,
+  POST_MESSAGE_MAX,
+  POST_SCOPE,
   normalizeAdminCommandDoc,
+  normalizeAdminPostDoc,
   sanitizeCommandTokenId,
+  sanitizePostMessage,
 } from './lib/adminCommandHelpers.js';
 import {
   ENDLESS_BOARD_SCOPE,
@@ -740,6 +744,106 @@ export async function subscribeAdminCommands(onCommands, onError) {
     if (onError) onError(err);
     return () => {};
   }
+}
+
+export async function submitAdminPostDocs(posts) {
+  const list = Array.isArray(posts) ? posts : [];
+  if (list.length === 0) return [];
+  const { db } = await ensureFirebase();
+  const actorId = getAdminCommandActorId();
+  const resolvedChannel = knownAdminChannel || FIRESTORE_ADMIN_CHANNEL;
+  const writtenIds = [];
+
+  for (const raw of list) {
+    const cleanPostId = sanitizeCommandTokenId(raw?.postId);
+    const cleanIssuerId = sanitizeCommandTokenId(raw?.issuerVisitorId || actorId);
+    const selectorType =
+      raw?.selectorType === 'all' ? 'all' : raw?.selectorType === 'player' ? 'player' : 'self';
+    const cleanTargetId =
+      selectorType === 'all' || raw?.targetVisitorId === '*'
+        ? '*'
+        : sanitizeCommandTokenId(raw?.targetVisitorId);
+    const itemType = raw?.itemType === 'coin' ? 'coin' : 'ball';
+    const payload = {
+      postId: cleanPostId,
+      selectorType,
+      targetVisitorId: cleanTargetId,
+      targetName: String(raw?.targetName || (selectorType === 'all' ? '全員' : 'プレイヤー')).trim().slice(0, 20) || 'プレイヤー',
+      itemType,
+      ballId: itemType === 'ball' ? String(raw?.ballId || '').slice(0, 64) : '',
+      ballName: itemType === 'ball' ? String(raw?.ballName || '').slice(0, 40) : '',
+      coinAmount: itemType === 'coin' ? Math.max(1, Math.min(100_000_000, Math.round(Number(raw?.coinAmount) || 0))) : 0,
+      message: sanitizePostMessage(raw?.message || ''),
+      issuerVisitorId: cleanIssuerId,
+      issuerName: String(raw?.issuerName || '運営者').trim().slice(0, 20) || '運営者',
+      postScope: POST_SCOPE,
+      adminChannel: resolvedChannel,
+      serverAuth: FIRESTORE_SERVER_AUTH,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    try {
+      await setDoc(doc(db, 'adminPosts', cleanPostId), payload);
+      writtenIds.push(cleanPostId);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `adminPosts/${cleanPostId}`);
+    }
+  }
+  return writtenIds;
+}
+
+export async function subscribeAdminPosts(onPosts, onError) {
+  try {
+    const { db } = await ensureFirebase();
+    const postsQuery = query(
+      collection(db, 'adminPosts'),
+      where('postScope', '==', POST_SCOPE),
+      limit(100)
+    );
+    return onSnapshot(
+      postsQuery,
+      (snapshot) => {
+        const items = [];
+        snapshot.forEach((docSnap) => {
+          items.push(normalizeAdminPostDoc(docSnap.id, docSnap.data()));
+        });
+        items.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+        onPosts(items);
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'adminPosts');
+        } catch (wrappedErr) {
+          if (onError) onError(wrappedErr);
+        }
+      }
+    );
+  } catch (err) {
+    if (onError) onError(err);
+    return () => {};
+  }
+}
+
+export async function updateAdminPostMessage(postId, message) {
+  const cleanPostId = sanitizeCommandTokenId(postId);
+  if (!cleanPostId) {
+    throw new Error('ポストIDが不正です。');
+  }
+  const cleanMessage = sanitizePostMessage(message);
+  if (String(message ?? '').trim().length > POST_MESSAGE_MAX) {
+    throw new Error(`メッセージは${POST_MESSAGE_MAX}文字以内で入力してください。`);
+  }
+  const actorId = getAdminCommandActorId();
+  if (!actorId || !knownAdminAuthenticated) {
+    throw new Error('メッセージ編集には管理者認証が必要です。');
+  }
+  const { db } = await ensureFirebase();
+  await syncStaticAdminToFirestore(actorId, knownPresenceUsernameFallback(), true);
+  await updateDoc(doc(db, 'adminPosts', cleanPostId), {
+    message: cleanMessage,
+    updatedAt: serverTimestamp(),
+  });
+  return { ok: true, postId: cleanPostId, message: cleanMessage };
 }
 
 async function readFirestoreDailySurveyUsedCount(visitorId, jst) {

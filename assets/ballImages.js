@@ -34,7 +34,7 @@ export const RARITY_STYLES = {
   },
   godly: {
     label: 'ゴッドリー',
-    cardBg: 'linear-gradient(135deg, #09090b 0%, #1e1b4b 45%, #0284c7 85%, #38bdf8 100%)',
+    cardBg: 'linear-gradient(135deg, #050b18 0%, #0c2d6b 14%, #1d4ed8 42%, #2563eb 72%, #0284c7 85%, #030712 100%)',
     tier: 6,
     isGodly: true,
   },
@@ -861,15 +861,16 @@ function createPresentTitanSantaBallSvg() {
     <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
       <defs>
         <radialGradient id="godlyCosmicAura" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.8" />
-          <stop offset="60%" stop-color="#0284C7" stop-opacity="0.4" />
-          <stop offset="100%" stop-color="#09090B" stop-opacity="0" />
+          <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.85" />
+          <stop offset="65%" stop-color="#1D4ED8" stop-opacity="0.4" />
+          <stop offset="100%" stop-color="#050B18" stop-opacity="0" />
         </radialGradient>
         <linearGradient id="godlyTitanBody" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#09090B" />
-          <stop offset="45%" stop-color="#1E1B4B" />
-          <stop offset="85%" stop-color="#0369A1" />
-          <stop offset="100%" stop-color="#38BDF8" />
+          <stop offset="0%" stop-color="#050B18" />
+          <stop offset="15%" stop-color="#1E3A8A" />
+          <stop offset="50%" stop-color="#1D4ED8" />
+          <stop offset="85%" stop-color="#2563EB" />
+          <stop offset="100%" stop-color="#050B18" />
         </linearGradient>
       </defs>
       <!-- Radiant Godly Aura -->
@@ -986,6 +987,42 @@ function createMiniPresentSvg() {
       <path d="M32 10 Q40 2 38 10 Q35 11 32 10 Z" fill="#EF4444" stroke="#000000" stroke-width="1.8" />
       <circle cx="32" cy="10" r="2.5" fill="#FACC15" stroke="#000000" stroke-width="1.2" />
       <ellipse cx="21" cy="18" rx="5" ry="2.2" transform="rotate(-26 21 18)" fill="#FFFFFF" opacity="0.8" />
+    </svg>
+  `.trim();
+}
+
+function createGlitchBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg glitch-ball-svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="glitchCoreGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#0f172a" />
+          <stop offset="50%" stop-color="#311042" />
+          <stop offset="100%" stop-color="#020617" />
+        </linearGradient>
+      </defs>
+      <!-- Chromatic aberration ghost circles -->
+      <circle cx="28" cy="33" r="24" fill="#22d3ee" opacity="0.45" />
+      <circle cx="36" cy="35" r="24" fill="#f43f5e" opacity="0.45" />
+      <!-- Core glitched sphere -->
+      <circle cx="32" cy="34" r="24" fill="url(#glitchCoreGrad)" stroke="#000000" stroke-width="4" />
+      <!-- Horizontal glitch tear bands -->
+      <rect x="7" y="19" width="38" height="4.5" fill="#22d3ee" opacity="0.85" />
+      <rect x="20" y="29" width="39" height="3.8" fill="#f43f5e" opacity="0.85" />
+      <rect x="10" y="42" width="32" height="5" fill="#a855f7" opacity="0.82" />
+      <rect x="38" y="45" width="18" height="3.2" fill="#4ade80" opacity="0.9" />
+      <!-- Glitched pixel cubes -->
+      <rect x="12" y="10" width="6" height="6" fill="#22d3ee" stroke="#000000" stroke-width="1.6" />
+      <rect x="49" y="14" width="5" height="5" fill="#f43f5e" stroke="#000000" stroke-width="1.5" />
+      <rect x="5" y="44" width="5" height="5" fill="#facc15" stroke="#000000" stroke-width="1.5" />
+      <rect x="48" y="49" width="6" height="6" fill="#4ade80" stroke="#000000" stroke-width="1.6" />
+      <!-- Corrupted mismatched eyes -->
+      <rect x="17" y="26" width="11" height="8" rx="1.5" fill="#000000" stroke="#22d3ee" stroke-width="2" />
+      <rect x="20" y="28" width="4" height="4" fill="#22d3ee" />
+      <rect x="35" y="24" width="12" height="9" rx="1.5" fill="#000000" stroke="#f43f5e" stroke-width="2" />
+      <rect x="39" y="27" width="4" height="3.5" fill="#f43f5e" />
+      <!-- Static zig-zag crack -->
+      <path d="M18 40 L26 37 L31 41 L39 36 L45 39" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="square" />
     </svg>
   `.trim();
 }
@@ -1619,15 +1656,15 @@ export const BALL_CATALOG = {
     rarity: 'unique',
     displaySlotRarity: 'legend',
     level: 1,
-    hp: 55,
-    atk: 4.2,
+    hp: 45,
+    atk: 3.2,
     sizeScale: 1.25,
     attributes: ['5Tミニガン16連射', 'HP25%で子分2体召喚'],
     piercing: false,
     isPhysical: true,
     excludeFromVs: true,
     abilityTitle: '特殊能力（ユニーク・進化タイタン）',
-    ability: '通常より1.25倍の大型サイズ。5ターンに1度ミニガンで攻撃力÷4（0.25倍）を16連射。HPが最大HPの25%以下になると子分を2体召喚する（HP 1/6・攻撃 1/3・2T毎2回連続攻撃）。',
+    ability: '通常より1.25倍の大型サイズ。HP45、攻撃力3.2。5ターンに1度ミニガンで攻撃力÷4（0.25倍）を16連射。HPが最大HPの25%以下になると子分を2体召喚する（HP 1/6・攻撃 1/3・2T毎2回連続攻撃）。',
     svg: `
       <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
         <polygon points="16,13 23,3 32,10 41,3 48,13 44,19 20,19" fill="#FACC15" stroke="#000000" stroke-width="2.6" stroke-linejoin="round" />
@@ -1671,6 +1708,7 @@ export const BALL_CATALOG = {
     attributes: ['ピンチ全回復&攻半減'],
     piercing: false,
     isPhysical: true,
+    excludeFromVs: true,
     abilityTitle: '特殊能力',
     ability: 'HPが半分以下になると一度だけHPを全回復するが攻撃力が半分になる。',
     svg: createCandyCaneBallSvg(),
@@ -1686,6 +1724,7 @@ export const BALL_CATALOG = {
     attributes: ['3T照射0.5x4連撃'],
     piercing: false,
     isPhysical: false,
+    excludeFromVs: true,
     abilityTitle: '特殊能力',
     ability: '通常は0.5×2回攻撃。3ターンに一度相手を照らし、0.5×4の連続攻撃をする。',
     svg: createLedLightBallSvg(),
@@ -1700,6 +1739,7 @@ export const BALL_CATALOG = {
     attributes: ['2Tミニプレゼント召喚'],
     piercing: false,
     isPhysical: true,
+    excludeFromVs: true,
     abilityTitle: '特殊能力',
     ability: '2ターンに一度ミニプレゼント（HP5、攻撃力0.5）を召喚する。（ミニプレゼントは重なる）',
     svg: createSockBallSvg(),
@@ -1714,6 +1754,7 @@ export const BALL_CATALOG = {
     attributes: ['6-8T回復15%', '3T貫通アロー'],
     piercing: true,
     isPhysical: true,
+    excludeFromVs: true,
     abilityTitle: '特殊能力（回復＆貫通）',
     ability: '回復と攻撃の2つを持っており、6〜8ターンに一度HPを15%回復し、3ターンに一度矢を放ち貫通ダメージを与える。',
     svg: createGingerbreadBallSvg(),
@@ -1730,6 +1771,7 @@ export const BALL_CATALOG = {
     attributes: ['ゴッドリー', '1T準備2T投擲', '赤/青/黄/黒/白ギフト'],
     piercing: false,
     isPhysical: true,
+    excludeFromVs: true,
     abilityTitle: '特殊能力（ゴッドリー）',
     ability: '1ターン目にプレゼントを取り出し、2ターン目に投げる。（赤: 2T火傷、青: 敵攻75% 1T & 被ダメ+75% 3T、黄: 1Tスタン、黒: 2倍ダメージ、白: 飛び散り2T毒）',
     svg: createPresentTitanSantaBallSvg(),
@@ -1746,9 +1788,27 @@ export const BALL_CATALOG = {
     attributes: ['4Tソリ全体攻撃&スタン', '10Tソリ突進4倍'],
     piercing: false,
     isPhysical: true,
+    excludeFromVs: true,
     abilityTitle: '特殊能力（ユニーク）',
     ability: '4ターンに一度ソリに乗って飛び、敵ボール全体に攻撃力の1倍のダメージを与え、その後1ターンスタンする。さらに10ターンに一度ソリで突進し4倍のダメージを与える。',
     svg: createUpgradedSleighTitanSantaBallSvg(),
+  },
+  glitch_ball: {
+    id: 'glitch_ball',
+    name: 'グリッチボール',
+    rarity: 'legend',
+    level: 1,
+    hp: 40,
+    atk: 3.5,
+    attributes: ['コマンド限定', '3Tグリッチ(攻-25%/被+25%)', '死亡時 敵1体コピー'],
+    piercing: false,
+    isPhysical: false,
+    excludeFromVs: true,
+    adminOnly: true,
+    commandOnly: true,
+    abilityTitle: '特殊能力（レジェンド・コマンド限定）',
+    ability: '3ターンに一度グリッチ攻撃を仕掛け、敵をバグ状態にする（見た目がバグり、攻撃力25%低下・受けるダメージ25%増加）。死亡時、敵1体をコピーし、最大HP10%・攻撃力半分で味方に追加する。',
+    svg: createGlitchBallSvg(),
   },
 };
 
@@ -1820,7 +1880,7 @@ export const SLEIGH_SANTA_BOSS_SPEC = Object.freeze({
   rarity: 'unique',
   displaySlotRarity: 'godly',
   level: 1,
-  hp: 450,
+  hp: 280,
   atk: 11.5,
   sizeScale: 1.35,
   isNonBall: true,
@@ -1829,7 +1889,7 @@ export const SLEIGH_SANTA_BOSS_SPEC = Object.freeze({
   isPhysical: true,
   excludeFromVs: true,
   abilityTitle: 'ソリサンタの能力',
-  ability: 'ボールではなくソリに乗ったサンタ。3ターンに一度袋からプレゼントボックスを投げつける（攻撃力の1.5倍ダメージ。赤: ダメージ1.5倍、青: 1ターン被ダメージ25%増加、黄: 1ターンスタン）。',
+  ability: 'ボールではなくソリに乗ったサンタ。HP280、攻撃力11.5（簡単モード: HP120、攻撃力6）。勝利で青プレゼント500個＋ドロップ報酬（簡単モードは半減）。3ターンに一度袋からプレゼントボックスを投げつける（攻撃力の1.5倍ダメージ。赤: ダメージ1.5倍、青: 1ターン被ダメージ25%増加、黄: 1ターンスタン）。',
   svg: createSleighSantaBossSvg(),
 });
 

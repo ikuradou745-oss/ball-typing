@@ -940,6 +940,47 @@
         "serverAuth",
         "updatedAt"
       ]
+    },
+    "AdminPost": {
+      "title": "AdminPost",
+      "description": "Operator-dispatched gift post (/post command) delivered to the Gift modal with editable message up to 20 chars.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "selectorType": { "type": "string", "enum": ["self", "all", "player"] },
+        "targetVisitorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetName": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "itemType": { "type": "string", "enum": ["ball", "coin"] },
+        "ballId": { "type": "string", "maxLength": 64 },
+        "ballName": { "type": "string", "maxLength": 40 },
+        "coinAmount": { "type": "integer", "minimum": 0, "maximum": 100000000 },
+        "message": { "type": "string", "maxLength": 20 },
+        "issuerVisitorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "issuerName": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "postScope": { "type": "string", "enum": ["public_post"] },
+        "adminChannel": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "serverAuth": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "postId",
+        "selectorType",
+        "targetVisitorId",
+        "targetName",
+        "itemType",
+        "ballId",
+        "ballName",
+        "coinAmount",
+        "message",
+        "issuerVisitorId",
+        "issuerName",
+        "postScope",
+        "adminChannel",
+        "serverAuth",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1014,6 +1055,10 @@
     "/newsReactions/{reactionId}": {
       "schema": { "$ref": "#/entities/NewsReaction" },
       "description": "Per-player emoji reactions on announcement posts."
+    },
+    "/adminPosts/{postId}": {
+      "schema": { "$ref": "#/entities/AdminPost" },
+      "description": "Operator-sent gift posts (/post command) readable in the Gift modal with editable 20-char messages."
     }
   }
 }

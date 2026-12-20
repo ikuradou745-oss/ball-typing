@@ -444,8 +444,8 @@
             <div class="boss-hero-card">
               <div class="boss-hero-badge-row">
                 <span class="boss-hero-tag">イベントボス</span>
-                <span class="boss-hero-hp-tag">HP: 70</span>
-                <span class="boss-hero-atk-tag">攻撃力: 6</span>
+                <span class="boss-hero-hp-tag">HP: 280（簡単: 120）</span>
+                <span class="boss-hero-atk-tag">攻撃力: 11.5（簡単: 6）</span>
               </div>
               <div class="boss-hero-content">
                 <div id="sleigh-santa-hero-sprite" class="boss-hero-sprite">
@@ -456,16 +456,17 @@
                   <p class="boss-hero-desc">
                     ソリに乗って疾走するクリスマスボス！3ターンに一度袋からプレゼントボックスを投げつけます（1.5倍ダメージ）。<br />
                     <span class="boss-box-desc">
-                      <b class="text-red-400">赤:</b> 1.5倍特大ダメ（計2.25倍） / 
-                      <b class="text-blue-400">青:</b> 1T被ダメージ+25% / 
-                      <b class="text-yellow-300">黄:</b> 1Tスタン
+                      <b class="rate-red">赤:</b> 1.5倍特大ダメ（計2.25倍） / 
+                      <b class="rate-blue">青:</b> 1T被ダメージ+25% / 
+                      <b class="rate-yellow">黄:</b> 1Tスタン<br />
+                      <b class="rate-sky">勝利確定ボーナス:</b> 青プレゼント <b>×500</b>（簡単モードは <b>×250</b>）＋ドロップ報酬！
                     </span>
                   </p>
-                  <div class="boss-hero-actions flex flex-col sm:flex-row gap-2">
+                  <div class="boss-hero-actions">
                     <button id="sleigh-santa-battle-btn" type="button" class="arcade-btn battle-action-btn sleigh-battle-btn">
-                      🛷 ソリサンタと戦う（通常 HP450・攻11.5）
+                      🛷 ソリサンタと戦う（通常 HP280・攻11.5）
                     </button>
-                    <button id="sleigh-santa-easy-battle-btn" type="button" class="arcade-btn battle-action-btn bg-emerald-600 hover:bg-emerald-500 text-white border-2 border-emerald-400">
+                    <button id="sleigh-santa-easy-battle-btn" type="button" class="arcade-btn battle-action-btn sleigh-easy-battle-btn">
                       🛷 ソリサンタと戦う（簡単 HP120・攻6・報酬半減）
                     </button>
                     <button id="sleigh-santa-rates-btn" type="button" class="arcade-btn details-btn sleigh-rates-btn" title="報酬確率を見る">
@@ -1615,36 +1616,40 @@
           <button id="sleigh-rates-close-btn" type="button" class="arcade-btn-sm btn-zinc" aria-label="閉じる">✕</button>
         </div>
         <div class="notice-body sleigh-rates-body">
+          <div class="rates-win-bonus-box">
+            🎉 <strong>勝利確定ボーナス:</strong> 通常モードは青プレゼント <strong>×500</strong>（簡単モードは <strong>×250</strong>）を追加で獲得！<br />
+            <span>※通常: HP280・攻撃11.5 ／ 簡単: HP120・攻撃6（ドロップ報酬も半減）</span>
+          </div>
           <div class="sleigh-rates-grid">
             <div class="rates-box win-rates-box">
-              <h3 class="rates-box-title text-emerald-400">🏆 勝利時ドロップ</h3>
+              <h3 class="rates-box-title rate-emerald">🏆 勝利時ドロップ</h3>
               <ul class="rates-list">
-                <li><span class="rates-pct text-emerald-300">55%</span> <span class="rates-item">青プレゼント ×100</span></li>
-                <li><span class="rates-pct text-emerald-300">40%</span> <span class="rates-item">青プレゼント ×300</span></li>
-                <li><span class="rates-pct text-amber-300">4%</span> <span class="rates-item">ボスサンタクレート ×5</span></li>
-                <li><span class="rates-pct text-fuchsia-400">1%</span> <span class="rates-item">ボスサンタチケット ×1</span></li>
+                <li><span class="rates-pct rate-emerald-light">55%</span> <span class="rates-item">青プレゼント ×100（簡単 ×50）</span></li>
+                <li><span class="rates-pct rate-emerald-light">40%</span> <span class="rates-item">青プレゼント ×300（簡単 ×150）</span></li>
+                <li><span class="rates-pct rate-amber">4%</span> <span class="rates-item">ボスサンタクレート ×5（簡単 ×3）</span></li>
+                <li><span class="rates-pct rate-fuchsia">1%</span> <span class="rates-item">ボスサンタチケット ×1</span></li>
               </ul>
             </div>
 
             <div class="rates-box lose-rates-box">
-              <h3 class="rates-box-title text-rose-400">💔 敗北時参加報酬</h3>
+              <h3 class="rates-box-title rate-rose">💔 敗北時参加報酬</h3>
               <ul class="rates-list">
-                <li><span class="rates-pct text-rose-300">75%</span> <span class="rates-item">青プレゼント ×25</span></li>
-                <li><span class="rates-pct text-rose-300">20%</span> <span class="rates-item">青プレゼント ×100</span></li>
-                <li><span class="rates-pct text-amber-300">4%</span> <span class="rates-item">ボスサンタクレート ×1</span></li>
-                <li><span class="rates-pct text-amber-300">0.99%</span> <span class="rates-item">ボスサンタクレート ×3</span></li>
-                <li><span class="rates-pct text-fuchsia-400">0.01%</span> <span class="rates-item">ボスサンタチケット ×1</span></li>
+                <li><span class="rates-pct rate-rose-light">75%</span> <span class="rates-item">青プレゼント ×25（簡単 ×13）</span></li>
+                <li><span class="rates-pct rate-rose-light">20%</span> <span class="rates-item">青プレゼント ×100（簡単 ×50）</span></li>
+                <li><span class="rates-pct rate-amber">4%</span> <span class="rates-item">ボスサンタクレート ×1</span></li>
+                <li><span class="rates-pct rate-amber">0.99%</span> <span class="rates-item">ボスサンタクレート ×3（簡単 ×2）</span></li>
+                <li><span class="rates-pct rate-fuchsia">0.01%</span> <span class="rates-item">ボスサンタチケット ×1</span></li>
               </ul>
             </div>
 
             <div class="rates-box crate-rates-box full-span">
-              <h3 class="rates-box-title text-sky-400">📦 ボスサンタクレート中身 (100青P)</h3>
+              <h3 class="rates-box-title rate-sky">📦 ボスサンタクレート中身 (100青P)</h3>
               <ul class="rates-list crate-inner-list">
-                <li><span class="rates-pct text-emerald-300">60%</span> <span class="rates-item"><b>キャンディーケインボール</b>（アンコモン・HP11/攻2.1・HP半減時全回復&攻半減）</span></li>
-                <li><span class="rates-pct text-sky-300">30%</span> <span class="rates-item"><b>LEDライトボール</b>（レア・HP16/攻0.5×2・3T照射0.5×4連撃）</span></li>
-                <li><span class="rates-pct text-lime-300">9%</span> <span class="rates-item"><b>靴下ボール</b>（スーパーレア・HP30/攻1.5・2TミニプレゼントHP5/攻0.5召喚重なり）</span></li>
-                <li><span class="rates-pct text-amber-300">0.9%</span> <span class="rates-item"><b>ジンジャーブレッドボール</b>（レジェンド・HP35/攻2.6・6-8T回復15%&3T貫通アロー）</span></li>
-                <li><span class="rates-pct text-indigo-400">0.1%</span> <span class="rates-item"><b>プレゼントタイタンサンタボール</b>（ゴッドリー・HP75/攻6・1T準備2T赤/青/黄/黒/白ギフト投擲）</span></li>
+                <li><span class="rates-pct rate-emerald-light">60%</span> <span class="rates-item"><b>キャンディーケインボール</b>（アンコモン・HP11/攻2.1・HP半減時全回復&amp;攻半減）</span></li>
+                <li><span class="rates-pct rate-sky-light">30%</span> <span class="rates-item"><b>LEDライトボール</b>（レア・HP16/攻0.5×2・3T照射0.5×4連撃）</span></li>
+                <li><span class="rates-pct rate-lime">9%</span> <span class="rates-item"><b>靴下ボール</b>（スーパーレア・HP30/攻1.5・2TミニプレゼントHP5/攻0.5召喚重なり）</span></li>
+                <li><span class="rates-pct rate-amber">0.9%</span> <span class="rates-item"><b>ジンジャーブレッドボール</b>（レジェンド・HP35/攻2.6・6-8T回復15%&amp;3T貫通アロー）</span></li>
+                <li><span class="rates-pct rate-indigo">0.1%</span> <span class="rates-item"><b>プレゼントタイタンサンタボール</b>（ゴッドリー・HP75/攻6・1T準備2T赤/青/黄/黒/白ギフト投擲）</span></li>
               </ul>
             </div>
           </div>
@@ -2754,7 +2759,7 @@
               rows="6"
               maxlength="4000"
               spellcheck="false"
-              placeholder="/start true&#10;/remove @m スポンジボール&#10;/title @a イベント開始！ 5&#10;/endless 1 remove"
+              placeholder="/start true&#10;/post @a ball スポンジボール いつもありがとう！&#10;/post @y:たろう coin 5000 報酬です&#10;/title @a イベント開始！ 5"
               class="admin-cmd-textarea"
             ></textarea>
 
@@ -2808,9 +2813,9 @@
               <h4 class="guide-card-title">2. セレクター（対象プレイヤーの指定）</h4>
               <ul class="admin-cmd-manual-list">
                 <li><code>@m</code> … 自分自身</li>
-                <li><code>@a</code> … 全員（オンライン中の全員）</li>
-                <li><code>@y</code> … 全員から対象プレイヤーを選ぶ（<code>@y</code> 入力で候補一覧が表示されます）</li>
-                <li><code>@y[name=プレイヤー名]</code> または <code>@y[プレイヤー名]</code> … 指定した名前のプレイヤー（例：<code>@y[name=たろう]</code>）</li>
+                <li><code>@a</code> … 全員（オンライン・オフライン問わず <code>/post</code> でも配信）</li>
+                <li><code>@y:プレイヤー名</code> / <code>@y=プレイヤー名</code> … 指定したプレイヤー（例：<code>@y:たろう</code>）</li>
+                <li><code>@y[name=プレイヤー名]</code> または <code>@y[プレイヤー名]</code> … 括弧形式も利用可能（<code>@y</code> 単体は不可。候補一覧から選べます）</li>
                 <li>プレイヤー名直接指定（例：<code>たろう</code>）</li>
               </ul>
             </div>
@@ -2846,14 +2851,19 @@
               <h4 class="guide-card-title">★ オペレーターコマンド（権限有効中）</h4>
               <ul class="admin-cmd-manual-list">
                 <li>
+                  <code>/post &lt;セレクター&gt; &lt;ball ボール名 | coin 金額&gt; [メッセージ20文字まで]</code><br />
+                  指定した相手の「🎁（プレゼント・報酬）」にボールまたはコインを送ります。送ったポストは「🎁」画面からメッセージを変更できます！<br />
+                  例：<code>/post @a ball スポンジボール おつかれ！</code>、<code>/post @y:たろう coin 5000 報酬です</code>、<code>/post @m ball グリッチボール</code>
+                </li>
+                <li>
                   <code>/giveball &lt;セレクター&gt; &lt;ボール名&gt;</code><br />
-                  指定した対象にボール（複製）を1個付与します。（オペレーター専用・複製ボールはオペレーターのみ所持可能）<br />
-                  例：<code>/giveball @m マジシャンボール</code>
+                  指定した対象にボール（複製）を1個付与します。（オペレーター専用・限定ボール例：<code>グリッチボール</code>）<br />
+                  例：<code>/giveball @m グリッチボール</code>
                 </li>
                 <li>
                   <code>/givecoin &lt;セレクター&gt; &lt;もらうコイン&gt;</code><br />
                   指定した対象にコインを付与します。<br />
-                  例：<code>/givecoin @m 5000</code>、<code>/givecoin @a 10000</code>、<code>/givecoin @y[name=たろう] 2500</code>
+                  例：<code>/givecoin @m 5000</code>、<code>/givecoin @a 10000</code>、<code>/givecoin @y:たろう 2500</code>
                 </li>
                 <li>
                   <code>/ban &lt;セレクター&gt; &lt;時間&gt;</code><br />
@@ -2863,12 +2873,12 @@
                   ・<code>0.5</code> … 30秒間<br />
                   ・<code>100</code> … 100分間<br />
                   ・<code>1D</code> … 1日間（24時間）<br />
-                  例：<code>/ban @y[name=たろう] 1</code>、<code>/ban @a 0.5</code>、<code>/ban @m 100</code>
+                  例：<code>/ban @y:たろう 1</code>、<code>/ban @a 0.5</code>、<code>/ban @m 100</code>
                 </li>
                 <li>
                   <code>/ban &lt;セレクター&gt; remove</code><br />
                   指定した対象のBAN（アクセス制限）を解除します。<br />
-                  例：<code>/ban @y[name=たろう] remove</code>、<code>/ban @m remove</code>
+                  例：<code>/ban @y:たろう remove</code>、<code>/ban @m remove</code>
                 </li>
               </ul>
             </div>
@@ -2957,6 +2967,10 @@
           <p id="gift-feedback-msg" class="survey-feedback hidden" role="status" aria-live="polite"></p>
           <div id="gift-list" class="gift-list"></div>
           <p id="gift-empty-msg" class="gift-empty-msg">現在受け取れるプレゼント・報酬はありません。</p>
+          <section id="gift-admin-posts-section" class="gift-admin-posts-section hidden" aria-label="送信済みポスト管理">
+            <h3 class="gift-admin-posts-heading">📮 送信したポスト（メッセージ編集・最大20文字）</h3>
+            <div id="gift-admin-posts-list" class="gift-admin-posts-list"></div>
+          </section>
         </div>
 
         <div class="modal-footer modal-footer-center">

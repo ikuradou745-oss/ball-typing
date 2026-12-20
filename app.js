@@ -75,6 +75,7 @@ import {
   splitPresenceRecords,
   startPartyBattle,
   submitAdminCommandDocs,
+  submitAdminPostDocs,
   submitEndlessScore,
   submitPartyMistake,
   submitPartySelfDestruct,
@@ -82,6 +83,7 @@ import {
   submitRaidBossDamage,
   submitSurveyFeedback,
   subscribeAdminCommands,
+  subscribeAdminPosts,
   subscribeAdminSurveys,
   subscribeEndlessLeaderboard,
   subscribeMarketListings,
@@ -96,20 +98,26 @@ import {
   submitPartyClockAlarm,
   toggleNewsReaction,
   unregisterActiveTab,
+  updateAdminPostMessage,
   updateTradeOffer,
   cancelTradeSession,
   completeTradeSession,
   verifyAdminCodeOnServer,
 } from './firebaseClient.js';
 import {
+  POST_MESSAGE_MAX,
   TITLE_DURATION_DEFAULT_SEC,
   TITLE_DURATION_MAX_SEC,
   TITLE_DURATION_MIN_SEC,
   buildAdminCommandDoc,
+  buildAdminPostDoc,
   inspectAdminScriptState,
+  normalizeAdminPostDoc,
   parseAdminCommandScript,
   resolveSelectorTargets,
+  sanitizePostMessage,
   shouldProcessAdminCommand,
+  shouldReceiveAdminPost,
 } from './lib/adminCommandHelpers.js';
 import {
   ADVENT_CALENDAR_REWARDS,
@@ -132,6 +140,8 @@ import {
   exchangeUpgradedSleighSantaBall,
   formatAdventRewardDisplay,
   getCrateSpec,
+  getAdjustedSleighSantaReward,
+  getSleighSantaWinBonusBluePresents,
   getOwnedEquipItemEntries,
   isAdventDayUnlocked,
   normalizeAdventClaimedDays,
@@ -237,8 +247,10 @@ import {
   applyCandyCaneHeal,
   applyClockAlarmDebuff,
   applyGingerbreadHeal,
+  applyGlitchDebuff,
   applyPurpleLaserPoison,
   computeTitanSpongeReviveHp,
+  createGlitchCopyUnitData,
   resolveSleighSantaPresent,
   resolveTitanSantaGift,
   shouldTriggerCandyCaneHeal,
@@ -246,6 +258,7 @@ import {
   shouldTriggerEvoTitanMinigun,
   shouldTriggerFireBallAll,
   shouldTriggerFireBallSingle,
+  shouldTriggerGlitchAttack,
   applySnowSpongeFreeze,
   shouldTriggerChristmasTreePresent,
   shouldTriggerFirstAttackAoe,
@@ -555,6 +568,7 @@ function normalizeParsedProfile(raw) {
       clonedBalls: {},
       endlessBestWave: 0,
       claimedEndlessWeeks: [],
+      claimedAdminPostIds: [],
       storyWatchedChapters: [],
     };
   }
@@ -644,6 +658,13 @@ function normalizeParsedProfile(raw) {
         )
       )
     : [];
+  const claimedAdminPostIds = Array.isArray(parsed.claimedAdminPostIds)
+    ? Array.from(
+        new Set(
+          parsed.claimedAdminPostIds.filter((id) => typeof id === 'string' && id.trim().length > 0)
+        )
+      ).slice(-300)
+    : [];
   const storyWatchedChapters = normalizeWatchedStoryChapters(parsed.storyWatchedChapters);
 
   const cleanProfile = {
@@ -674,6 +695,7 @@ function normalizeParsedProfile(raw) {
     clonedBalls,
     endlessBestWave,
     claimedEndlessWeeks,
+    claimedAdminPostIds,
     storyWatchedChapters,
   };
   return sanitizeOperatorClonedBalls(cleanProfile, {
@@ -1311,6 +1333,7 @@ const defeatSantaTicketBalanceEl = document.getElementById('defeat-santa-ticket-
 const defeatSantaStatusMsg = document.getElementById('defeat-santa-status-msg');
 const sleighSantaHeroSprite = document.getElementById('sleigh-santa-hero-sprite');
 const sleighSantaBattleBtn = document.getElementById('sleigh-santa-battle-btn');
+const sleighSantaEasyBattleBtn = document.getElementById('sleigh-santa-easy-battle-btn');
 const sleighSantaRatesBtn = document.getElementById('sleigh-santa-rates-btn');
 const bossSantaCrateShopIcon = document.getElementById('boss-santa-crate-shop-icon');
 const upgradedSleighSantaShopIcon = document.getElementById('upgraded-sleigh-santa-shop-icon');
@@ -1334,6 +1357,7 @@ const sleighRatesConfirmBtn = document.getElementById('sleigh-rates-confirm-btn'
 let dealtSleighCards = [];
 let selectedSleighCardIds = [];
 let pendingSleighCurses = [];
+let pendingSleighIsEasy = false;
 let defeatSantaFeedbackTimer = null;
 
 const xmasDifficultyModal = document.getElementById('xmas-difficulty-modal');
@@ -1584,6 +1608,8 @@ const giftCloseBtn = document.getElementById('gift-close-btn');
 const giftListEl = document.getElementById('gift-list');
 const giftEmptyMsg = document.getElementById('gift-empty-msg');
 const giftFeedbackMsg = document.getElementById('gift-feedback-msg');
+const giftAdminPostsSection = document.getElementById('gift-admin-posts-section');
+const giftAdminPostsList = document.getElementById('gift-admin-posts-list');
 
 const hudAvatarCanvas = document.getElementById('hud-avatar-canvas');
 const hudUsernameEl = document.getElementById('hud-username');
@@ -1963,6 +1989,10 @@ function renderSleighCardGrid() {
 function openSleighCardModal() {
   if (!sleighCardModal) return;
   playOpenSound(profile.volume);
+  const titleEl = sleighCardModal.querySelector('.sleigh-card-modal-title');
+  if (titleEl) {
+    titleEl.textContent = pendingSleighIsEasy ? '🛷 ソリサンタの試練（簡単モード）' : '🛷 ソリサンタの試練（通常モード）';
+  }
   dealtSleighCards = dealSleighSantaCards();
   selectedSleighCardIds = [];
   renderSleighCardGrid();
@@ -3224,6 +3254,8 @@ function createUnitInstance(ball, uid) {
     sleighBlueVulnTurns: 0,
     sleighBlueVulnMult: 1,
     sleighAtk75Turns: 0,
+    glitchTurns: 0,
+    glitchCopied: false,
     oneShotPerfectCount: 0,
     sizeScale: Number(ball.sizeScale) || 1,
     isMinion: Boolean(ball.isMinion || getBaseBallId(ball.id) === 'mini_present'),
@@ -3425,9 +3457,11 @@ function initBattleState(mode = 'vs', startWave = 1) {
   const isChristmasNightmare = mode === 'xmas_nightmare';
   const isChristmasBattle = isChristmasEasy || isChristmasNormal || isChristmasHard || isChristmasNightmare;
   const isSleighSanta = mode === 'sleigh_santa';
+  const isSleighSantaEasy = isSleighSanta ? Boolean(pendingSleighIsEasy) : false;
   const sleighCurses = isSleighSanta ? [...pendingSleighCurses] : [];
   if (isSleighSanta) {
     pendingSleighCurses = [];
+    pendingSleighIsEasy = false;
   }
   const isRaid = mode === 'raid';
 
@@ -3453,12 +3487,19 @@ function initBattleState(mode = 'vs', startWave = 1) {
 
   let enemyTeam;
   if (isSleighSanta) {
-    const bossSpec = { ...SLEIGH_SANTA_BOSS_SPEC };
+    const baseHp = isSleighSantaEasy ? 120 : SLEIGH_SANTA_BOSS_SPEC.hp;
+    const baseAtk = isSleighSantaEasy ? 6 : SLEIGH_SANTA_BOSS_SPEC.atk;
+    const bossSpec = {
+      ...SLEIGH_SANTA_BOSS_SPEC,
+      hp: baseHp,
+      atk: baseAtk,
+      name: isSleighSantaEasy ? 'ソリサンタ（簡単）' : 'ソリサンタ',
+    };
     if (sleighCurses.includes('boss_hp_125')) {
-      bossSpec.hp = Math.round(SLEIGH_SANTA_BOSS_SPEC.hp * 1.25);
+      bossSpec.hp = Math.round(baseHp * 1.25);
     }
     if (sleighCurses.includes('atk_75_boss_atk_125')) {
-      bossSpec.atk = roundStat(SLEIGH_SANTA_BOSS_SPEC.atk * 1.25);
+      bossSpec.atk = roundStat(baseAtk * 1.25);
     }
     enemyTeam = [createUnitInstance(bossSpec, 'e_sleigh_santa')];
   } else if (isRaid) {
@@ -3535,6 +3576,7 @@ function initBattleState(mode = 'vs', startWave = 1) {
     isEndless,
     isRaid,
     isSleighSanta,
+    isSleighSantaEasy,
     sleighCurses,
     sleighDisableAbilityTurns: isSleighSanta && sleighCurses.includes('disable_ability_5_turns') ? 5 : 0,
     raidHourKey: isRaid ? (pendingRaidHourKey || latestRaidState?.hourKey || getJstRaidHourKey(getSyncedNowMs())) : '',
@@ -3573,6 +3615,7 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
     isEnemy ? 'battle-unit-enemy' : 'battle-unit-player',
     unit.dead ? 'battle-unit-dead' : '',
     unit.isWall ? 'battle-unit-wall' : '',
+    !unit.dead && (Number(unit.glitchTurns) || 0) > 0 ? 'battle-unit-glitched' : '',
     !unit.dead && (isFrontTank || isFrontAttacker) ? 'battle-unit-active' : '',
     ...statusFx.classes,
   ]
@@ -3980,6 +4023,19 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
         `<span class="battle-unit-status-chip battle-chip-titan-debuff">被ダメ+${vulnPct}%(${unit.damageTakenVulnTurns})</span>`
       );
     }
+    if (baseId === 'glitch_ball') {
+      const gStep = (Number(unit.turnCounter) || 0) % 3;
+      chips.push(
+        gStep === 2
+          ? '<span class="battle-unit-status-chip battle-chip-glitch">次 グリッチ!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-glitch">グリッチ ${gStep}/3</span>`
+      );
+    }
+    if ((Number(unit.glitchTurns) || 0) > 0) {
+      chips.push(
+        `<span class="battle-unit-status-chip battle-chip-glitch">バグ(${unit.glitchTurns})</span>`
+      );
+    }
   }
 
   const persistentOverlays = [];
@@ -4051,6 +4107,20 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
     `);
   }
 
+  if (!unit.dead && (Number(unit.glitchTurns) || 0) > 0) {
+    persistentOverlays.push(`
+      <div class="battle-fx-overlay battle-fx-glitch-overlay" aria-hidden="true">
+        <svg viewBox="0 0 72 72" width="100%" height="100%">
+          <rect x="4" y="16" width="64" height="4" fill="#06B6D4" opacity="0.7" />
+          <rect x="0" y="34" width="52" height="5" fill="#EC4899" opacity="0.65" />
+          <rect x="18" y="48" width="54" height="3.5" fill="#06B6D4" opacity="0.75" />
+          <rect x="10" y="24" width="8" height="6" fill="#A855F7" opacity="0.8" />
+          <rect x="50" y="54" width="7" height="7" fill="#EC4899" opacity="0.8" />
+        </svg>
+      </div>
+    `);
+  }
+
   const effectiveAtk = getEffectiveUnitAtk(unit);
   const presentQueueHtml =
     !unit.dead && unit.isPresentStack && Array.isArray(unit.presentQueue) && unit.presentQueue.length > 0
@@ -4064,7 +4134,9 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
   const unitSvgHtml =
     unit.isPresentStack && Array.isArray(unit.presentQueue)
       ? getPresentBoxSvg(unit.presentQueue[0] || 'red')
-      : unit.svg;
+      : unit.ballId === 'mini_present'
+        ? MINI_PRESENT_SPEC.svg
+        : unit.svg;
 
   wrapper.innerHTML = `
     ${statusTag ? `<span class="battle-unit-front-tag">${statusTag}</span>` : ''}
@@ -4283,7 +4355,8 @@ function renderBattleHudStrip() {
     battleWaveBadge.classList.toggle('hidden', !isEndless && !isRaid && !isSleighSanta);
     if (isSleighSanta) {
       const sealRem = Math.max(0, Number(battleState.sleighDisableAbilityTurns) || 0);
-      battleWaveBadge.textContent = sealRem > 0 ? `🛷 ソリサンタ（能力封印 あと${sealRem}T）` : '🛷 ソリサンタ';
+      const modeSuffix = battleState.isSleighSantaEasy ? '（簡単）' : '';
+      battleWaveBadge.textContent = sealRem > 0 ? `🛷 ソリサンタ${modeSuffix}（能力封印 あと${sealRem}T）` : `🛷 ソリサンタ${modeSuffix}`;
     } else if (isRaid) {
       battleWaveBadge.textContent = 'レイド ⚔ タイタン';
     } else if (isEndless) {
@@ -5224,8 +5297,8 @@ function openBattleResultModal(didWin) {
     ? 'エンドレス終了'
     : isSleighSanta
       ? didWin
-        ? 'ソリサンタ撃破！'
-        : 'ソリサンタに敗北...'
+        ? (battleState.isSleighSantaEasy ? 'ソリサンタ撃破！（簡単）' : 'ソリサンタ撃破！')
+        : (battleState.isSleighSantaEasy ? 'ソリサンタに敗北...（簡単）' : 'ソリサンタに敗北...')
       : isRaid
         ? didWin
           ? 'レイドボス討伐！'
@@ -5242,10 +5315,13 @@ function openBattleResultModal(didWin) {
   let sleighRewardMessage = '';
   if (isSleighSanta) {
     battleState.pendingPresentRewards = [];
+    const isEasy = Boolean(battleState.isSleighSantaEasy);
     const rolledReward = rollSleighSantaReward(didWin);
-    const rewardRes = applySleighSantaReward(profile, rolledReward);
+    const finalReward = isEasy ? getAdjustedSleighSantaReward(rolledReward, true) : rolledReward;
+    const winBonusBluePresents = didWin ? getSleighSantaWinBonusBluePresents(isEasy) : 0;
+    const rewardRes = applySleighSantaReward(profile, finalReward, { winBonusBluePresents });
     profile = rewardRes.nextProfile;
-    sleighRewardMessage = rewardRes.message;
+    sleighRewardMessage = rewardRes.message + (isEasy ? '（簡単モード: 報酬半減）' : '');
     saveProfile(profile);
     renderHud();
     if (didWin) {
@@ -5329,8 +5405,8 @@ function openBattleResultModal(didWin) {
     ? `到達Wave: Wave ${achievedWave} / 自己ベスト: Wave ${profile.endlessBestWave || achievedWave} / 入力単語数: ${battleState.wordsCompleted}語`
     : isSleighSanta
       ? didWin
-        ? `ソリサンタを撃破しました！報酬: ${sleighRewardMessage} / 入力単語数: ${battleState.wordsCompleted}語（所持 青P: ${(profile.bluePresents || 0).toLocaleString()}）`
-        : `ソリサンタに敗北... 参加報酬: ${sleighRewardMessage} / 入力単語数: ${battleState.wordsCompleted}語`
+        ? `ソリサンタ${battleState.isSleighSantaEasy ? '（簡単）' : ''}を撃破しました！報酬: ${sleighRewardMessage} / 入力単語数: ${battleState.wordsCompleted}語（所持 青P: ${(profile.bluePresents || 0).toLocaleString()}）`
+        : `ソリサンタ${battleState.isSleighSantaEasy ? '（簡単）' : ''}に敗北... 参加報酬: ${sleighRewardMessage} / 入力単語数: ${battleState.wordsCompleted}語`
       : isRaid
         ? didWin
           ? `タイタンレイドボールを討伐しました！今回の与ダメージ: ${raidSessionDamage.toLocaleString()} / 入力単語数: ${battleState.wordsCompleted}語（1〜10位の報酬は右上の🎁から受け取れます）`
@@ -5707,6 +5783,27 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
         spawnUnitFxOverlay(m.uid, 'charge-flare', 'blue');
       }
       showUnitImpactAndPopup(unit.uid, '子分2体召喚!', 'battle-float-thunder', false);
+      await battleDelay(260);
+    }
+  }
+
+  // Glitch Ball: on death, copies 1 enemy onto own team with 10% max HP & 50% ATK
+  if (baseId === 'glitch_ball' && !unit.glitchCopied) {
+    const copyUnit = createGlitchCopyUnitData(unit, opposingTeam);
+    if (copyUnit) {
+      unit.glitchCopied = true;
+      if (!copyUnit.svg) {
+        const spec = resolveBallSpec(copyUnit.ballId, BALL_CATALOG);
+        if (spec?.svg) copyUnit.svg = spec.svg;
+        else if (copyUnit.ballId === 'sleigh_santa') copyUnit.svg = SLEIGH_SANTA_BOSS_SPEC.svg;
+        else if (copyUnit.ballId === 'titan_raid_ball') copyUnit.svg = TITAN_RAID_BOSS_SPEC.svg;
+        else if (copyUnit.ballId === 'mini_present') copyUnit.svg = MINI_PRESENT_SPEC.svg;
+      }
+      ownTeam.push(copyUnit);
+      renderBattleUnits();
+      playOpenSound(profile.volume);
+      spawnUnitFxOverlay(copyUnit.uid, 'charge-flare', 'blue');
+      showUnitImpactAndPopup(copyUnit.uid, '👾 バグ複製出現!', 'battle-float-glitch', false);
       await battleDelay(260);
     }
   }
@@ -6177,11 +6274,12 @@ async function executeUnitTurn(
   // Sock Ball: every 2 turns summons/stacks Mini Present (HP 5, ATK 0.5)
   if (!isAbilitySealed && shouldTriggerSockMiniPresent(attacker)) {
     const miniSpawn = addOrStackMiniPresentBehindSock(attacker, ownTeam);
-    if (miniSpawn.miniUnit) {
-      miniSpawn.miniUnit.svg = MINI_PRESENT_SPEC.svg;
+    const miniUnit = miniSpawn?.miniUnit || miniSpawn?.stackUnit;
+    if (miniUnit) {
+      miniUnit.svg = MINI_PRESENT_SPEC.svg;
       renderBattleUnits();
       playHealSound(profile.volume);
-      spawnUnitFxOverlay(miniSpawn.miniUnit.uid, 'heal');
+      spawnUnitFxOverlay(miniUnit.uid, 'heal');
       showUnitImpactAndPopup(
         attacker.uid,
         miniSpawn.stacked ? `🎁ミニプレゼント合体 ×${miniSpawn.stackCount}!` : '🧦 ミニプレゼント召喚!',
@@ -6641,17 +6739,19 @@ async function executeUnitTurn(
 
       const giftRes = resolveTitanSantaGift(attacker, giftTarget);
       if ((attacker.sleighAtk75Turns || 0) > 0) attacker.sleighAtk75Turns -= 1;
-      let hitRes = null;
-      if (giftRes.giftType === 'black' && giftRes.damage > 0) {
-        const blackDmg = roundStat(
-          giftRes.damage *
-            (isPlayerAttacker ? typingMultiplier : 1) *
-            (giftTarget.isHardened ? 0.5 : 1) *
-            getEffectiveIncomingDamageMultiplier(giftTarget)
-        );
-        hitRes = applyDamageWithRaidTracking(giftTarget, blackDmg, sessionId);
+      const baseGiftDamage = giftRes.damage > 0 ? giftRes.damage : (getEffectiveUnitAtk(attacker) || 6);
+      const incomingMultBefore = getEffectiveIncomingDamageMultiplier(giftTarget);
+      const giftTotalDmg = roundStat(
+        baseGiftDamage *
+          (isPlayerAttacker ? typingMultiplier : 1) *
+          (giftTarget.isHardened ? 0.5 : 1) *
+          incomingMultBefore
+      );
+      const hitRes = applyDamageWithRaidTracking(giftTarget, giftTotalDmg, sessionId);
+      if (giftTarget.isPresentStack && !hitRes.died && giftTarget.presentQueue?.length > 0) {
+        giftTarget.svg = getPresentBoxSvg(giftTarget.presentQueue[0]);
       }
-      if (giftTarget.dead) {
+      if (hitRes.died) {
         playKnockoutSound(profile.volume);
       } else {
         playAttackHitSound(profile.volume, true);
@@ -6669,27 +6769,29 @@ async function executeUnitTurn(
                 : 'battle-float-crit';
       showUnitImpactAndPopup(attacker.uid, `🎁 ${giftRes.description}`, giftCls, false);
       if (hitRes && hitRes.totalDamage > 0) {
+        const giftLabel = giftRes.giftType === 'black' ? ' (黒プレゼント2倍!)' : '';
         showUnitImpactAndPopup(
           giftTarget.uid,
-          `-${formatStat(hitRes.totalDamage)} (黒プレゼント2倍!)`,
-          'battle-float-crit',
+          `-${formatStat(hitRes.totalDamage)}${giftLabel}`,
+          giftCls,
           true,
           'present-box'
         );
-      } else if (!giftTarget.dead) {
+      }
+      if (!hitRes.died) {
         if (giftRes.burnApplied) spawnUnitFxOverlay(giftTarget.uid, 'burn-burst');
         if (giftRes.stunApplied) {
           spawnThunderBoltFx(giftTarget.uid);
           spawnUnitFxOverlay(giftTarget.uid, 'thunder-burst');
         }
         if (giftRes.poisonApplied) spawnUnitFxOverlay(giftTarget.uid, 'poison-burst');
-        showUnitImpactAndPopup(giftTarget.uid, giftRes.description, giftCls, false);
       }
       if (giftTarget.dead) {
         await handleUnitDefeat(giftTarget, ownTeam, defenderTeam, sessionId);
       } else {
         await triggerCandyCaneSurvivalIfReady(giftTarget, sessionId);
       }
+      renderBattleUnits();
       await battleDelay(240);
     }
     return;
@@ -6804,6 +6906,7 @@ async function executeUnitTurn(
   const isTitanRaidTriple = !isAbilitySealed && shouldTriggerTitanRaidTripleAtk(attacker);
   const isTitanRaidPierce = !isAbilitySealed && shouldTriggerTitanRaidPierce(attacker);
   const isSleighRush = !isAbilitySealed && shouldTriggerUpgradedSleighTitanRush(attacker);
+  const isGlitchAttack = !isAbilitySealed && shouldTriggerGlitchAttack(attacker);
 
   const laserMult = isLaserShot ? 2.5 : 1;
   const titanRaidMult = isTitanRaidTriple ? 3 : 1;
@@ -7056,6 +7159,9 @@ async function executeUnitTurn(
         if (baseId === 'purple_laser_ball' && shotIndex === 0) {
           poisonRes = applyPurpleLaserPoison(attacker, defender);
         }
+        if (isGlitchAttack && shotIndex === 0) {
+          applyGlitchDebuff(defender);
+        }
         evoSpawnRes = checkAndSpawnEvoTitanMinions(defender, defenderTeam);
         if (evoSpawnRes?.triggered) {
           evoSpawnRes.minions.forEach((m) => {
@@ -7181,6 +7287,8 @@ async function executeUnitTurn(
         showUnitImpactAndPopup(defender.uid, '特大ジャンプ! 攻75%', 'battle-float-debuff', false);
       } else if (!defender.dead && isBushAttack) {
         showUnitImpactAndPopup(defender.uid, 'しげみ! 命中50%', 'battle-float-heal', false);
+      } else if (!defender.dead && isGlitchAttack && shotIndex === 0) {
+        showUnitImpactAndPopup(defender.uid, '👾 バグ状態! 攻-25%/被+25%(2T)', 'battle-float-glitch', false);
       }
 
       if (!defender.dead && evoSpawnRes?.triggered) {
@@ -10753,9 +10861,11 @@ function refreshUnclaimedEndlessRewards() {
     currentWeekKey
   );
   unclaimedMarketSales = getClaimableSoldMarketListings(marketListings, selfVisitorId);
+  const unclaimedPostCount = getUnclaimedAdminPosts().length;
   const totalCount =
     unclaimedGiftRewards.length +
     unclaimedMarketSales.length +
+    unclaimedPostCount +
     (Array.isArray(unclaimedRaidRewards) ? unclaimedRaidRewards.length : 0);
   if (hudGiftBadge) {
     hudGiftBadge.textContent = String(totalCount);
@@ -11339,11 +11449,50 @@ async function claimRaidGiftReward(reward) {
 function renderGiftModal() {
   if (!giftModal || !giftListEl || !giftEmptyMsg) return;
   giftListEl.innerHTML = '';
+  const unclaimedPosts = getUnclaimedAdminPosts();
   const hasRewards =
+    unclaimedPosts.length > 0 ||
     unclaimedGiftRewards.length > 0 ||
     unclaimedMarketSales.length > 0 ||
     (Array.isArray(unclaimedRaidRewards) && unclaimedRaidRewards.length > 0);
   giftEmptyMsg.classList.toggle('hidden', hasRewards);
+
+  unclaimedPosts.forEach((post) => {
+    const card = document.createElement('div');
+    card.className = 'gift-card gift-post-card';
+
+    const info = document.createElement('div');
+    info.className = 'gift-card-info';
+    const title = document.createElement('div');
+    title.className = 'gift-card-title';
+    title.textContent =
+      post.itemType === 'coin'
+        ? `📮 運営からのプレゼント（+${Number(post.coinAmount || 0).toLocaleString()} 🪙 コイン）`
+        : `📮 運営からのプレゼント（${post.ballName || post.ballId}）`;
+    const meta = document.createElement('div');
+    meta.className = 'gift-post-meta';
+    meta.textContent = `送信者: ${post.issuerName || '運営者'}${post.selectorType === 'all' ? '（全員向け）' : ''}`;
+    info.appendChild(title);
+    info.appendChild(meta);
+    if (post.message) {
+      const msgEl = document.createElement('p');
+      msgEl.className = 'gift-post-message';
+      msgEl.textContent = post.message;
+      info.appendChild(msgEl);
+    }
+
+    const claimBtn = document.createElement('button');
+    claimBtn.type = 'button';
+    claimBtn.className = 'arcade-btn btn-green gift-claim-btn';
+    claimBtn.textContent = '受け取る';
+    claimBtn.addEventListener('click', () => claimAdminPostReward(post));
+
+    card.appendChild(info);
+    card.appendChild(claimBtn);
+    giftListEl.appendChild(card);
+  });
+
+  renderAdminSentPostsEditor();
 
   (unclaimedRaidRewards || []).forEach((reward) => {
     const card = document.createElement('div');
@@ -12164,6 +12313,13 @@ if (defeatSantaBackBtn) {
 }
 if (sleighSantaBattleBtn) {
   sleighSantaBattleBtn.addEventListener('click', () => {
+    pendingSleighIsEasy = false;
+    openSleighCardModal();
+  });
+}
+if (sleighSantaEasyBattleBtn) {
+  sleighSantaEasyBattleBtn.addEventListener('click', () => {
+    pendingSleighIsEasy = true;
     openSleighCardModal();
   });
 }
@@ -12922,6 +13078,7 @@ battleRetryBtn.addEventListener('click', () => {
   }
   if (mode === 'sleigh_santa') {
     battleResultModal.classList.add('hidden');
+    pendingSleighIsEasy = Boolean(battleState?.isSleighSantaEasy);
     setScreen('defeat_santa');
     openSleighCardModal();
     return;
@@ -13546,11 +13703,192 @@ crownLogoutBtn.addEventListener('click', async () => {
 
 // Admin Command Script Editor, Manual, Real-Time Execution & Title Banner
 const EXECUTED_ADMIN_COMMANDS_STORAGE = 'ball_typing_exec_cmds_v1';
+const ADMIN_POSTS_LOCAL_STORAGE_KEY = 'ball_typing_admin_posts_local_v1';
 const adminCommandBootNowMs = Date.now();
 let adminTitleBannerTimer = null;
 let adminGrantToastTimer = null;
 let isAdminCommandBusy = false;
 let unsubscribeAdminCommands = null;
+let unsubscribeAdminPosts = null;
+let remoteAdminPosts = [];
+
+function loadLocalAdminPosts() {
+  try {
+    const raw = localStorage.getItem(ADMIN_POSTS_LOCAL_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.map((p) => normalizeAdminPostDoc(p?.postId || '', p)).filter((p) => p.postId)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+let localAdminPosts = loadLocalAdminPosts();
+
+function saveLocalAdminPosts() {
+  try {
+    localStorage.setItem(ADMIN_POSTS_LOCAL_STORAGE_KEY, JSON.stringify(localAdminPosts.slice(0, 100)));
+  } catch {}
+}
+
+function getMergedAdminPosts() {
+  const byId = new Map();
+  for (const p of localAdminPosts) {
+    if (p && p.postId) byId.set(p.postId, p);
+  }
+  for (const p of remoteAdminPosts) {
+    if (p && p.postId) byId.set(p.postId, p);
+  }
+  return Array.from(byId.values()).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+}
+
+function getUnclaimedAdminPosts() {
+  const selfVisitorId = getSelfVisitorId();
+  const claimedIds = Array.isArray(profile.claimedAdminPostIds) ? profile.claimedAdminPostIds : [];
+  return getMergedAdminPosts().filter((post) =>
+    shouldReceiveAdminPost(post, { selfVisitorId, claimedPostIds: claimedIds })
+  );
+}
+
+function claimAdminPostReward(post) {
+  if (!post || !post.postId) return;
+  const claimedSet = new Set(Array.isArray(profile.claimedAdminPostIds) ? profile.claimedAdminPostIds : []);
+  if (claimedSet.has(post.postId)) return;
+  claimedSet.add(post.postId);
+  profile = {
+    ...profile,
+    claimedAdminPostIds: Array.from(claimedSet).slice(-300),
+  };
+  if (post.itemType === 'coin') {
+    const amount = Math.max(0, Math.round(Number(post.coinAmount) || 0));
+    profile = {
+      ...profile,
+      coins: Math.max(0, Math.floor((Number(profile.coins) || 0) + amount)),
+    };
+    saveProfile(profile);
+    renderHud();
+    playSaveSound(profile.volume);
+    setGiftFeedback(`📮 +${amount.toLocaleString()} コインを受け取りました！`, false);
+  } else {
+    const baseSpec = resolveBallSpec(getBaseBallId(post.ballId), BALL_CATALOG);
+    if (!baseSpec) {
+      saveProfile(profile);
+      setGiftFeedback('ボール情報が見つかりませんでした。', true);
+      refreshUnclaimedEndlessRewards();
+      return;
+    }
+    const targetId = baseSpec.id;
+    const ownedBalls = Array.isArray(profile.ownedBalls) ? [...profile.ownedBalls] : [];
+    if (!ownedBalls.includes(targetId)) ownedBalls.push(targetId);
+    const ballCounts = { ...(profile.ballCounts || {}) };
+    ballCounts[targetId] = (ballCounts[targetId] || 0) + 1;
+    const ballLevels = { ...(profile.ballLevels || {}) };
+    if (!ballLevels[targetId] || ballLevels[targetId] < 1) ballLevels[targetId] = 1;
+    profile = {
+      ...profile,
+      ownedBalls,
+      ballCounts,
+      ballLevels,
+    };
+    saveProfile(profile);
+    renderHud();
+    if (currentScreen === 'equip') renderEquipScreen();
+    if (currentPartyRoom) syncCurrentPartyMemberProfile();
+    playSaveSound(profile.volume);
+    setGiftFeedback(`📮 「${baseSpec.name}」を受け取りました！`, false);
+  }
+  refreshUnclaimedEndlessRewards();
+}
+
+function renderAdminSentPostsEditor() {
+  if (!giftAdminPostsSection || !giftAdminPostsList) return;
+  const canManagePosts = Boolean(isAdminAuthenticated && isOperatorMode);
+  if (!canManagePosts) {
+    giftAdminPostsSection.classList.add('hidden');
+    giftAdminPostsList.innerHTML = '';
+    return;
+  }
+  const sentPosts = getMergedAdminPosts();
+  if (sentPosts.length === 0) {
+    giftAdminPostsSection.classList.add('hidden');
+    giftAdminPostsList.innerHTML = '';
+    return;
+  }
+  giftAdminPostsSection.classList.remove('hidden');
+  giftAdminPostsList.innerHTML = '';
+
+  sentPosts.slice(0, 20).forEach((post) => {
+    const card = document.createElement('div');
+    card.className = 'gift-post-edit-card';
+
+    const title = document.createElement('div');
+    title.className = 'gift-post-edit-title';
+    const itemLabel =
+      post.itemType === 'coin'
+        ? `${Number(post.coinAmount || 0).toLocaleString()}コイン`
+        : post.ballName || post.ballId;
+    title.textContent = `宛先: ${post.selectorType === 'all' ? '全員' : post.targetName || post.targetVisitorId} ／ 内容: ${itemLabel}`;
+
+    const row = document.createElement('div');
+    row.className = 'gift-post-edit-row';
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.maxLength = POST_MESSAGE_MAX;
+    input.className = 'gift-post-edit-input';
+    input.placeholder = `メッセージ（最大${POST_MESSAGE_MAX}文字）`;
+    input.value = post.message || '';
+
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.className = 'arcade-btn-sm btn-gold gift-post-save-btn';
+    saveBtn.textContent = '変更';
+    saveBtn.addEventListener('click', async () => {
+      const nextMsg = sanitizePostMessage(input.value);
+      if (String(input.value || '').trim().length > POST_MESSAGE_MAX) {
+        playErrorSound(profile.volume);
+        setGiftFeedback(`メッセージは${POST_MESSAGE_MAX}文字以内で入力してください。`, true);
+        return;
+      }
+      saveBtn.disabled = true;
+      try {
+        await updateAdminPostMessage(post.postId, nextMsg);
+      } catch {
+        // Still update local cache if running offline
+      }
+      localAdminPosts = localAdminPosts.map((p) =>
+        p.postId === post.postId ? { ...p, message: nextMsg } : p
+      );
+      remoteAdminPosts = remoteAdminPosts.map((p) =>
+        p.postId === post.postId ? { ...p, message: nextMsg } : p
+      );
+      saveLocalAdminPosts();
+      saveBtn.disabled = false;
+      playSaveSound(profile.volume);
+      setGiftFeedback('ポストのメッセージを変更しました！', false);
+      refreshUnclaimedEndlessRewards();
+    });
+
+    row.appendChild(input);
+    row.appendChild(saveBtn);
+    card.appendChild(title);
+    card.appendChild(row);
+    giftAdminPostsList.appendChild(card);
+  });
+}
+
+async function startAdminPostsSubscription() {
+  if (typeof unsubscribeAdminPosts === 'function') return;
+  unsubscribeAdminPosts = await subscribeAdminPosts(
+    (posts) => {
+      remoteAdminPosts = Array.isArray(posts) ? posts : [];
+      refreshUnclaimedEndlessRewards();
+    },
+    () => {}
+  );
+}
 
 function loadExecutedAdminCommandIds() {
   try {
@@ -13755,7 +14093,12 @@ function renderAdminCmdPlayerPicker() {
 
   const split = splitPresenceRecords(latestPresenceRecords, getSyncedNowMs(), getSelfVisitorId());
   const mergedMap = new Map();
-  for (const r of [...split.onlineUsers, ...split.todayLogins, ...(Array.isArray(latestPresenceRecords) ? latestPresenceRecords : [])]) {
+  for (const r of [
+    ...split.onlineUsers,
+    ...split.todayLogins,
+    ...(Array.isArray(latestPresenceRecords) ? latestPresenceRecords : []),
+    ...(Array.isArray(tradeOnlinePlayers) ? tradeOnlinePlayers : []),
+  ]) {
     if (!r || !r.username) continue;
     if (!mergedMap.has(r.username)) {
       mergedMap.set(r.username, r);
@@ -13784,7 +14127,7 @@ function renderAdminCmdPlayerPicker() {
         : val.length;
       const before = val.slice(0, pos);
       const replaceTrailingY = /@y$/i.test(before);
-      insertTextIntoAdminCmd(`@y[name=${p.username}]`, { replaceTrailingY });
+      insertTextIntoAdminCmd(`@y:${p.username}`, { replaceTrailingY });
       if (adminCmdPlayerPicker) adminCmdPlayerPicker.classList.add('hidden');
     });
     adminCmdPlayerList.appendChild(chip);
@@ -14200,6 +14543,7 @@ async function handleAdminCommandExecute() {
     const selfVisitorId = getSelfVisitorId();
     const initialActorId = getAdminCommandActorId() || selfVisitorId;
     const preparedItems = [];
+    const preparedPosts = [];
     const endlessRemovalCommands = [];
     let hadOperatorTag = false;
 
@@ -14251,11 +14595,33 @@ async function handleAdminCommandExecute() {
         selfVisitorId,
         selfUsername: profile.username,
         presenceRecords: freshPresenceRecords,
+        tradeProfiles: tradeOnlinePlayers,
       });
       if (!targetRes.ok) {
         playErrorSound(profile.volume);
         setAdminCmdFeedback(`${cmd.lineNumber}行目: ${targetRes.error}`, true);
         return;
+      }
+
+      if (cmd.type === 'post') {
+        for (const target of targetRes.targets) {
+          const postId = `post_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+          const postDraft = buildAdminPostDoc({
+            postId,
+            selectorType: cmd.selector.selectorType,
+            targetVisitorId: target.visitorId,
+            targetName: target.username,
+            itemType: cmd.itemType,
+            ballId: cmd.ballId || '',
+            ballName: cmd.ballName || '',
+            coinAmount: cmd.coinAmount || 0,
+            message: cmd.message || '',
+            issuerVisitorId: initialActorId,
+            issuerName: profile.username,
+          });
+          preparedPosts.push(postDraft);
+        }
+        continue;
       }
 
       for (const target of targetRes.targets) {
@@ -14340,6 +14706,29 @@ async function handleAdminCommandExecute() {
       await submitAdminCommandDocs(remoteDocs);
     }
 
+    if (preparedPosts.length > 0) {
+      const nowMs = getSyncedNowMs();
+      let ensuredActorId = initialActorId;
+      try {
+        const ensured = await ensureAdminFirestoreRecord(profile.username);
+        if (ensured) ensuredActorId = ensured;
+      } catch {}
+      const finalizedPosts = preparedPosts.map((p) => ({
+        ...p,
+        issuerVisitorId: ensuredActorId,
+        createdAtMs: nowMs,
+      }));
+      try {
+        await submitAdminPostDocs(finalizedPosts);
+      } catch {
+        // Fallback to localStorage so operator still sees and edits locally if offline
+      }
+      const normalized = finalizedPosts.map((p) => normalizeAdminPostDoc(p.postId, p));
+      localAdminPosts = [...normalized, ...localAdminPosts].slice(0, 100);
+      saveLocalAdminPosts();
+      refreshUnclaimedEndlessRewards();
+    }
+
     for (const item of preparedItems) {
       if (!item.isSelfTarget) continue;
       const d = item.docDraft;
@@ -14363,7 +14752,7 @@ async function handleAdminCommandExecute() {
     }
 
     playSaveSound(profile.volume);
-    const totalExec = preparedItems.length + removedEndlessCount;
+    const totalExec = preparedItems.length + preparedPosts.length + removedEndlessCount;
     if (totalExec > 0) {
       setAdminCmdFeedback(`${totalExec}件のコマンドを実行しました。`, false);
     } else if (hadOperatorTag) {
@@ -17409,6 +17798,7 @@ ensureFirebase().catch(() => {});
 ensurePartyStreamConnected();
 cleanupStaleStaticPartyOnBoot().catch(() => {});
 startAdminCommandsSubscription().catch(() => {});
+startAdminPostsSubscription().catch(() => {});
 refreshEndlessLeaderboardFromServer().catch(() => {});
 refreshUnclaimedRaidRewardsFromServer().catch(() => {});
 startPresenceLifecycle();

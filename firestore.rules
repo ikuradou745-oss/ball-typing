@@ -622,6 +622,42 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
+    function isValidAdminPost(data, postId) {
+      return data.keys().hasAll(['postId', 'selectorType', 'targetVisitorId', 'targetName', 'itemType', 'ballId', 'ballName', 'coinAmount', 'message', 'issuerVisitorId', 'issuerName', 'postScope', 'adminChannel', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['postId', 'selectorType', 'targetVisitorId', 'targetName', 'itemType', 'ballId', 'ballName', 'coinAmount', 'message', 'issuerVisitorId', 'issuerName', 'postScope', 'adminChannel', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        isValidId(data.postId) &&
+        data.postId == postId &&
+        data.selectorType in ['self', 'all', 'player'] &&
+        ((data.targetVisitorId == '*' && data.selectorType == 'all') ||
+          (isValidId(data.targetVisitorId) && data.selectorType != 'all')) &&
+        data.targetName is string &&
+        data.targetName.size() >= 1 &&
+        data.targetName.size() <= 20 &&
+        data.itemType in ['ball', 'coin'] &&
+        data.ballId is string &&
+        data.ballId.size() <= 64 &&
+        data.ballName is string &&
+        data.ballName.size() <= 40 &&
+        data.coinAmount is int &&
+        data.coinAmount >= 0 &&
+        data.coinAmount <= 100000000 &&
+        ((data.itemType == 'ball' && data.ballId.size() >= 1 && data.ballName.size() >= 1 && data.coinAmount == 0) ||
+         (data.itemType == 'coin' && data.coinAmount >= 1 && data.ballId.size() == 0 && data.ballName.size() == 0)) &&
+        data.message is string &&
+        data.message.size() <= 20 &&
+        isValidId(data.issuerVisitorId) &&
+        data.issuerName is string &&
+        data.issuerName.size() >= 1 &&
+        data.issuerName.size() <= 20 &&
+        data.postScope is string &&
+        data.postScope == 'public_post' &&
+        isAdminChannel(data.adminChannel) &&
+        isServerAuth(data.serverAuth) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
     // Connection validation probe (get only for exact 'connection' doc)
     match /test/{docId} {
       allow get: if isValidId(docId) && docId == 'connection';
@@ -1060,6 +1096,36 @@ service cloud.firestore {
         incoming().reactionScope == existing().reactionScope &&
         incoming().serverAuth == existing().serverAuth &&
         incoming().diff(existing()).affectedKeys().hasOnly(['reactionType', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Operator-sent /post gifts delivered to players' Gift modals
+    match /adminPosts/{postId} {
+      allow get: if isValidId(postId) &&
+        (resource == null || resource.data.postScope == 'public_post');
+      allow list: if resource.data.postScope == 'public_post';
+      allow create: if isValidId(postId) &&
+        isValidAdminPost(incoming(), postId) &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/admins/$(incoming().issuerVisitorId)) &&
+        get(/databases/$(database)/documents/admins/$(incoming().issuerVisitorId)).data.verified == true;
+      allow update: if isValidId(postId) &&
+        isValidAdminPost(incoming(), postId) &&
+        incoming().postId == existing().postId &&
+        incoming().issuerVisitorId == existing().issuerVisitorId &&
+        incoming().selectorType == existing().selectorType &&
+        incoming().targetVisitorId == existing().targetVisitorId &&
+        incoming().itemType == existing().itemType &&
+        incoming().ballId == existing().ballId &&
+        incoming().ballName == existing().ballName &&
+        incoming().coinAmount == existing().coinAmount &&
+        incoming().postScope == existing().postScope &&
+        incoming().adminChannel == existing().adminChannel &&
+        incoming().serverAuth == existing().serverAuth &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['message', 'updatedAt']) &&
+        exists(/databases/$(database)/documents/admins/$(existing().issuerVisitorId)) &&
+        get(/databases/$(database)/documents/admins/$(existing().issuerVisitorId)).data.verified == true;
       allow delete: if false;
     }
   }

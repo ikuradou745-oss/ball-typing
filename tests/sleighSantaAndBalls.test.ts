@@ -18,6 +18,8 @@ import {
   openBossSantaCrates,
   purchaseBossSantaCrates,
   purchaseBossSantaTicket,
+  getAdjustedSleighSantaReward,
+  getSleighSantaWinBonusBluePresents,
   rollSleighSantaReward,
 } from '../lib/christmasEventHelpers.js';
 import {
@@ -190,6 +192,9 @@ test('All 6 new balls, Mini Present stacking, and Sleigh Santa Boss abilities', 
   const team = [sock];
   const s1 = addOrStackMiniPresentBehindSock(sock, team);
   assert.equal(s1.stacked, false);
+  assert.ok(s1.miniUnit);
+  assert.ok(s1.stackUnit);
+  assert.ok(s1.miniUnit.svg.includes('<svg'));
   assert.equal(team.length, 2);
   assert.equal(team[1].ballId, 'mini_present');
   assert.equal(team[1].hp, MINI_PRESENT_SPEC.hp);
@@ -236,28 +241,55 @@ test('All 6 new balls, Mini Present stacking, and Sleigh Santa Boss abilities', 
   );
 
   // 7. Sleigh Santa Boss + Curse ATK 75% + Blue box vulnerability
-  assert.equal(SLEIGH_SANTA_BOSS_SPEC.hp, 70);
-  assert.equal(SLEIGH_SANTA_BOSS_SPEC.atk, 6);
-  const boss = { ballId: 'sleigh_santa', atk: 6, turnCounter: 3, dead: false };
+  assert.equal(SLEIGH_SANTA_BOSS_SPEC.hp, 280);
+  assert.equal(SLEIGH_SANTA_BOSS_SPEC.atk, 11.5);
+  assert.equal(getSleighSantaWinBonusBluePresents(false), 500);
+  assert.equal(getSleighSantaWinBonusBluePresents(true), 250);
+  const winBonusRes = applySleighSantaReward(
+    { bluePresents: 0, bossSantaTickets: 0, crates: {} },
+    { type: 'blue_presents', amount: 100 },
+    { winBonusBluePresents: getSleighSantaWinBonusBluePresents(false) }
+  );
+  assert.equal(winBonusRes.nextProfile.bluePresents, 600);
+  // All event balls excluded from VS
+  for (const id of [
+    'candy_cane_ball',
+    'led_light_ball',
+    'sock_ball',
+    'gingerbread_ball',
+    'present_titan_santa_ball',
+    'upgraded_sleigh_titan_santa_ball',
+  ]) {
+    assert.equal(BALL_CATALOG[id].excludeFromVs, true);
+  }
+  const boss = { ballId: 'sleigh_santa', atk: 11.5, turnCounter: 3, dead: false };
   assert.equal(shouldTriggerSleighSantaPresent(boss), true);
   const pTarget = { hp: 20, maxHp: 20, atk: 4, sleighAtk75Turns: 5, sleighBlueVulnTurns: 0, sleighBlueVulnMult: 1, stunTurns: 0, dead: false };
   assert.equal(getEffectiveUnitAtk(pTarget), 3);
   const redPresent = resolveSleighSantaPresent(boss, pTarget, Math.random, 'red');
-  assert.equal(redPresent.rawDamage, 13.5);
+  assert.equal(redPresent.rawDamage, 25.88);
   resolveSleighSantaPresent(boss, pTarget, Math.random, 'blue');
   assert.equal(pTarget.sleighBlueVulnTurns, 1);
   assert.equal(getEffectiveIncomingDamageMultiplier(pTarget), 1.25);
   const shieldDmg = applyDamageWithShield(pTarget, 5);
   assert.equal(shieldDmg.hpDamage, 5);
+
+  // Easy mode reward halving
+  const regularReward = { type: 'blue_presents', amount: 100 };
+  assert.equal(getAdjustedSleighSantaReward(regularReward, false).amount, 100);
+  assert.equal(getAdjustedSleighSantaReward(regularReward, true).amount, 50);
+  const crateReward = { type: 'crate', crateId: BOSS_SANTA_CRATE_ID, amount: 5 };
+  assert.equal(getAdjustedSleighSantaReward(crateReward, true).amount, 3);
 });
 
-test('Battle serialization round-trips Sleigh Santa curses, ability seal, and mini_present units', () => {
+test('Battle serialization round-trips Sleigh Santa curses, easy mode, ability seal, and mini_present units', () => {
   const snapshot = serializeBattleState({
     sessionId: 42,
     battleMode: 'sleigh_santa',
     isEndless: false,
     isRaid: false,
     isSleighSanta: true,
+    isSleighSantaEasy: true,
     sleighCurses: ['slot_limit_3', 'disable_ability_5_turns'],
     sleighDisableAbilityTurns: 4,
     isChristmasBattle: false,
@@ -288,8 +320,8 @@ test('Battle serialization round-trips Sleigh Santa curses, ability seal, and mi
       {
         uid: 'e_sleigh_santa',
         ballId: 'sleigh_santa',
-        hp: 55,
-        maxHp: 70,
+        hp: 100,
+        maxHp: 120,
         turnCounter: 2,
         level: 1,
       },
@@ -302,6 +334,7 @@ test('Battle serialization round-trips Sleigh Santa curses, ability seal, and mi
   const restored = deserializeBattleState(snapshot, BALL_CATALOG, '');
   assert.ok(restored);
   assert.equal(restored.battleState.isSleighSanta, true);
+  assert.equal(restored.battleState.isSleighSantaEasy, true);
   assert.deepEqual(restored.battleState.sleighCurses, ['slot_limit_3', 'disable_ability_5_turns']);
   assert.equal(restored.battleState.sleighDisableAbilityTurns, 4);
   assert.equal(restored.battleState.playerTeam[0].sleighAtk75Turns, 3);
@@ -309,6 +342,7 @@ test('Battle serialization round-trips Sleigh Santa curses, ability seal, and mi
   assert.equal(restored.battleState.playerTeam[1].stackCount, 2);
   assert.equal(restored.battleState.playerTeam[1].hp, 10);
   assert.equal(restored.battleState.enemyTeam[0].ballId, 'sleigh_santa');
-  assert.equal(restored.battleState.enemyTeam[0].hp, 55);
-  assert.equal(restored.battleState.enemyTeam[0].atk, 6);
+  assert.equal(restored.battleState.enemyTeam[0].hp, 100);
+  assert.equal(restored.battleState.enemyTeam[0].atk, 11.5);
+  assert.ok(restored.battleState.playerTeam[1].svg.includes('<svg'));
 });

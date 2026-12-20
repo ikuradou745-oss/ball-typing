@@ -3,10 +3,20 @@
     "id": "2026-12-12_cd49fa01a52d632413345dd6",
     "weekId": "2026-12-12",
     "visitorId": "cd49fa01a52d632413345dd6",
-    "username": "プレイヤー2",
-    "bestWave": 25,
+    "username": "ナイフ",
+    "bestWave": 36,
     "boardScope": "public_endless",
-    "updatedAtMs": 1797058879136,
+    "updatedAtMs": 1797599920709,
+    "existsInFirestore": true
+  },
+  "2026-12-19_4397f32f0ccfbf8b5f1cac80": {
+    "id": "2026-12-19_4397f32f0ccfbf8b5f1cac80",
+    "weekId": "2026-12-19",
+    "visitorId": "4397f32f0ccfbf8b5f1cac80",
+    "username": "Hiroki-38579",
+    "bestWave": 61,
+    "boardScope": "public_endless",
+    "updatedAtMs": 1797673431107,
     "existsInFirestore": true
   },
   "2026-12-12_ab8c1c0ccdab1b227bc5910b": {
@@ -23,10 +33,10 @@
     "id": "2026-12-12_801ebf0c47d97ab8fddc32a5",
     "weekId": "2026-12-12",
     "visitorId": "801ebf0c47d97ab8fddc32a5",
-    "username": "黒鉱フィーバー_管理者",
-    "bestWave": 46,
+    "username": "黒鉱フィーバー",
+    "bestWave": 47,
     "boardScope": "public_endless",
-    "updatedAtMs": 1797084370281,
+    "updatedAtMs": 1797588969782,
     "existsInFirestore": true
   },
   "2026-12-05_4397f32f0ccfbf8b5f1cac80": {
@@ -79,6 +89,26 @@
     "updatedAtMs": 1796777621766,
     "existsInFirestore": true
   },
+  "2026-12-19_ab8c1c0ccdab1b227bc5910b": {
+    "id": "2026-12-19_ab8c1c0ccdab1b227bc5910b",
+    "weekId": "2026-12-19",
+    "visitorId": "ab8c1c0ccdab1b227bc5910b",
+    "username": "Rioto_世界一位",
+    "bestWave": 55,
+    "boardScope": "public_endless",
+    "updatedAtMs": 1797637653632,
+    "existsInFirestore": true
+  },
+  "2026-12-19_801ebf0c47d97ab8fddc32a5": {
+    "id": "2026-12-19_801ebf0c47d97ab8fddc32a5",
+    "weekId": "2026-12-19",
+    "visitorId": "801ebf0c47d97ab8fddc32a5",
+    "username": "黒鉱フィーバー＿管理者",
+    "bestWave": 56,
+    "boardScope": "public_endless",
+    "updatedAtMs": 1797634598400,
+    "existsInFirestore": true
+  },
   "2026-12-05_ab8c1c0ccdab1b227bc5910b": {
     "id": "2026-12-05_ab8c1c0ccdab1b227bc5910b",
     "weekId": "2026-12-05",
@@ -117,6 +147,16 @@
     "bestWave": 8,
     "boardScope": "public_endless",
     "updatedAtMs": 1796798943157,
+    "existsInFirestore": true
+  },
+  "2026-12-12_44de98b4f6a2bd2f24378133": {
+    "id": "2026-12-12_44de98b4f6a2bd2f24378133",
+    "weekId": "2026-12-12",
+    "visitorId": "44de98b4f6a2bd2f24378133",
+    "username": "とある人の親戚",
+    "bestWave": 20,
+    "boardScope": "public_endless",
+    "updatedAtMs": 1797597120480,
     "existsInFirestore": true
   }
 }

@@ -24,6 +24,7 @@ import {
   MAGICIAN_SPELLS,
   MAGICIAN_SPELL_ORDER,
   advanceTreeBallGrowth,
+  applyGlitchDebuff,
   applyHealToUnit,
   applyOneShotMistake,
   applyOneShotPerfect,
@@ -35,7 +36,10 @@ import {
   computeRaidSpongeReviveHp,
   computeSpearDeathStrike,
   createEvoTitanMinionUnitsData,
+  createGlitchCopyUnitData,
   doesFrontAbilitySkipAttack,
+  getEffectiveIncomingDamageMultiplier,
+  getEffectiveUnitAtk,
   getNextMagicianSpell,
   getRarityUpgradeChance,
   getTurnShotCountAndMult,
@@ -45,6 +49,7 @@ import {
   roundStat,
   shouldTriggerEvoMinionDoubleHit,
   shouldTriggerEvoTitanMinigun,
+  shouldTriggerGlitchAttack,
   shouldTriggerMagicianSpell,
   shouldTriggerRaidLaserHyper,
   shouldTriggerRaidMagicianGreatBurn,
@@ -517,6 +522,7 @@ test('legend rarity registers iron_ball, yellow_laser_ball, and frost_ball with 
     'fire_ball',
     'frost_ball',
     'gingerbread_ball',
+    'glitch_ball',
     'iron_ball',
     'present_elf_ball',
     'purple_laser_ball',
@@ -690,12 +696,12 @@ test('TITAN_RAID_BOSS_SPEC, Raid Crate balls, and legacy Christmas Raid removals
   assert.equal(t2Skip.incapacitated, true);
   assert.equal(t2Skip.burnDamage, 1);
 
-  // Evo Titan Raid Ball: Unique, HP 55, ATK 4.2, 5T 16x 0.25 minigun, <=25% HP spawns 2 minions
+  // Evo Titan Raid Ball: Unique, HP 45, ATK 3.2, 5T 16x 0.25 minigun, <=25% HP spawns 2 minions
   const evo = BALL_CATALOG.evo_titan_raid_ball;
   assert.ok(evo);
   assert.equal(evo.rarity, 'unique');
-  assert.equal(evo.hp, 55);
-  assert.equal(evo.atk, 4.2);
+  assert.equal(evo.hp, 45);
+  assert.equal(evo.atk, 3.2);
   assert.equal(shouldTriggerEvoTitanMinigun({ ballId: 'evo_titan_raid_ball', turnCounter: 5, dead: false }), true);
   assert.deepEqual(
     getTurnShotCountAndMult({ ballId: 'evo_titan_raid_ball', turnCounter: 5, dead: false }),
@@ -708,10 +714,10 @@ test('TITAN_RAID_BOSS_SPEC, Raid Crate balls, and legacy Christmas Raid removals
     ballId: 'evo_titan_raid_ball',
     rarity: 'unique',
     level: 1,
-    maxHp: 55,
-    hp: 13.75,
-    baseAtk: 4.2,
-    atk: 4.2,
+    maxHp: 45,
+    hp: 11.25,
+    baseAtk: 3.2,
+    atk: 3.2,
     spawnedMinions: false,
   };
   const team = [evoUnit];
@@ -719,8 +725,8 @@ test('TITAN_RAID_BOSS_SPEC, Raid Crate balls, and legacy Christmas Raid removals
   assert.equal(spawnRes.triggered, true);
   assert.equal(team.length, 3);
   const minions = createEvoTitanMinionUnitsData(evoUnit);
-  assert.equal(minions[0].maxHp, roundStat(55 / 6));
-  assert.equal(minions[0].baseAtk, roundStat(4.2 / 3));
+  assert.equal(minions[0].maxHp, roundStat(45 / 6));
+  assert.equal(minions[0].baseAtk, roundStat(3.2 / 3));
   assert.equal(shouldTriggerEvoMinionDoubleHit({ ...minions[0], turnCounter: 2, dead: false }), true);
 
   // Party simulation: Raid Sponge revives at 25% HP and Evo Titan spawns 2 minions when <= 25% HP
@@ -733,10 +739,10 @@ test('TITAN_RAID_BOSS_SPEC, Raid Crate balls, and legacy Christmas Raid removals
   battle.playerTeam[0].hp = 1;
   battle.enemyTeam[0].ballId = 'evo_titan_raid_ball';
   battle.enemyTeam[0].name = evo.name;
-  battle.enemyTeam[0].maxHp = 55;
-  battle.enemyTeam[0].hp = 14;
-  battle.enemyTeam[0].baseAtk = 4.2;
-  battle.enemyTeam[0].atk = 4.2;
+  battle.enemyTeam[0].maxHp = 45;
+  battle.enemyTeam[0].hp = 11.25;
+  battle.enemyTeam[0].baseAtk = 3.2;
+  battle.enemyTeam[0].atk = 3.2;
   battle.enemyTeam[0].spawnedMinions = false;
   battle.playerTeam[0].atk = 1;
 
@@ -749,4 +755,49 @@ test('TITAN_RAID_BOSS_SPEC, Raid Crate balls, and legacy Christmas Raid removals
   assert.equal(r1.events.some((e) => e.type === 'raid_sponge_revive'), true);
   assert.equal(battle.playerTeam[0].revived, true);
   assert.equal(battle.playerTeam[0].hp, 7.5);
+});
+
+test('glitch_ball is command-only legend (HP 40, ATK 3.5), applies glitch debuff every 3T, and copies enemy on death', () => {
+  const glitch = BALL_CATALOG.glitch_ball;
+  assert.ok(glitch);
+  assert.equal(glitch.name, 'グリッチボール');
+  assert.equal(glitch.rarity, 'legend');
+  assert.equal(glitch.hp, 40);
+  assert.equal(glitch.atk, 3.5);
+  assert.equal(glitch.excludeFromVs, true);
+  assert.equal(glitch.adminOnly, true);
+  assert.equal(glitch.commandOnly, true);
+  assert.ok(glitch.svg.includes('<svg'));
+
+  const vsLegends = getVsCatalogBallsByRarity('legend').map((b) => b.id);
+  assert.equal(vsLegends.includes('glitch_ball'), false);
+
+  assert.equal(shouldTriggerGlitchAttack({ ballId: 'glitch_ball', turnCounter: 2, dead: false }), false);
+  assert.equal(shouldTriggerGlitchAttack({ ballId: 'glitch_ball', turnCounter: 3, dead: false }), true);
+
+  const victim = { hp: 30, maxHp: 30, atk: 4, baseAtk: 4, glitchTurns: 0, dead: false };
+  const debuffRes = applyGlitchDebuff(victim);
+  assert.equal(debuffRes.applied, true);
+  assert.equal(victim.glitchTurns, 2);
+  assert.equal(getEffectiveUnitAtk(victim), 3); // -25%
+  assert.equal(getEffectiveIncomingDamageMultiplier(victim), 1.25); // +25%
+  processStartOfTurnStatuses(victim);
+  assert.equal(victim.glitchTurns, 1);
+  processStartOfTurnStatuses(victim);
+  assert.equal(victim.glitchTurns, 0);
+  assert.equal(getEffectiveUnitAtk(victim), 4);
+  assert.equal(getEffectiveIncomingDamageMultiplier(victim), 1);
+
+  // On death copies 1 enemy with 10% max HP and 50% ATK
+  const copy = createGlitchCopyUnitData(
+    { uid: 'g_1', ballId: 'glitch_ball', dead: true },
+    [{ uid: 'e_1', ballId: 'sponge_ball', name: 'スポンジボール', maxHp: 50, baseAtk: 4, atk: 4, svg: '<svg/>', dead: false }],
+    () => 0
+  );
+  assert.ok(copy);
+  assert.equal(copy.maxHp, 5);
+  assert.equal(copy.hp, 5);
+  assert.equal(copy.baseAtk, 2);
+  assert.equal(copy.atk, 2);
+  assert.equal(copy.glitchCopied, true);
 });

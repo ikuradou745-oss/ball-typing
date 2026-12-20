@@ -4,19 +4,25 @@ import { BALL_CATALOG } from '../assets/ballImages.js';
 import {
   ADMIN_COMMAND_SCOPE,
   MAX_COMMANDS_PER_RUN,
+  POST_MESSAGE_MAX,
+  POST_SCOPE,
   TITLE_DURATION_DEFAULT_SEC,
   TITLE_DURATION_MAX_SEC,
   TITLE_DURATION_MIN_SEC,
   buildAdminCommandDoc,
+  buildAdminPostDoc,
   inspectAdminScriptState,
   normalizeAdminCommandDoc,
+  normalizeAdminPostDoc,
   parseAdminCommandScript,
   parseBanTimeToken,
   parseCommandSelector,
   resolveBallByQuery,
   resolveSelectorTargets,
   sanitizeCommandTokenId,
+  sanitizePostMessage,
   shouldProcessAdminCommand,
+  shouldReceiveAdminPost,
   tokenizeCommandLine,
 } from '../lib/adminCommandHelpers.js';
 
@@ -65,7 +71,20 @@ test('parseCommandSelector handles @m, @a, @y[name=...], and rejects invalid sel
     playerName: 'プレイヤー 2',
     raw: '@y[name="プレイヤー 2"]',
   });
-  assert.equal(parseCommandSelector('@y').ok, true);
+  assert.deepEqual(parseCommandSelector('@y:たろう'), {
+    ok: true,
+    selectorType: 'player',
+    playerName: 'たろう',
+    raw: '@y:たろう',
+  });
+  assert.deepEqual(parseCommandSelector('@y=ユーザーC'), {
+    ok: true,
+    selectorType: 'player',
+    playerName: 'ユーザーC',
+    raw: '@y=ユーザーC',
+  });
+  assert.equal(parseCommandSelector('@y').ok, false);
+  assert.equal(parseCommandSelector('@y:').ok, false);
   assert.equal(parseCommandSelector('@y[name=]').ok, false);
   assert.equal(parseCommandSelector('@x').ok, false);
 });
@@ -401,7 +420,7 @@ test('parseAdminCommandScript enforces operator permission for /givecoin and /ba
       '/givecoin @m 5000',
       '/givecoin @a 10000',
       '/ban @y[name=ユーザーB] 1',
-      '/ban @y 0.5',
+      '/ban @y:ユーザーB 0.5',
       '/ban @m 100',
       '/ban @a 1D',
       '/ban @y[name=ユーザーB] remove',
@@ -518,6 +537,92 @@ test('parseAdminCommandScript parses /endless <selection> remove for ranks 1-5 a
 
   const invalid = parseAdminCommandScript('/start true\n/endless 1 add', BALL_CATALOG);
   assert.equal(invalid.ok, false);
+});
+
+test('parseAdminCommandScript parses operator-only /post command with 20-char message limit and post helpers', () => {
+  // Non-operator blocked
+  const nonOp = parseAdminCommandScript('/start true\n/post @a ball スポンジボール おつかれ', BALL_CATALOG, {
+    isOperator: false,
+  });
+  assert.equal(nonOp.ok, false);
+  assert.match(nonOp.error, /オペレーター権限が必要です/);
+
+  // Message > 20 chars blocked
+  const tooLong = parseAdminCommandScript(
+    `/start true\n/post @a coin 5000 ${'あ'.repeat(POST_MESSAGE_MAX + 1)}`,
+    BALL_CATALOG,
+    { isOperator: true }
+  );
+  assert.equal(tooLong.ok, false);
+  assert.match(tooLong.error, /20文字以内/);
+
+  // Valid ball & coin posts including glitch_ball
+  const okRes = parseAdminCommandScript(
+    [
+      '/start true',
+      '/post @a ball スポンジボール いつもありがとう！',
+      '/post @y:たろう coin 5000 報酬です',
+      '/post @m ball グリッチボール',
+    ].join('\n'),
+    BALL_CATALOG,
+    { isOperator: true }
+  );
+  assert.equal(okRes.ok, true);
+  assert.equal(okRes.commands.length, 3);
+  assert.equal(okRes.commands[0].type, 'post');
+  assert.equal(okRes.commands[0].itemType, 'ball');
+  assert.equal(okRes.commands[0].ballId, 'sponge_ball');
+  assert.equal(okRes.commands[0].message, 'いつもありがとう！');
+  assert.equal(okRes.commands[1].itemType, 'coin');
+  assert.equal(okRes.commands[1].coinAmount, 5000);
+  assert.equal(okRes.commands[1].selector.playerName, 'たろう');
+  assert.equal(okRes.commands[2].ballId, 'glitch_ball');
+
+  // Post doc builder/normalizer/receiver filtering
+  const rawDoc = buildAdminPostDoc({
+    postId: 'post_abc_1',
+    selectorType: 'all',
+    targetVisitorId: '*',
+    targetName: '全員',
+    itemType: 'coin',
+    coinAmount: 5000,
+    message: sanitizePostMessage('あ'.repeat(30)),
+    issuerVisitorId: 'adm1',
+    issuerName: '運営者',
+  });
+  assert.equal(rawDoc.postScope, POST_SCOPE);
+  assert.equal(rawDoc.message.length, POST_MESSAGE_MAX);
+  const norm = normalizeAdminPostDoc('post_abc_1', rawDoc);
+  assert.equal(shouldReceiveAdminPost(norm, { selfVisitorId: 'p1', claimedPostIds: [] }), true);
+  assert.equal(shouldReceiveAdminPost(norm, { selfVisitorId: 'p1', claimedPostIds: ['post_abc_1'] }), false);
+
+  const targeted = normalizeAdminPostDoc('post_t1', buildAdminPostDoc({
+    postId: 'post_t1',
+    selectorType: 'player',
+    targetVisitorId: 'target_id',
+    targetName: 'たろう',
+    itemType: 'ball',
+    ballId: 'sponge_ball',
+    ballName: 'スポンジボール',
+    message: 'どうぞ',
+    issuerVisitorId: 'adm1',
+    issuerName: '運営者',
+  }));
+  assert.equal(shouldReceiveAdminPost(targeted, { selfVisitorId: 'other_id', claimedPostIds: [] }), false);
+  assert.equal(shouldReceiveAdminPost(targeted, { selfVisitorId: 'target_id', claimedPostIds: [] }), true);
+
+  // tradeProfiles fallback in resolveSelectorTargets
+  const tradeTarget = resolveSelectorTargets(
+    { selectorType: 'player', playerName: 'たろう' },
+    {
+      selfVisitorId: 'self_1',
+      selfUsername: '自分',
+      presenceRecords: [],
+      tradeProfiles: [{ visitorId: 'tp_taro', username: 'たろう', lastSeenAtMs: 500 }],
+    }
+  );
+  assert.equal(tradeTarget.ok, true);
+  assert.equal(tradeTarget.targets[0].visitorId, 'tp_taro');
 });
 
 
