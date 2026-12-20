@@ -207,6 +207,19 @@
     "updatedAtMs": 1797590495573,
     "existsInFirestore": true
   },
+  "2026-12-20-17_ccd229e5a848ae8263dc2a05": {
+    "id": "2026-12-20-17_ccd229e5a848ae8263dc2a05",
+    "entryId": "2026-12-20-17_ccd229e5a848ae8263dc2a05",
+    "hourKey": "2026-12-20-17",
+    "visitorId": "ccd229e5a848ae8263dc2a05",
+    "username": "（チート無し）らも垢",
+    "isAdminVerified": true,
+    "damage": 2611,
+    "claimed": false,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1797755821505,
+    "existsInFirestore": true
+  },
   "2026-12-18-20_ab8c1c0ccdab1b227bc5910b": {
     "id": "2026-12-18-20_ab8c1c0ccdab1b227bc5910b",
     "entryId": "2026-12-18-20_ab8c1c0ccdab1b227bc5910b",

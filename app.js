@@ -5250,6 +5250,12 @@ function applyDamageWithRaidTracking(target, damage, sessionId) {
 
 async function triggerCandyCaneSurvivalIfReady(unit, sessionId) {
   if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return false;
+  if (
+    battleState.playerTeam.includes(unit) &&
+    (Number(battleState.sleighDisableAbilityTurns) || 0) > 0
+  ) {
+    return false;
+  }
   if (!shouldTriggerCandyCaneHeal(unit)) return false;
   const healRes = applyCandyCaneHeal(unit);
   if ((healRes?.healed || 0) <= 0 && !unit.usedCandyCaneHeal) return false;
@@ -5521,7 +5527,11 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
   unit.poisonHalfAtk = 0;
   unit.poisonTurns = 0;
   unit.sleighBlueVulnTurns = 0;
+  unit.sleighBlueVulnMult = 1;
+  unit.sleighAtk75Turns = 0;
   unit.damageTakenVulnTurns = 0;
+  unit.damageTakenVulnMult = 1;
+  unit.glitchTurns = 0;
   unit.parryTurns = 0;
   unit.parryJustActivated = false;
 
@@ -5920,6 +5930,7 @@ async function executeUnitTurn(
   { actionMode = 'attack' } = {}
 ) {
   attacker.isHardened = false;
+  const hadSleighAtk75AtTurnStart = (attacker.sleighAtk75Turns || 0) > 0;
 
   // Start-of-turn Burn / Heavy Burn / Poison / Ice / Frost Freeze / Stun status ticks
   if (
@@ -5929,7 +5940,9 @@ async function executeUnitTurn(
     (attacker.iceTurns || 0) > 0 ||
     (attacker.frostFreezeTurns || 0) > 0 ||
     (attacker.stunTurns || 0) > 0 ||
-    (attacker.damageTakenVulnTurns || 0) > 0
+    (attacker.damageTakenVulnTurns || 0) > 0 ||
+    (attacker.sleighAtk75Turns || 0) > 0 ||
+    (attacker.glitchTurns || 0) > 0
   ) {
     const prevHpBeforeStatus = Number(attacker.hp) || 0;
     const statusOutcome = processStartOfTurnStatuses(attacker, Math.random(), Math.random());
@@ -6535,8 +6548,7 @@ async function executeUnitTurn(
     const eatenMult = (attacker.eatenTurns || 0) > 0 ? 0.5 : 1;
     const hadAtkDebuff = attacker.atkDebuffTurns > 0;
     const turnAtkDebuffMult = hadAtkDebuff ? attacker.atkMultiplier : 1;
-    const hadSleighAtk75 = (attacker.sleighAtk75Turns || 0) > 0;
-    const turnSleighAtk75Mult = hadSleighAtk75 ? 0.75 : 1;
+    const turnSleighAtk75Mult = hadSleighAtk75AtTurnStart ? 0.75 : 1;
     const hadAtkBuff = (attacker.atkBuffTurns || 0) > 0;
     const turnAtkBuffMult = hadAtkBuff ? Number(attacker.atkBuffMultiplier) || AXE_BUFF_MULTIPLIER : 1;
     const hadPresentAtkBuff = Boolean(attacker.presentAtkBuff);
@@ -6545,9 +6557,6 @@ async function executeUnitTurn(
     if (hadAtkDebuff) {
       attacker.atkDebuffTurns -= 1;
       if (attacker.atkDebuffTurns === 0) attacker.atkMultiplier = 1;
-    }
-    if (hadSleighAtk75) {
-      attacker.sleighAtk75Turns -= 1;
     }
     if (hadAtkBuff) {
       attacker.atkBuffTurns -= 1;
@@ -6677,7 +6686,6 @@ async function executeUnitTurn(
     if (sleighTarget && !sleighTarget.dead) {
       const incomingMultBefore = getEffectiveIncomingDamageMultiplier(sleighTarget);
       const giftRes = resolveSleighSantaPresent(attacker, sleighTarget);
-      if ((attacker.sleighAtk75Turns || 0) > 0) attacker.sleighAtk75Turns -= 1;
       const giftDmg = roundStat(
         giftRes.rawDamage * (sleighTarget.isHardened ? 0.5 : 1) * incomingMultBefore
       );
@@ -6738,7 +6746,6 @@ async function executeUnitTurn(
       if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
 
       const giftRes = resolveTitanSantaGift(attacker, giftTarget);
-      if ((attacker.sleighAtk75Turns || 0) > 0) attacker.sleighAtk75Turns -= 1;
       const baseGiftDamage = giftRes.damage > 0 ? giftRes.damage : (getEffectiveUnitAtk(attacker) || 6);
       const incomingMultBefore = getEffectiveIncomingDamageMultiplier(giftTarget);
       const giftTotalDmg = roundStat(
@@ -6801,7 +6808,6 @@ async function executeUnitTurn(
   if (!isAbilitySealed && shouldTriggerUpgradedSleighTitanAoe(attacker)) {
     attacker.attacksMade += 1;
     const baseAoeAtk = getEffectiveUnitAtk(attacker) || 2.2;
-    if ((attacker.sleighAtk75Turns || 0) > 0) attacker.sleighAtk75Turns -= 1;
     const targets = defenderTeam.filter((u) => u && !u.dead);
     if (targets.length > 0) {
       const attEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${attacker.uid}"]`);
@@ -6883,8 +6889,7 @@ async function executeUnitTurn(
   const eatenMult = (attacker.eatenTurns || 0) > 0 ? 0.5 : 1;
   const hadAtkDebuff = attacker.atkDebuffTurns > 0;
   const turnAtkDebuffMult = hadAtkDebuff ? attacker.atkMultiplier : 1;
-  const hadSleighAtk75 = (attacker.sleighAtk75Turns || 0) > 0;
-  const turnSleighAtk75Mult = hadSleighAtk75 ? 0.75 : 1;
+  const turnSleighAtk75Mult = hadSleighAtk75AtTurnStart ? 0.75 : 1;
   const hadAtkBuff = (attacker.atkBuffTurns || 0) > 0;
   const turnAtkBuffMult = hadAtkBuff ? Number(attacker.atkBuffMultiplier) || AXE_BUFF_MULTIPLIER : 1;
   const hadPresentAtkBuff = Boolean(attacker.presentAtkBuff);
@@ -6932,9 +6937,6 @@ async function executeUnitTurn(
     if (attacker.atkDebuffTurns === 0) {
       attacker.atkMultiplier = 1;
     }
-  }
-  if (hadSleighAtk75) {
-    attacker.sleighAtk75Turns -= 1;
   }
   if (hadAtkBuff) {
     attacker.atkBuffTurns -= 1;
@@ -7445,7 +7447,7 @@ async function advanceSoloEndlessWave(sessionId) {
     });
   } else {
     battleState.playerTeam = battleState.playerTeam
-      .filter((u) => u && !u.isWall && !u.isFlower && !u.isPresentStack)
+      .filter((u) => u && !u.isWall && !u.isFlower && !u.isPresentStack && !u.isMinion && !u.isMiniPresent)
       .map((u) => createUnitInstance({ ...(resolveBallSpec(u.ballId, BALL_CATALOG) || BALL_CATALOG[DEFAULT_BALL_ID]), level: u.level }, u.uid));
   }
   applyYellowLaserSynergyToTeam(battleState.playerTeam);

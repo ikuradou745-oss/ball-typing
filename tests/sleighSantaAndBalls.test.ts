@@ -181,12 +181,25 @@ test('All 6 new balls, Mini Present stacking, and Sleigh Santa Boss abilities', 
   assert.equal(cane.atk, 1.05);
   assert.equal(shouldTriggerCandyCaneHeal(cane), false);
 
+  // Non-Candy Cane balls (allies, enemies, bosses, tokens) must NEVER trigger Candy Cane full-heal
+  const otherBall = { ballId: 'sponge_ball', maxHp: 100, hp: 10, baseAtk: 5, atk: 5, dead: false, usedCandyCaneHeal: false };
+  assert.equal(shouldTriggerCandyCaneHeal(otherBall), false);
+  assert.equal(applyCandyCaneHeal(otherBall).healed, 0);
+  assert.equal(otherBall.hp, 10);
+  assert.equal(otherBall.atk, 5);
+  const bossBall = { ballId: 'sleigh_santa', maxHp: 280, hp: 100, baseAtk: 11.5, atk: 11.5, dead: false, usedCandyCaneHeal: false };
+  assert.equal(shouldTriggerCandyCaneHeal(bossBall), false);
+  assert.equal(applyCandyCaneHeal(bossBall).healed, 0);
+  assert.equal(bossBall.hp, 100);
+  const miniToken = { ballId: 'candy_cane_ball', isMiniPresent: true, maxHp: 10, hp: 1, atk: 1, dead: false, usedCandyCaneHeal: false };
+  assert.equal(shouldTriggerCandyCaneHeal(miniToken), false);
+
   // 2. LED Light Ball: every 3T -> 4 hits of 0.5 ATK (1.0x per shot)
   const led = { ballId: 'led_light_ball', turnCounter: 3, dead: false };
   assert.equal(shouldTriggerLedLightIllumination(led), true);
   assert.deepEqual(getTurnShotCountAndMult(led), { shotCount: 4, dmgMult: 1, mode: 'led_illumination' });
 
-  // 3. Sock Ball & Mini Present stacking
+  // 3. Sock Ball & Mini Present stacking (must NOT full-heal damaged stack)
   const sock = { uid: 'p_0', ballId: 'sock_ball', turnCounter: 2, dead: false };
   assert.equal(shouldTriggerSockMiniPresent(sock), true);
   const team = [sock];
@@ -199,10 +212,12 @@ test('All 6 new balls, Mini Present stacking, and Sleigh Santa Boss abilities', 
   assert.equal(team[1].ballId, 'mini_present');
   assert.equal(team[1].hp, MINI_PRESENT_SPEC.hp);
   assert.equal(team[1].atk, MINI_PRESENT_SPEC.atk);
+  team[1].hp = 2; // damaged before stacking
   const s2 = addOrStackMiniPresentBehindSock(sock, team);
   assert.equal(s2.stacked, true);
   assert.equal(s2.stackCount, 2);
-  assert.equal(team[1].hp, 10);
+  assert.equal(team[1].maxHp, 10);
+  assert.equal(team[1].hp, 7); // 2 + 5, NOT full-healed to 10
   assert.equal(team[1].atk, 1);
 
   // 4. Gingerbread Ball: heals 15% every 6-8T, piercing arrow every 3T
@@ -229,7 +244,23 @@ test('All 6 new balls, Mini Present stacking, and Sleigh Santa Boss abilities', 
   assert.equal(victim.poisonTurns, 2);
   const ptStatus = processStartOfTurnStatuses(victim);
   assert.equal(ptStatus.poisonDamage, 3);
+  assert.equal(victim.poisonTurns, 1);
   assert.equal(victim.damageTakenVulnTurns, 2);
+  // 2nd tick expires White Present finite poison
+  const ptStatus2 = processStartOfTurnStatuses(victim);
+  assert.equal(ptStatus2.poisonDamage, 3);
+  assert.equal(victim.poisonTurns, 0);
+  assert.equal(victim.poisonStacks, 0);
+  assert.equal(victim.poisonHalfAtk, 0);
+  // 3rd tick expires blue gift vuln and resets mult
+  processStartOfTurnStatuses(victim);
+  assert.equal(victim.damageTakenVulnTurns, 0);
+  assert.equal(victim.damageTakenVulnMult, 1);
+  // sleighBlueVulnTurns must NOT be cleared prematurely by start-of-turn player tick
+  victim.sleighBlueVulnTurns = 1;
+  victim.sleighBlueVulnMult = 1.25;
+  processStartOfTurnStatuses(victim);
+  assert.equal(victim.sleighBlueVulnTurns, 1);
 
   // 6. Upgraded Sleigh Titan Santa Ball: 4T AoE, 10T 4x rush
   const usts = { ballId: 'upgraded_sleigh_titan_santa_ball', turnCounter: 4, dead: false };
@@ -303,11 +334,19 @@ test('Battle serialization round-trips Sleigh Santa curses, easy mode, ability s
         maxHp: 30,
         level: 1,
         sleighAtk75Turns: 3,
+        usedCandyCaneHeal: true,
+        nextGingerHealTurn: 12,
+        poisonTurns: 2,
+        sleighBlueVulnTurns: 1,
+        sleighBlueVulnMult: 1.25,
+        damageTakenVulnTurns: 3,
+        damageTakenVulnMult: 1.75,
       },
       {
         uid: 'p_0_mini',
         ballId: 'mini_present',
         isMinion: true,
+        isMiniPresent: true,
         hp: 10,
         maxHp: 10,
         atk: 1,
@@ -338,7 +377,14 @@ test('Battle serialization round-trips Sleigh Santa curses, easy mode, ability s
   assert.deepEqual(restored.battleState.sleighCurses, ['slot_limit_3', 'disable_ability_5_turns']);
   assert.equal(restored.battleState.sleighDisableAbilityTurns, 4);
   assert.equal(restored.battleState.playerTeam[0].sleighAtk75Turns, 3);
+  assert.equal(restored.battleState.playerTeam[0].usedCandyCaneHeal, true);
+  assert.equal(restored.battleState.playerTeam[0].nextGingerHealTurn, 12);
+  assert.equal(restored.battleState.playerTeam[0].poisonTurns, 2);
+  assert.equal(restored.battleState.playerTeam[0].sleighBlueVulnMult, 1.25);
+  assert.equal(restored.battleState.playerTeam[0].damageTakenVulnMult, 1.75);
   assert.equal(restored.battleState.playerTeam[1].ballId, 'mini_present');
+  assert.equal(restored.battleState.playerTeam[1].isMiniPresent, true);
+  assert.equal(restored.battleState.playerTeam[1].ownerUid, 'p_0');
   assert.equal(restored.battleState.playerTeam[1].stackCount, 2);
   assert.equal(restored.battleState.playerTeam[1].hp, 10);
   assert.equal(restored.battleState.enemyTeam[0].ballId, 'sleigh_santa');
