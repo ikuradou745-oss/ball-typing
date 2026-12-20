@@ -147,12 +147,12 @@
     "hourKey": "2026-12-20-17",
     "bossId": "titan_raid_ball",
     "maxHp": 5000,
-    "hp": 2456,
+    "hp": 2241,
     "status": "active",
-    "totalDamageDealt": 2544,
+    "totalDamageDealt": 2759,
     "clearedAtMs": 0,
     "raidScope": "public_raid",
-    "updatedAtMs": 1797755821505,
+    "updatedAtMs": 1797756139841,
     "existsInFirestore": true
   },
   "2026-12-19-22": {

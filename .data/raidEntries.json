@@ -1,4 +1,17 @@
 {
+  "2026-12-20-17_801ebf0c47d97ab8fddc32a5": {
+    "id": "2026-12-20-17_801ebf0c47d97ab8fddc32a5",
+    "entryId": "2026-12-20-17_801ebf0c47d97ab8fddc32a5",
+    "hourKey": "2026-12-20-17",
+    "visitorId": "801ebf0c47d97ab8fddc32a5",
+    "username": "黒鉱フィーバー＿管理者",
+    "isAdminVerified": true,
+    "damage": 58,
+    "claimed": false,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1797756139841,
+    "existsInFirestore": true
+  },
   "2026-12-19-21_801ebf0c47d97ab8fddc32a5": {
     "id": "2026-12-19-21_801ebf0c47d97ab8fddc32a5",
     "entryId": "2026-12-19-21_801ebf0c47d97ab8fddc32a5",
@@ -214,10 +227,10 @@
     "visitorId": "ccd229e5a848ae8263dc2a05",
     "username": "（チート無し）らも垢",
     "isAdminVerified": true,
-    "damage": 2611,
+    "damage": 2768,
     "claimed": false,
     "raidScope": "public_raid_entry",
-    "updatedAtMs": 1797755821505,
+    "updatedAtMs": 1797755831054,
     "existsInFirestore": true
   },
   "2026-12-18-20_ab8c1c0ccdab1b227bc5910b": {

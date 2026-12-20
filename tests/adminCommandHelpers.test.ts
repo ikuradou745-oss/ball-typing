@@ -11,7 +11,9 @@ import {
   TITLE_DURATION_MIN_SEC,
   buildAdminCommandDoc,
   buildAdminPostDoc,
+  buildOfflinePlayerTargetId,
   inspectAdminScriptState,
+  isOfflineNameFallbackId,
   normalizeAdminCommandDoc,
   normalizeAdminPostDoc,
   parseAdminCommandScript,
@@ -623,6 +625,102 @@ test('parseAdminCommandScript parses operator-only /post command with 20-char me
   );
   assert.equal(tradeTarget.ok, true);
   assert.equal(tradeTarget.targets[0].visitorId, 'tp_taro');
+});
+
+test('Full-width @a/@y selectors, spaced @y names, offline /post fallback, and name-based post receipt', () => {
+  // Full-width IME selectors
+  assert.deepEqual(parseCommandSelector('＠ａ'), { ok: true, selectorType: 'all', raw: '@a' });
+  assert.deepEqual(parseCommandSelector('＠ｍ'), { ok: true, selectorType: 'self', raw: '@m' });
+  assert.deepEqual(parseCommandSelector('＠ｙ：たろう'), {
+    ok: true,
+    selectorType: 'player',
+    playerName: 'たろう',
+    raw: '@y:たろう',
+  });
+
+  // Spaced & quoted forms in /post
+  const parsed = parseAdminCommandScript(
+    [
+      '/start true',
+      '/tag add ope',
+      '/post ＠ｙ：たろう coin 500 ありがとう',
+      '/post @y じろう ball スポンジボール',
+      '/post @y:"Player One" coin 1200 やあ',
+      '/post ＠ａ coin 300 全員へ',
+    ].join('\n'),
+    BALL_CATALOG
+  );
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.commands.length, 5);
+  assert.equal(parsed.commands[1].selector.playerName, 'たろう');
+  assert.equal(parsed.commands[2].selector.playerName, 'じろう');
+  assert.equal(parsed.commands[2].ballId, 'sponge_ball');
+  assert.equal(parsed.commands[3].selector.playerName, 'Player One');
+  assert.equal(parsed.commands[3].coinAmount, 1200);
+  assert.equal(parsed.commands[4].selector.selectorType, 'all');
+
+  // Offline extraPlayers lookup (e.g. from leaderboard/market)
+  const extraHit = resolveSelectorTargets(
+    { selectorType: 'player', playerName: 'じろう' },
+    {
+      selfVisitorId: 'self_1',
+      selfUsername: '自分',
+      presenceRecords: [],
+      tradeProfiles: [],
+      extraPlayers: [{ visitorId: 'lb_jiro', username: 'じろう', lastSeenAtMs: 100 }],
+    }
+  );
+  assert.equal(extraHit.ok, true);
+  assert.equal(extraHit.targets[0].visitorId, 'lb_jiro');
+
+  // Offline name fallback for /post when target isn't in any directory yet
+  const offlineFallback = resolveSelectorTargets(
+    { selectorType: 'player', playerName: '未知のプレイヤー' },
+    {
+      selfVisitorId: 'self_1',
+      selfUsername: '自分',
+      presenceRecords: [],
+      tradeProfiles: [],
+      extraPlayers: [],
+      allowOfflineNameFallback: true,
+    }
+  );
+  assert.equal(offlineFallback.ok, true);
+  assert.equal(offlineFallback.targets[0].isNameFallback, true);
+  assert.equal(isOfflineNameFallbackId(offlineFallback.targets[0].visitorId), true);
+  assert.equal(offlineFallback.targets[0].visitorId, buildOfflinePlayerTargetId('未知のプレイヤー'));
+
+  // Name-based offline post is delivered when recipient's username matches
+  const offlinePost = normalizeAdminPostDoc(
+    'post_offline_1',
+    buildAdminPostDoc({
+      postId: 'post_offline_1',
+      selectorType: 'player',
+      targetVisitorId: offlineFallback.targets[0].visitorId,
+      targetName: '未知のプレイヤー',
+      itemType: 'coin',
+      coinAmount: 1000,
+      message: 'オフライン送信',
+      issuerVisitorId: 'adm1',
+      issuerName: '運営者',
+    })
+  );
+  assert.equal(
+    shouldReceiveAdminPost(offlinePost, {
+      selfVisitorId: 'later_real_id',
+      selfUsername: '未知のプレイヤー',
+      claimedPostIds: [],
+    }),
+    true
+  );
+  assert.equal(
+    shouldReceiveAdminPost(offlinePost, {
+      selfVisitorId: 'other_real_id',
+      selfUsername: '別の人',
+      claimedPostIds: [],
+    }),
+    false
+  );
 });
 
 

@@ -1881,7 +1881,7 @@ export const SLEIGH_SANTA_BOSS_SPEC = Object.freeze({
   displaySlotRarity: 'godly',
   level: 1,
   hp: 280,
-  atk: 11.5,
+  atk: 6,
   sizeScale: 1.35,
   isNonBall: true,
   attributes: ['イベントボス', '3Tプレゼント投げ（赤・青・黄）'],
@@ -1889,7 +1889,7 @@ export const SLEIGH_SANTA_BOSS_SPEC = Object.freeze({
   isPhysical: true,
   excludeFromVs: true,
   abilityTitle: 'ソリサンタの能力',
-  ability: 'ボールではなくソリに乗ったサンタ。HP280、攻撃力11.5（簡単モード: HP120、攻撃力6）。勝利で青プレゼント500個＋ドロップ報酬（簡単モードは半減）。3ターンに一度袋からプレゼントボックスを投げつける（攻撃力の1.5倍ダメージ。赤: ダメージ1.5倍、青: 1ターン被ダメージ25%増加、黄: 1ターンスタン）。',
+  ability: 'ボールではなくソリに乗ったサンタ。HP280、攻撃力6（簡単モード: HP120、攻撃力4.5）。勝利で青プレゼント500個＋ドロップ報酬（簡単モードは半減）。3ターンに一度袋からプレゼントボックスを投げつける（攻撃力の1.5倍ダメージ。赤: ダメージ1.5倍、青: 1ターン被ダメージ25%増加、黄: 1ターンスタン）。',
   svg: createSleighSantaBossSvg(),
 });
 

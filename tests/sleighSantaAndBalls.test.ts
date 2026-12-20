@@ -187,7 +187,7 @@ test('All 6 new balls, Mini Present stacking, and Sleigh Santa Boss abilities', 
   assert.equal(applyCandyCaneHeal(otherBall).healed, 0);
   assert.equal(otherBall.hp, 10);
   assert.equal(otherBall.atk, 5);
-  const bossBall = { ballId: 'sleigh_santa', maxHp: 280, hp: 100, baseAtk: 11.5, atk: 11.5, dead: false, usedCandyCaneHeal: false };
+  const bossBall = { ballId: 'sleigh_santa', maxHp: 280, hp: 100, baseAtk: 6, atk: 6, dead: false, usedCandyCaneHeal: false };
   assert.equal(shouldTriggerCandyCaneHeal(bossBall), false);
   assert.equal(applyCandyCaneHeal(bossBall).healed, 0);
   assert.equal(bossBall.hp, 100);
@@ -273,7 +273,7 @@ test('All 6 new balls, Mini Present stacking, and Sleigh Santa Boss abilities', 
 
   // 7. Sleigh Santa Boss + Curse ATK 75% + Blue box vulnerability
   assert.equal(SLEIGH_SANTA_BOSS_SPEC.hp, 280);
-  assert.equal(SLEIGH_SANTA_BOSS_SPEC.atk, 11.5);
+  assert.equal(SLEIGH_SANTA_BOSS_SPEC.atk, 6);
   assert.equal(getSleighSantaWinBonusBluePresents(false), 500);
   assert.equal(getSleighSantaWinBonusBluePresents(true), 250);
   const winBonusRes = applySleighSantaReward(
@@ -293,12 +293,12 @@ test('All 6 new balls, Mini Present stacking, and Sleigh Santa Boss abilities', 
   ]) {
     assert.equal(BALL_CATALOG[id].excludeFromVs, true);
   }
-  const boss = { ballId: 'sleigh_santa', atk: 11.5, turnCounter: 3, dead: false };
+  const boss = { ballId: 'sleigh_santa', atk: 6, turnCounter: 3, dead: false };
   assert.equal(shouldTriggerSleighSantaPresent(boss), true);
   const pTarget = { hp: 20, maxHp: 20, atk: 4, sleighAtk75Turns: 5, sleighBlueVulnTurns: 0, sleighBlueVulnMult: 1, stunTurns: 0, dead: false };
   assert.equal(getEffectiveUnitAtk(pTarget), 3);
   const redPresent = resolveSleighSantaPresent(boss, pTarget, Math.random, 'red');
-  assert.equal(redPresent.rawDamage, 25.88);
+  assert.equal(redPresent.rawDamage, 13.5);
   resolveSleighSantaPresent(boss, pTarget, Math.random, 'blue');
   assert.equal(pTarget.sleighBlueVulnTurns, 1);
   assert.equal(getEffectiveIncomingDamageMultiplier(pTarget), 1.25);
@@ -361,6 +361,7 @@ test('Battle serialization round-trips Sleigh Santa curses, easy mode, ability s
         ballId: 'sleigh_santa',
         hp: 100,
         maxHp: 120,
+        atk: 4.5,
         turnCounter: 2,
         level: 1,
       },
@@ -389,6 +390,6 @@ test('Battle serialization round-trips Sleigh Santa curses, easy mode, ability s
   assert.equal(restored.battleState.playerTeam[1].hp, 10);
   assert.equal(restored.battleState.enemyTeam[0].ballId, 'sleigh_santa');
   assert.equal(restored.battleState.enemyTeam[0].hp, 100);
-  assert.equal(restored.battleState.enemyTeam[0].atk, 11.5);
+  assert.equal(restored.battleState.enemyTeam[0].atk, 4.5);
   assert.ok(restored.battleState.playerTeam[1].svg.includes('<svg'));
 });

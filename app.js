@@ -3488,7 +3488,7 @@ function initBattleState(mode = 'vs', startWave = 1) {
   let enemyTeam;
   if (isSleighSanta) {
     const baseHp = isSleighSantaEasy ? 120 : SLEIGH_SANTA_BOSS_SPEC.hp;
-    const baseAtk = isSleighSantaEasy ? 6 : SLEIGH_SANTA_BOSS_SPEC.atk;
+    const baseAtk = isSleighSantaEasy ? 4.5 : SLEIGH_SANTA_BOSS_SPEC.atk;
     const bossSpec = {
       ...SLEIGH_SANTA_BOSS_SPEC,
       hp: baseHp,
@@ -13750,7 +13750,11 @@ function getUnclaimedAdminPosts() {
   const selfVisitorId = getSelfVisitorId();
   const claimedIds = Array.isArray(profile.claimedAdminPostIds) ? profile.claimedAdminPostIds : [];
   return getMergedAdminPosts().filter((post) =>
-    shouldReceiveAdminPost(post, { selfVisitorId, claimedPostIds: claimedIds })
+    shouldReceiveAdminPost(post, {
+      selfVisitorId,
+      selfUsername: profile.username,
+      claimedPostIds: claimedIds,
+    })
   );
 }
 
@@ -14080,13 +14084,61 @@ function insertTextIntoAdminCmd(snippet, { replaceTrailingY = false } = {}) {
   let nextBefore = val.slice(0, start);
   const after = val.slice(end);
   if (replaceTrailingY) {
-    nextBefore = nextBefore.replace(/@y$/i, '');
+    nextBefore = nextBefore.replace(/[@＠][yｙ]$/i, '');
   }
   adminCmdScriptInput.value = `${nextBefore}${snippet}${after}`;
   const cursorPos = nextBefore.length + snippet.length;
   adminCmdScriptInput.focus();
   adminCmdScriptInput.setSelectionRange(cursorPos, cursorPos);
   updateAdminCmdScriptStatus();
+}
+
+function collectKnownExtraPlayerRecords() {
+  const extras = [];
+  if (Array.isArray(allEndlessScores)) {
+    for (const e of allEndlessScores) {
+      if (e && e.visitorId && e.username) {
+        extras.push({
+          visitorId: String(e.visitorId),
+          username: String(e.username),
+          activeNow: false,
+          lastSeenAtMs: Number(e.updatedAtMs) || Number(e.createdAtMs) || 0,
+        });
+      }
+    }
+  }
+  if (Array.isArray(marketListings)) {
+    for (const m of marketListings) {
+      if (m && m.sellerVisitorId && m.sellerName) {
+        extras.push({
+          visitorId: String(m.sellerVisitorId),
+          username: String(m.sellerName),
+          activeNow: false,
+          lastSeenAtMs: Number(m.createdAtMs) || 0,
+        });
+      }
+    }
+  }
+  const mergedPosts = getMergedAdminPosts();
+  for (const p of mergedPosts) {
+    if (p && p.targetVisitorId && p.targetVisitorId !== '*' && p.targetName) {
+      extras.push({
+        visitorId: String(p.targetVisitorId),
+        username: String(p.targetName),
+        activeNow: false,
+        lastSeenAtMs: Number(p.createdAtMs) || 0,
+      });
+    }
+    if (p && p.issuerVisitorId && p.issuerName) {
+      extras.push({
+        visitorId: String(p.issuerVisitorId),
+        username: String(p.issuerName),
+        activeNow: false,
+        lastSeenAtMs: Number(p.createdAtMs) || 0,
+      });
+    }
+  }
+  return extras;
 }
 
 function renderAdminCmdPlayerPicker() {
@@ -14100,6 +14152,7 @@ function renderAdminCmdPlayerPicker() {
     ...split.todayLogins,
     ...(Array.isArray(latestPresenceRecords) ? latestPresenceRecords : []),
     ...(Array.isArray(tradeOnlinePlayers) ? tradeOnlinePlayers : []),
+    ...collectKnownExtraPlayerRecords(),
   ]) {
     if (!r || !r.username) continue;
     if (!mergedMap.has(r.username)) {
@@ -14128,8 +14181,9 @@ function renderAdminCmdPlayerPicker() {
         ? adminCmdScriptInput.selectionStart
         : val.length;
       const before = val.slice(0, pos);
-      const replaceTrailingY = /@y$/i.test(before);
-      insertTextIntoAdminCmd(`@y:${p.username}`, { replaceTrailingY });
+      const replaceTrailingY = /[@＠][yｙ]$/i.test(before);
+      const snippet = /\s/.test(p.username) ? `@y:"${p.username}"` : `@y:${p.username}`;
+      insertTextIntoAdminCmd(snippet, { replaceTrailingY });
       if (adminCmdPlayerPicker) adminCmdPlayerPicker.classList.add('hidden');
     });
     adminCmdPlayerList.appendChild(chip);
@@ -14531,16 +14585,26 @@ async function handleAdminCommandExecute() {
   setAdminCmdFeedback('コマンドを実行中...', false);
 
   try {
+    const isBrowserOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
     let freshPresenceRecords = latestPresenceRecords;
-    try {
-      const snapshot = await fetchPresenceSnapshot();
-      if (snapshot && Array.isArray(snapshot.records)) {
-        applyPresenceSnapshotRecords(snapshot.records);
-        freshPresenceRecords = latestPresenceRecords;
+    if (isBrowserOnline) {
+      try {
+        const snapshot = await fetchPresenceSnapshot();
+        if (snapshot && Array.isArray(snapshot.records)) {
+          applyPresenceSnapshotRecords(snapshot.records);
+          freshPresenceRecords = latestPresenceRecords;
+        }
+      } catch {
+        // Fallback to cached latestPresenceRecords
       }
-    } catch {
-      // Fallback to cached latestPresenceRecords
+      const hasPlayerSelector = parsed.commands.some((c) => c.selector?.selectorType === 'player');
+      if (hasPlayerSelector) {
+        await Promise.allSettled([
+          refreshEndlessLeaderboardFromServer().catch(() => {}),
+        ]);
+      }
     }
+    const extraPlayerRecords = collectKnownExtraPlayerRecords();
 
     const selfVisitorId = getSelfVisitorId();
     const initialActorId = getAdminCommandActorId() || selfVisitorId;
@@ -14598,6 +14662,8 @@ async function handleAdminCommandExecute() {
         selfUsername: profile.username,
         presenceRecords: freshPresenceRecords,
         tradeProfiles: tradeOnlinePlayers,
+        extraPlayers: extraPlayerRecords,
+        allowOfflineNameFallback: cmd.type === 'post',
       });
       if (!targetRes.ok) {
         playErrorSound(profile.volume);
@@ -14690,13 +14756,23 @@ async function handleAdminCommandExecute() {
       .filter((item) => item.needsRemoteBroadcast)
       .map((item) => item.docDraft);
 
+    let remoteBroadcastFailed = false;
     if (remoteDocs.length > 0) {
-      const ensuredActorId = await ensureAdminFirestoreRecord(profile.username);
-      if (!ensuredActorId) {
-        throw new Error('管理者IDの確認に失敗しました。再度認証をお試しください。');
-      }
-      for (const item of remoteDocs) {
-        item.issuerVisitorId = ensuredActorId;
+      if (isBrowserOnline) {
+        try {
+          const ensuredActorId = await ensureAdminFirestoreRecord(profile.username);
+          if (!ensuredActorId) {
+            throw new Error('管理者IDの確認に失敗しました。');
+          }
+          for (const item of remoteDocs) {
+            item.issuerVisitorId = ensuredActorId;
+          }
+          await submitAdminCommandDocs(remoteDocs);
+        } catch {
+          remoteBroadcastFailed = true;
+        }
+      } else {
+        remoteBroadcastFailed = true;
       }
     }
 
@@ -14704,26 +14780,29 @@ async function handleAdminCommandExecute() {
       markAdminCommandExecuted(item.docDraft.commandId);
     }
 
-    if (remoteDocs.length > 0) {
-      await submitAdminCommandDocs(remoteDocs);
-    }
-
+    let postsSavedOfflineOnly = false;
     if (preparedPosts.length > 0) {
       const nowMs = getSyncedNowMs();
-      let ensuredActorId = initialActorId;
-      try {
-        const ensured = await ensureAdminFirestoreRecord(profile.username);
-        if (ensured) ensuredActorId = ensured;
-      } catch {}
+      let ensuredActorId = initialActorId || selfVisitorId || 'offline_operator';
+      if (isBrowserOnline) {
+        try {
+          const ensured = await ensureAdminFirestoreRecord(profile.username);
+          if (ensured) ensuredActorId = ensured;
+        } catch {}
+      }
       const finalizedPosts = preparedPosts.map((p) => ({
         ...p,
         issuerVisitorId: ensuredActorId,
         createdAtMs: nowMs,
       }));
-      try {
-        await submitAdminPostDocs(finalizedPosts);
-      } catch {
-        // Fallback to localStorage so operator still sees and edits locally if offline
+      if (isBrowserOnline) {
+        try {
+          await submitAdminPostDocs(finalizedPosts);
+        } catch {
+          postsSavedOfflineOnly = true;
+        }
+      } else {
+        postsSavedOfflineOnly = true;
       }
       const normalized = finalizedPosts.map((p) => normalizeAdminPostDoc(p.postId, p));
       localAdminPosts = [...normalized, ...localAdminPosts].slice(0, 100);
@@ -14756,7 +14835,11 @@ async function handleAdminCommandExecute() {
     playSaveSound(profile.volume);
     const totalExec = preparedItems.length + preparedPosts.length + removedEndlessCount;
     if (totalExec > 0) {
-      setAdminCmdFeedback(`${totalExec}件のコマンドを実行しました。`, false);
+      const notes = [];
+      if (postsSavedOfflineOnly) notes.push('ポストはオフラインのため端末に保存');
+      if (remoteBroadcastFailed) notes.push('他プレイヤー送信失敗・自分のみ反映');
+      const suffix = notes.length > 0 ? `（${notes.join('／')}）` : '';
+      setAdminCmdFeedback(`${totalExec}件のコマンドを実行しました。${suffix}`, false);
     } else if (hadOperatorTag) {
       setAdminCmdFeedback(
         isOperatorMode
@@ -14824,7 +14907,7 @@ if (adminCmdScriptInput) {
       ? adminCmdScriptInput.selectionStart
       : adminCmdScriptInput.value.length;
     const beforeCursor = adminCmdScriptInput.value.slice(0, pos);
-    if (/@y$/i.test(beforeCursor) && adminCmdPlayerPicker) {
+    if (/[@＠][yｙ]$/i.test(beforeCursor) && adminCmdPlayerPicker) {
       renderAdminCmdPlayerPicker();
       adminCmdPlayerPicker.classList.remove('hidden');
     }
