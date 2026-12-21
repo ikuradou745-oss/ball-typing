@@ -44,6 +44,12 @@ export const RARITY_STYLES = {
     tier: 7,
     isUnique: true,
   },
+  admin: {
+    label: 'アドミン',
+    cardBg: 'linear-gradient(135deg, #EF4444 0%, #2563EB 52%, #EC4899 100%)',
+    tier: 8,
+    isAdmin: true,
+  },
 };
 
 function createSpongeBallSvg() {
@@ -1810,6 +1816,117 @@ export const BALL_CATALOG = {
     ability: '3ターンに一度グリッチ攻撃を仕掛け、敵をバグ状態にする（見た目がバグり、攻撃力25%低下・受けるダメージ25%増加）。死亡時、敵1体をコピーし、最大HP10%・攻撃力半分で味方に追加する。',
     svg: createGlitchBallSvg(),
   },
+  honey_ball: {
+    id: 'honey_ball',
+    name: 'ハチミツボール',
+    rarity: 'super_rare',
+    displaySlotRarity: 'super_rare',
+    creatorTag: '管理者：くろこう',
+    level: 1,
+    hp: 20,
+    atk: 3.2,
+    attributes: ['Adminこたろクレート', 'ハチミツ蓄積(MAX9)', '9蓄積で2Tに1回行動'],
+    piercing: false,
+    isPhysical: true,
+    excludeFromVs: true,
+    adminCrateExclusive: true,
+    abilityTitle: '特殊能力（スーパーレア・Adminこたろクレート）',
+    ability: '攻撃毎にハチミツが1ずつ蓄積される（最大9）。3で攻撃力75%、6で攻撃力65%＆受けるダメージ+20%、9で攻撃力50%＆受けるダメージ+40%になり、2ターンに一度しか動けなくなる。',
+    svg: createHoneyBallSvg(),
+  },
+  black_ore_ball: {
+    id: 'black_ore_ball',
+    name: '黒鉱ボール',
+    rarity: 'admin',
+    displaySlotRarity: 'godly',
+    creatorTag: '管理者：くろこう',
+    level: 1,
+    hp: 45,
+    atk: 4.5,
+    attributes: ['アドミン', '7Tつるはし欠け(最大半分)', '黒鉱時止め(1試合1回)'],
+    piercing: false,
+    isPhysical: true,
+    excludeFromVs: true,
+    adminOnly: true,
+    adminCrateExclusive: true,
+    abilityTitle: '特殊能力（アドミン・Adminこたろクレート）',
+    ability: '7ターンに一度つるはしを取り出しボールの一部を欠けさせる（最大半分＝2回まで）。欠けるたびにHPと攻撃力が元の25%減る。さらに生存中（控えでも可）試合に1度だけ「黒鉱時止め」を発動でき、モノクロ暗転で1ターン完全に敵を止める。',
+    svg: createBlackOreBallSvg(0),
+  },
+  lamb_meat_ball: {
+    id: 'lamb_meat_ball',
+    name: 'ラム肉ボール',
+    rarity: 'super_rare',
+    displaySlotRarity: 'super_rare',
+    creatorTag: '管理者：らも',
+    level: 1,
+    hp: 36,
+    atk: 2.6,
+    attributes: ['Adminらもクレート', 'HP半分以下で焼かれて死亡', '味方最大HP+10%'],
+    piercing: false,
+    isPhysical: true,
+    excludeFromVs: true,
+    adminCrateExclusive: true,
+    abilityTitle: '特殊能力（スーパーレア・Adminらもクレート）',
+    ability: 'HPが半分以下になると焼かれて死亡し、他の生きている味方ボールの最大HPを10%増加させる（増加分も回復）。',
+    svg: createLambMeatBallSvg(),
+  },
+  admin_ramo_ball: {
+    id: 'admin_ramo_ball',
+    name: 'アドミンらもボール',
+    rarity: 'admin',
+    displaySlotRarity: 'godly',
+    creatorTag: '管理者：らも',
+    level: 1,
+    hp: 99,
+    atk: 6.7,
+    attributes: ['アドミン', '4Tハッカーツール(2回2倍/3回3倍)', '死亡時 敵を混乱乗っ取り'],
+    piercing: false,
+    isPhysical: false,
+    excludeFromVs: true,
+    adminOnly: true,
+    adminCrateExclusive: true,
+    abilityTitle: '特殊能力（アドミン・Adminらもクレート）',
+    ability: '4ターンに一度ハッカーツールを取り出し敵をバグ状態にする。同じ敵に2回目のハッカーツールが当たるとバグ効果が2倍になり、3回目以降は攻撃力の3倍ダメージを与える。死亡時に敵ボールを乗っ取り、2ターンに1度自傷する「混乱」状態にする。',
+    svg: createAdminRamoBallSvg(),
+  },
+  moyomoto_cube: {
+    id: 'moyomoto_cube',
+    name: 'もょもとキューブ',
+    rarity: 'super_rare',
+    displaySlotRarity: 'super_rare',
+    creatorTag: '管理者：Rioto',
+    level: 1,
+    hp: 35,
+    atk: 0.5,
+    attributes: ['Adminドラゴンクレート', '四角い黒キューブ', '与/被ダメ0.5刻み'],
+    piercing: false,
+    isPhysical: true,
+    excludeFromVs: true,
+    adminCrateExclusive: true,
+    abilityTitle: '特殊能力（スーパーレア・Adminドラゴンクレート）',
+    ability: '丸ではなく真っ黒な四角いキューブ。受けるダメージも与えるダメージも0.5刻み（例: 0.5 / 1.0 / 1.5 …）に丸められる。',
+    svg: createMoyomotoCubeSvg(),
+  },
+  rio_dark_ball: {
+    id: 'rio_dark_ball',
+    name: 'リオ・ダークボール',
+    rarity: 'admin',
+    displaySlotRarity: 'godly',
+    creatorTag: '管理者：Rioto',
+    level: 1,
+    hp: 50,
+    atk: 4.5,
+    attributes: ['アドミン', '状態異常1T解除', '毎ターン与ダメ33%吸収'],
+    piercing: false,
+    isPhysical: true,
+    excludeFromVs: true,
+    adminOnly: true,
+    adminCrateExclusive: true,
+    abilityTitle: '特殊能力（アドミン・Adminドラゴンクレート）',
+    ability: 'あらゆる状態異常を1ターンで解除する。さらに毎ターン攻撃時、与えたダメージの33%をHPとして吸収回復する。',
+    svg: createRioDarkBallSvg(),
+  },
 };
 
 export const EVO_TITAN_RAID_MINION_SVG = `
@@ -1916,7 +2033,7 @@ export function getCatalogBallsByRarity(rarity) {
 }
 
 export function getVsCatalogBallsByRarity(rarity) {
-  if (!rarity || rarity === 'unique' || rarity === 'mythic' || rarity === 'godly') return [];
+  if (!rarity || rarity === 'unique' || rarity === 'mythic' || rarity === 'godly' || rarity === 'admin') return [];
   return Object.values(BALL_CATALOG).filter(
     (ball) =>
       ball &&
@@ -1924,6 +2041,7 @@ export function getVsCatalogBallsByRarity(rarity) {
       ball.rarity !== 'unique' &&
       ball.rarity !== 'mythic' &&
       ball.rarity !== 'godly' &&
+      ball.rarity !== 'admin' &&
       !ball.excludeFromVs &&
       !ball.adminOnly
   );
@@ -1998,9 +2116,187 @@ const CRATE_SVGS = Object.freeze({
       <circle cx="32" cy="14" r="3.4" fill="#EF4444" stroke="#FFFFFF" stroke-width="1.8" />
     </svg>
   `.trim(),
+  admin_kotaro_crate: `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="adminKotaroCrateBg" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#1E1B4B" />
+          <stop offset="50%" stop-color="#F59E0B" />
+          <stop offset="100%" stop-color="#0F172A" />
+        </linearGradient>
+      </defs>
+      <rect x="10" y="20" width="44" height="36" rx="5" fill="url(#adminKotaroCrateBg)" stroke="#EC4899" stroke-width="3" />
+      <rect x="7" y="14" width="50" height="10" rx="4" fill="#18181B" stroke="#3B82F6" stroke-width="3" />
+      <rect x="27" y="14" width="10" height="42" fill="#EF4444" stroke="#000000" stroke-width="2" />
+      <rect x="10" y="34" width="44" height="9" fill="#3B82F6" stroke="#000000" stroke-width="2" />
+      <path d="M32 14 Q20 2 22 14 Q27 16 32 14 Z" fill="#EC4899" stroke="#000000" stroke-width="2.2" stroke-linejoin="round" />
+      <path d="M32 14 Q44 2 42 14 Q37 16 32 14 Z" fill="#38BDF8" stroke="#000000" stroke-width="2.2" stroke-linejoin="round" />
+      <polygon points="32,26 37,33 32,40 27,33" fill="#FDE047" stroke="#000000" stroke-width="2" />
+    </svg>
+  `.trim(),
+  admin_ramo_crate: `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="adminRamoCrateBg" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#EF4444" />
+          <stop offset="52%" stop-color="#2563EB" />
+          <stop offset="100%" stop-color="#EC4899" />
+        </linearGradient>
+      </defs>
+      <rect x="10" y="20" width="44" height="36" rx="5" fill="url(#adminRamoCrateBg)" stroke="#000000" stroke-width="3.2" />
+      <rect x="7" y="14" width="50" height="10" rx="4" fill="#0F172A" stroke="#EC4899" stroke-width="3" />
+      <rect x="27" y="14" width="10" height="42" fill="#0F172A" stroke="#38BDF8" stroke-width="2" />
+      <rect x="10" y="34" width="44" height="9" fill="#0F172A" stroke="#F43F5E" stroke-width="2" />
+      <path d="M32 14 Q20 2 22 14 Q27 16 32 14 Z" fill="#EF4444" stroke="#000000" stroke-width="2.2" stroke-linejoin="round" />
+      <path d="M32 14 Q44 2 42 14 Q37 16 32 14 Z" fill="#3B82F6" stroke="#000000" stroke-width="2.2" stroke-linejoin="round" />
+      <rect x="22" y="29" width="20" height="5" rx="2" fill="#22D3EE" opacity="0.9" />
+      <rect x="26" y="39" width="16" height="4" rx="2" fill="#F472B6" opacity="0.9" />
+    </svg>
+  `.trim(),
+  admin_dragon_crate: `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="adminDragonCrateBg" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#09090B" />
+          <stop offset="55%" stop-color="#1E1B4B" />
+          <stop offset="100%" stop-color="#4C0519" />
+        </linearGradient>
+      </defs>
+      <rect x="10" y="20" width="44" height="36" rx="5" fill="url(#adminDragonCrateBg)" stroke="#EF4444" stroke-width="3" />
+      <rect x="7" y="14" width="50" height="10" rx="4" fill="#09090B" stroke="#2563EB" stroke-width="3" />
+      <rect x="27" y="14" width="10" height="42" fill="#EC4899" stroke="#000000" stroke-width="2" />
+      <rect x="10" y="34" width="44" height="9" fill="#EF4444" stroke="#000000" stroke-width="2" />
+      <polygon points="18,14 23,3 28,14" fill="#EF4444" stroke="#000000" stroke-width="2" stroke-linejoin="round" />
+      <polygon points="36,14 41,3 46,14" fill="#2563EB" stroke="#000000" stroke-width="2" stroke-linejoin="round" />
+      <circle cx="32" cy="14" r="3.6" fill="#EC4899" stroke="#FFFFFF" stroke-width="1.6" />
+    </svg>
+  `.trim(),
 });
 
 export function getCrateSvg(crateId = 'christmas_crate') {
   return CRATE_SVGS[crateId] || CRATE_SVGS.christmas_crate;
+}
+
+function createHoneyBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="honeyBallBody" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#FEF08A" />
+          <stop offset="48%" stop-color="#F59E0B" />
+          <stop offset="100%" stop-color="#B45309" />
+        </linearGradient>
+      </defs>
+      <circle cx="32" cy="32" r="27" fill="url(#honeyBallBody)" stroke="#000000" stroke-width="4" />
+      <path d="M12 20 Q18 32 22 25 Q26 19 30 34 Q33 42 37 29 Q41 20 45 27 Q49 34 53 20 A27 27 0 0 0 12 20 Z" fill="#FDE047" stroke="#78350F" stroke-width="1.8" />
+      <circle cx="22" cy="38" r="2.8" fill="#FEF9C3" opacity="0.7" />
+      <circle cx="42" cy="41" r="3.5" fill="#78350F" opacity="0.32" />
+      <ellipse cx="22" cy="14.5" rx="7" ry="3.2" transform="rotate(-24 22 14.5)" fill="#FFFFFF" opacity="0.82" />
+      <circle cx="24" cy="31" r="2.6" fill="#18181B" />
+      <circle cx="40" cy="31" r="2.6" fill="#18181B" />
+      <path d="M27 38 Q32 42 37 38" fill="none" stroke="#451A03" stroke-width="2.4" stroke-linecap="round" />
+    </svg>
+  `.trim();
+}
+
+export function createBlackOreBallSvg(chips = 0) {
+  const c = Math.max(0, Math.min(2, Math.floor(Number(chips) || 0)));
+  const bodyPath =
+    c === 0
+      ? '<circle cx="32" cy="32" r="27" fill="url(#blackOreBody)" stroke="#000000" stroke-width="4" />'
+      : c === 1
+        ? '<path d="M32 5 A27 27 0 1 0 54 47 L42 40 L46 28 L35 20 L38 6 Z" fill="url(#blackOreBody)" stroke="#000000" stroke-width="4" stroke-linejoin="round" />'
+        : '<path d="M32 5 A27 27 0 0 0 32 59 L32 46 L26 39 L34 31 L27 22 L32 14 Z" fill="url(#blackOreBody)" stroke="#000000" stroke-width="4" stroke-linejoin="round" />';
+  const extraCrack =
+    c > 0
+      ? `<path d="${c === 1 ? 'M35 20 L28 29 L33 38' : 'M26 39 L18 44'}" fill="none" stroke="#EC4899" stroke-width="2.4" stroke-linecap="round" />`
+      : '';
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg black-ore-svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="blackOreBody" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#1E1B4B" />
+          <stop offset="50%" stop-color="#09090B" />
+          <stop offset="100%" stop-color="#3F0A2B" />
+        </linearGradient>
+      </defs>
+      ${bodyPath}
+      <path d="M13 24 L24 18 L28 30 L17 36 Z" fill="#EF4444" opacity="0.88" stroke="#000000" stroke-width="1.6" />
+      <path d="M17 41 L26 39 L29 50 L20 52 Z" fill="#2563EB" opacity="0.92" stroke="#000000" stroke-width="1.6" />
+      ${c < 2 ? '<path d="M37 16 L47 21 L44 33 L35 28 Z" fill="#EC4899" opacity="0.9" stroke="#000000" stroke-width="1.6" />' : ''}
+      ${c === 0 ? '<path d="M38 38 L50 35 L46 49 L35 47 Z" fill="#38BDF8" opacity="0.88" stroke="#000000" stroke-width="1.6" />' : ''}
+      ${extraCrack}
+      <ellipse cx="21" cy="14" rx="5.8" ry="2.6" transform="rotate(-24 21 14)" fill="#F9A8D4" opacity="0.6" />
+    </svg>
+  `.trim();
+}
+
+function createLambMeatBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <rect x="43" y="10" width="12" height="10" rx="4" transform="rotate(35 49 15)" fill="#FEF3C7" stroke="#000000" stroke-width="3" />
+      <circle cx="30" cy="34" r="25" fill="#BE123C" stroke="#000000" stroke-width="4" />
+      <circle cx="30" cy="34" r="19" fill="#FB7185" stroke="#FFF1F2" stroke-width="2.4" />
+      <path d="M18 28 Q26 22 36 28 Q41 34 34 42 Q24 46 18 39 Z" fill="#E11D48" opacity="0.85" />
+      <path d="M22 25 Q30 33 25 43" fill="none" stroke="#FFF1F2" stroke-width="2.6" stroke-linecap="round" opacity="0.85" />
+      <path d="M34 24 Q39 32 36 42" fill="none" stroke="#FFF1F2" stroke-width="2.2" stroke-linecap="round" opacity="0.8" />
+      <circle cx="24" cy="31" r="2.2" fill="#18181B" />
+      <circle cx="35" cy="31" r="2.2" fill="#18181B" />
+    </svg>
+  `.trim();
+}
+
+function createAdminRamoBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="adminRamoBody" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#EF4444" />
+          <stop offset="50%" stop-color="#2563EB" />
+          <stop offset="100%" stop-color="#EC4899" />
+        </linearGradient>
+      </defs>
+      <circle cx="32" cy="32" r="27" fill="url(#adminRamoBody)" stroke="#000000" stroke-width="4" />
+      <rect x="7" y="19" width="22" height="5" fill="#F43F5E" opacity="0.85" />
+      <rect x="35" y="42" width="21" height="5" fill="#38BDF8" opacity="0.85" />
+      <rect x="13" y="25" width="38" height="14" rx="5" fill="#09090B" stroke="#F472B6" stroke-width="2.4" />
+      <rect x="19" y="29" width="8" height="5" rx="1" fill="#22D3EE" />
+      <rect x="37" y="29" width="8" height="5" rx="1" fill="#F43F5E" />
+      <path d="M22 46 L27 50 L32 45 L37 50 L42 46" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+      <polygon points="22,12 27,4 32,10 37,4 42,12" fill="#FDE047" stroke="#000000" stroke-width="2.2" stroke-linejoin="round" />
+    </svg>
+  `.trim();
+}
+
+function createMoyomotoCubeSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg moyomoto-cube-svg" aria-hidden="true">
+      <rect x="9" y="9" width="46" height="46" rx="3" fill="#050505" stroke="#27272A" stroke-width="3.6" />
+      <rect x="14" y="14" width="36" height="36" rx="2" fill="#000000" stroke="#18181B" stroke-width="1.5" />
+      <rect x="15" y="15" width="12" height="4" rx="1" fill="#3F3F46" opacity="0.38" />
+    </svg>
+  `.trim();
+}
+
+function createRioDarkBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="rioDarkRing" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#EF4444" />
+          <stop offset="50%" stop-color="#2563EB" />
+          <stop offset="100%" stop-color="#EC4899" />
+        </linearGradient>
+      </defs>
+      <circle cx="32" cy="32" r="28" fill="url(#rioDarkRing)" stroke="#000000" stroke-width="3" />
+      <circle cx="32" cy="32" r="22" fill="#09090B" stroke="#000000" stroke-width="2.8" />
+      <path d="M16 26 Q32 14 48 26" fill="none" stroke="#EC4899" stroke-width="2.4" stroke-linecap="round" opacity="0.85" />
+      <polygon points="18,32 28,28 26,35" fill="#EF4444" />
+      <polygon points="46,32 36,28 38,35" fill="#38BDF8" />
+      <path d="M23 44 Q32 49 41 44" fill="none" stroke="#F472B6" stroke-width="2.2" stroke-linecap="round" />
+      <polygon points="27,45 29,50 31,45" fill="#FFFFFF" />
+      <polygon points="33,45 35,50 37,45" fill="#FFFFFF" />
+    </svg>
+  `.trim();
 }
 

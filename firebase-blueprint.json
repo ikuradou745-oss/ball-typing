@@ -360,7 +360,7 @@
         "type": {
           "type": "string",
           "description": "Executable command type.",
-          "enum": ["giveball", "title", "remove", "givecoin", "ban"]
+          "enum": ["giveball", "title", "remove", "givecoin", "ban", "giftadmincrate"]
         },
         "selectorType": {
           "type": "string",
@@ -381,24 +381,24 @@
         },
         "ballId": {
           "type": "string",
-          "description": "Catalog ball ID for /giveball (empty for /title).",
+          "description": "Catalog ball ID for /giveball or crate ID for /giftadmincrate (empty for /title).",
           "maxLength": 64
         },
         "ballName": {
           "type": "string",
-          "description": "Catalog Japanese ball name for /giveball (empty for /title).",
+          "description": "Catalog Japanese ball name for /giveball or crate name for /giftadmincrate (empty for /title).",
           "maxLength": 40
         },
         "titleText": {
           "type": "string",
-          "description": "Title banner text for /title (empty for /giveball).",
+          "description": "Title banner text for /title (empty for /giveball and /giftadmincrate).",
           "maxLength": 120
         },
         "durationSec": {
           "type": "integer",
-          "description": "Banner display duration in seconds (1-15 for /title, 0 for /giveball).",
+          "description": "Banner display duration (1-15 for /title), crate quantity (1-9999 for /giftadmincrate), coin/ban value, or 0 for /giveball.",
           "minimum": 0,
-          "maximum": 15
+          "maximum": 100000000
         },
         "issuerVisitorId": {
           "type": "string",

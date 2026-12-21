@@ -203,6 +203,7 @@ let lastPresenceWriteAtMs = 0;
 let lastWrittenPresenceSignature = '';
 let knownAdminAuthenticated = false;
 let knownAdminVisitorId = '';
+const knownAdminExistsInFirestore = new Set();
 let detectedBackendMode = isKnownStaticOrigin() ? 'static' : 'unknown'; // 'unknown' | 'server' | 'static'
 let staticAttemptState = { count: 0, lockUntil: 0 };
 
@@ -512,20 +513,52 @@ export async function ensureFirebase() {
   return initPromise;
 }
 
-async function syncStaticAdminToFirestore(presenceId, username, verified) {
+async function syncStaticAdminToFirestore(
+  presenceId,
+  username,
+  verified,
+  { throwOnError = false } = {}
+) {
+  const cleanId = sanitizeCommandTokenId(presenceId);
+  if (!cleanId) {
+    if (throwOnError) {
+      throw new Error('管理者IDの取得に失敗しました。');
+    }
+    return false;
+  }
   try {
     const { db } = await ensureFirebase();
     const cleanName = sanitizePresenceUsername(username);
+    const adminRef = doc(db, 'admins', cleanId);
+
+    if (knownAdminExistsInFirestore.has(cleanId)) {
+      try {
+        await updateDoc(adminRef, {
+          username: cleanName,
+          verified: Boolean(verified),
+          updatedAt: serverTimestamp(),
+        });
+        return true;
+      } catch (err) {
+        const code = String(err?.code || '');
+        if (!code.includes('not-found')) {
+          throw err;
+        }
+        knownAdminExistsInFirestore.delete(cleanId);
+      }
+    }
+
     const adminsSnap = await getDocs(
       query(collection(db, 'admins'), where('serverAuth', '==', FIRESTORE_SERVER_AUTH))
     );
     let existsInFirestore = false;
     adminsSnap.forEach((docSnap) => {
-      if (docSnap.id === presenceId) {
+      knownAdminExistsInFirestore.add(docSnap.id);
+      if (docSnap.id === cleanId) {
         existsInFirestore = true;
       }
     });
-    const adminRef = doc(db, 'admins', presenceId);
+
     if (existsInFirestore) {
       await updateDoc(adminRef, {
         username: cleanName,
@@ -534,16 +567,21 @@ async function syncStaticAdminToFirestore(presenceId, username, verified) {
       });
     } else if (verified) {
       await setDoc(adminRef, {
-        visitorId: presenceId,
+        visitorId: cleanId,
         username: cleanName,
         verified: true,
         serverAuth: FIRESTORE_SERVER_AUTH,
         verifiedAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+      knownAdminExistsInFirestore.add(cleanId);
     }
-  } catch {
-    // Ignore transient Firestore error on static host
+    return true;
+  } catch (err) {
+    if (throwOnError) {
+      throw err;
+    }
+    return false;
   }
 }
 
@@ -684,7 +722,9 @@ export async function logoutAdminSession() {
 export async function ensureAdminFirestoreRecord(username = '') {
   const actorId = getAdminCommandActorId();
   if (!actorId) return '';
-  await syncStaticAdminToFirestore(actorId, username || knownPresenceUsernameFallback(), true);
+  await syncStaticAdminToFirestore(actorId, username || knownPresenceUsernameFallback(), true, {
+    throwOnError: true,
+  });
   return actorId;
 }
 
@@ -751,7 +791,7 @@ export async function submitAdminPostDocs(posts) {
   if (list.length === 0) return [];
   const { db } = await ensureFirebase();
   const actorId = getAdminCommandActorId();
-  const resolvedChannel = knownAdminChannel || FIRESTORE_ADMIN_CHANNEL;
+  const resolvedChannel = readStorageKey(ADMIN_CHANNEL_STORAGE) || FIRESTORE_ADMIN_CHANNEL;
   const writtenIds = [];
 
   for (const raw of list) {
@@ -798,7 +838,7 @@ export async function subscribeAdminPosts(onPosts, onError) {
     const postsQuery = query(
       collection(db, 'adminPosts'),
       where('postScope', '==', POST_SCOPE),
-      limit(100)
+      limit(250)
     );
     return onSnapshot(
       postsQuery,
@@ -834,11 +874,13 @@ export async function updateAdminPostMessage(postId, message) {
     throw new Error(`メッセージは${POST_MESSAGE_MAX}文字以内で入力してください。`);
   }
   const actorId = getAdminCommandActorId();
-  if (!actorId || !knownAdminAuthenticated) {
+  if (!actorId || !(knownAdminAuthenticated || isStaticAdminClientActive())) {
     throw new Error('メッセージ編集には管理者認証が必要です。');
   }
   const { db } = await ensureFirebase();
-  await syncStaticAdminToFirestore(actorId, knownPresenceUsernameFallback(), true);
+  await syncStaticAdminToFirestore(actorId, knownPresenceUsernameFallback(), true, {
+    throwOnError: true,
+  });
   await updateDoc(doc(db, 'adminPosts', cleanPostId), {
     message: cleanMessage,
     updatedAt: serverTimestamp(),

@@ -278,7 +278,7 @@ service cloud.firestore {
         data.keys().hasOnly(['commandId', 'type', 'selectorType', 'targetVisitorId', 'targetName', 'ballId', 'ballName', 'titleText', 'durationSec', 'issuerVisitorId', 'issuerName', 'commandScope', 'adminChannel', 'serverAuth', 'createdAt']) &&
         isValidId(data.commandId) &&
         data.commandId == commandId &&
-        data.type in ['giveball', 'title', 'remove', 'givecoin', 'ban'] &&
+        data.type in ['giveball', 'title', 'remove', 'givecoin', 'ban', 'giftadmincrate'] &&
         data.selectorType in ['self', 'all', 'player'] &&
         ((data.targetVisitorId == '*' && data.selectorType == 'all') ||
           (isValidId(data.targetVisitorId) && data.selectorType != 'all')) &&
@@ -299,6 +299,12 @@ service cloud.firestore {
           data.ballName.size() >= 1 &&
           data.titleText.size() == 0 &&
           data.durationSec == 0) ||
+         (data.type == 'giftadmincrate' &&
+          data.ballId in ['admin_kotaro_crate', 'admin_ramo_crate', 'admin_dragon_crate'] &&
+          data.ballName.size() >= 1 &&
+          data.titleText.size() == 0 &&
+          data.durationSec >= 1 &&
+          data.durationSec <= 9999) ||
          ((data.type == 'givecoin' || data.type == 'ban') &&
           data.titleText.size() >= 1 &&
           data.durationSec >= 0 &&

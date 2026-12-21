@@ -11,6 +11,30 @@
     "updatedAtMs": 1797635226520,
     "existsInFirestore": true
   },
+  "2026-12-21-17": {
+    "hourKey": "2026-12-21-17",
+    "bossId": "titan_raid_ball",
+    "maxHp": 5000,
+    "hp": 4447,
+    "status": "active",
+    "totalDamageDealt": 553,
+    "clearedAtMs": 0,
+    "raidScope": "public_raid",
+    "updatedAtMs": 1797842075215,
+    "existsInFirestore": true
+  },
+  "2026-12-21-07": {
+    "hourKey": "2026-12-21-07",
+    "bossId": "titan_raid_ball",
+    "maxHp": 5000,
+    "hp": 0,
+    "status": "cleared",
+    "totalDamageDealt": 5000,
+    "clearedAtMs": 1797804684191,
+    "raidScope": "public_raid",
+    "updatedAtMs": 1797804685102,
+    "existsInFirestore": true
+  },
   "2026-12-19-18": {
     "hourKey": "2026-12-19-18",
     "bossId": "titan_raid_ball",
@@ -59,6 +83,18 @@
     "updatedAtMs": 1797684482203,
     "existsInFirestore": true
   },
+  "2026-12-21-06": {
+    "hourKey": "2026-12-21-06",
+    "bossId": "titan_raid_ball",
+    "maxHp": 5000,
+    "hp": 0,
+    "status": "cleared",
+    "totalDamageDealt": 5000,
+    "clearedAtMs": 1797803674434,
+    "raidScope": "public_raid",
+    "updatedAtMs": 1797803675337,
+    "existsInFirestore": true
+  },
   "2026-12-18-22": {
     "hourKey": "2026-12-18-22",
     "bossId": "titan_raid_ball",
@@ -93,6 +129,30 @@
     "clearedAtMs": 0,
     "raidScope": "public_raid",
     "updatedAtMs": 1797640580633,
+    "existsInFirestore": true
+  },
+  "2026-12-21-16": {
+    "hourKey": "2026-12-21-16",
+    "bossId": "titan_raid_ball",
+    "maxHp": 5000,
+    "hp": 4936,
+    "status": "active",
+    "totalDamageDealt": 64,
+    "clearedAtMs": 0,
+    "raidScope": "public_raid",
+    "updatedAtMs": 1797839946761,
+    "existsInFirestore": true
+  },
+  "2026-12-21-08": {
+    "hourKey": "2026-12-21-08",
+    "bossId": "titan_raid_ball",
+    "maxHp": 5000,
+    "hp": 0,
+    "status": "cleared",
+    "totalDamageDealt": 5000,
+    "clearedAtMs": 1797809173384,
+    "raidScope": "public_raid",
+    "updatedAtMs": 1797809173704,
     "existsInFirestore": true
   },
   "2026-12-18-20": {

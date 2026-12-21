@@ -294,8 +294,11 @@ test('super_rare rarity follows rare in yellow-green and registers red_laser_bal
   const superRares = getCatalogBallsByRarity('super_rare').map((b) => b.id).sort();
   assert.deepEqual(superRares, [
     'axe_ball',
+    'honey_ball',
     'icicle_ball',
+    'lamb_meat_ball',
     'magician_ball',
+    'moyomoto_cube',
     'one_shot_ball',
     'raid_laser_ball',
     'raid_magician_ball',

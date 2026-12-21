@@ -59,6 +59,16 @@
     "updatedAtMs": 1796994450067,
     "existsInFirestore": true
   },
+  "2026-12-19_c998a707cfd3844b139c0097": {
+    "id": "2026-12-19_c998a707cfd3844b139c0097",
+    "weekId": "2026-12-19",
+    "visitorId": "c998a707cfd3844b139c0097",
+    "username": "ピカごり @ゆっけ",
+    "bestWave": 6,
+    "boardScope": "public_endless",
+    "updatedAtMs": 1797840254225,
+    "existsInFirestore": true
+  },
   "2026-12-12_66b3d357dd201be6150eb987": {
     "id": "2026-12-12_66b3d357dd201be6150eb987",
     "weekId": "2026-12-12",
@@ -89,6 +99,16 @@
     "updatedAtMs": 1796777621766,
     "existsInFirestore": true
   },
+  "2026-12-19_69c601db4b6b8cc7d10e6a8c": {
+    "id": "2026-12-19_69c601db4b6b8cc7d10e6a8c",
+    "weekId": "2026-12-19",
+    "visitorId": "69c601db4b6b8cc7d10e6a8c",
+    "username": "Rioto_管理者",
+    "bestWave": 30,
+    "boardScope": "public_endless",
+    "updatedAtMs": 1797839598087,
+    "existsInFirestore": true
+  },
   "2026-12-19_ab8c1c0ccdab1b227bc5910b": {
     "id": "2026-12-19_ab8c1c0ccdab1b227bc5910b",
     "weekId": "2026-12-19",
@@ -97,6 +117,16 @@
     "bestWave": 55,
     "boardScope": "public_endless",
     "updatedAtMs": 1797637653632,
+    "existsInFirestore": true
+  },
+  "2026-12-19_d7ba9b2940e2a1d4873058e4": {
+    "id": "2026-12-19_d7ba9b2940e2a1d4873058e4",
+    "weekId": "2026-12-19",
+    "visitorId": "d7ba9b2940e2a1d4873058e4",
+    "username": "つと",
+    "bestWave": 1,
+    "boardScope": "public_endless",
+    "updatedAtMs": 1797809375553,
     "existsInFirestore": true
   },
   "2026-12-19_801ebf0c47d97ab8fddc32a5": {

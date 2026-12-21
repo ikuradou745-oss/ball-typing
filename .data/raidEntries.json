@@ -1,4 +1,17 @@
 {
+  "2026-12-21-17_69c601db4b6b8cc7d10e6a8c": {
+    "id": "2026-12-21-17_69c601db4b6b8cc7d10e6a8c",
+    "entryId": "2026-12-21-17_69c601db4b6b8cc7d10e6a8c",
+    "hourKey": "2026-12-21-17",
+    "visitorId": "69c601db4b6b8cc7d10e6a8c",
+    "username": "Rioto_管理者",
+    "isAdminVerified": true,
+    "damage": 224,
+    "claimed": false,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1797840691609,
+    "existsInFirestore": true
+  },
   "2026-12-20-17_801ebf0c47d97ab8fddc32a5": {
     "id": "2026-12-20-17_801ebf0c47d97ab8fddc32a5",
     "entryId": "2026-12-20-17_801ebf0c47d97ab8fddc32a5",
@@ -38,6 +51,19 @@
     "updatedAtMs": 1797684482203,
     "existsInFirestore": true
   },
+  "2026-12-21-17_c998a707cfd3844b139c0097": {
+    "id": "2026-12-21-17_c998a707cfd3844b139c0097",
+    "entryId": "2026-12-21-17_c998a707cfd3844b139c0097",
+    "hourKey": "2026-12-21-17",
+    "visitorId": "c998a707cfd3844b139c0097",
+    "username": "ピカごり @ゆっけ",
+    "isAdminVerified": false,
+    "damage": 329,
+    "claimed": false,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1797842075215,
+    "existsInFirestore": true
+  },
   "2026-12-19-17_4397f32f0ccfbf8b5f1cac80": {
     "id": "2026-12-19-17_4397f32f0ccfbf8b5f1cac80",
     "entryId": "2026-12-19-17_4397f32f0ccfbf8b5f1cac80",
@@ -75,6 +101,32 @@
     "claimed": false,
     "raidScope": "public_raid_entry",
     "updatedAtMs": 1797640580633,
+    "existsInFirestore": true
+  },
+  "2026-12-21-08_4397f32f0ccfbf8b5f1cac80": {
+    "id": "2026-12-21-08_4397f32f0ccfbf8b5f1cac80",
+    "entryId": "2026-12-21-08_4397f32f0ccfbf8b5f1cac80",
+    "hourKey": "2026-12-21-08",
+    "visitorId": "4397f32f0ccfbf8b5f1cac80",
+    "username": "Hiroki-38579",
+    "isAdminVerified": false,
+    "damage": 3749,
+    "claimed": true,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1797809192878,
+    "existsInFirestore": true
+  },
+  "2026-12-21-06_4397f32f0ccfbf8b5f1cac80": {
+    "id": "2026-12-21-06_4397f32f0ccfbf8b5f1cac80",
+    "entryId": "2026-12-21-06_4397f32f0ccfbf8b5f1cac80",
+    "hourKey": "2026-12-21-06",
+    "visitorId": "4397f32f0ccfbf8b5f1cac80",
+    "username": "Hiroki-38579",
+    "isAdminVerified": false,
+    "damage": 5000,
+    "claimed": true,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1797803681286,
     "existsInFirestore": true
   },
   "2026-12-19-19_4397f32f0ccfbf8b5f1cac80": {
@@ -202,9 +254,9 @@
     "username": "Rioto_管理者",
     "isAdminVerified": true,
     "damage": 51,
-    "claimed": false,
+    "claimed": true,
     "raidScope": "public_raid_entry",
-    "updatedAtMs": 1797685447134,
+    "updatedAtMs": 1797839429641,
     "existsInFirestore": true
   },
   "2026-12-18-19_801ebf0c47d97ab8fddc32a5": {
@@ -259,6 +311,32 @@
     "updatedAtMs": 1797590565006,
     "existsInFirestore": true
   },
+  "2026-12-21-08_ab8c1c0ccdab1b227bc5910b": {
+    "id": "2026-12-21-08_ab8c1c0ccdab1b227bc5910b",
+    "entryId": "2026-12-21-08_ab8c1c0ccdab1b227bc5910b",
+    "hourKey": "2026-12-21-08",
+    "visitorId": "ab8c1c0ccdab1b227bc5910b",
+    "username": "Rioto_世界一位",
+    "isAdminVerified": true,
+    "damage": 1251,
+    "claimed": true,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1797809190821,
+    "existsInFirestore": true
+  },
+  "2026-12-21-07_4397f32f0ccfbf8b5f1cac80": {
+    "id": "2026-12-21-07_4397f32f0ccfbf8b5f1cac80",
+    "entryId": "2026-12-21-07_4397f32f0ccfbf8b5f1cac80",
+    "hourKey": "2026-12-21-07",
+    "visitorId": "4397f32f0ccfbf8b5f1cac80",
+    "username": "Hiroki-38579",
+    "isAdminVerified": false,
+    "damage": 5000,
+    "claimed": true,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1797804689534,
+    "existsInFirestore": true
+  },
   "2026-12-19-06_4397f32f0ccfbf8b5f1cac80": {
     "id": "2026-12-19-06_4397f32f0ccfbf8b5f1cac80",
     "entryId": "2026-12-19-06_4397f32f0ccfbf8b5f1cac80",
@@ -296,6 +374,19 @@
     "claimed": true,
     "raidScope": "public_raid_entry",
     "updatedAtMs": 1797595716737,
+    "existsInFirestore": true
+  },
+  "2026-12-21-16_69c601db4b6b8cc7d10e6a8c": {
+    "id": "2026-12-21-16_69c601db4b6b8cc7d10e6a8c",
+    "entryId": "2026-12-21-16_69c601db4b6b8cc7d10e6a8c",
+    "hourKey": "2026-12-21-16",
+    "visitorId": "69c601db4b6b8cc7d10e6a8c",
+    "username": "Rioto_管理者",
+    "isAdminVerified": true,
+    "damage": 39,
+    "claimed": false,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1797839423131,
     "existsInFirestore": true
   },
   "2026-12-18-18_c4a55a3beaceda22c906e70b": {
@@ -361,6 +452,19 @@
     "claimed": true,
     "raidScope": "public_raid_entry",
     "updatedAtMs": 1797675324262,
+    "existsInFirestore": true
+  },
+  "2026-12-21-16_c998a707cfd3844b139c0097": {
+    "id": "2026-12-21-16_c998a707cfd3844b139c0097",
+    "entryId": "2026-12-21-16_c998a707cfd3844b139c0097",
+    "hourKey": "2026-12-21-16",
+    "visitorId": "c998a707cfd3844b139c0097",
+    "username": "ピカごり @ゆっけ",
+    "isAdminVerified": false,
+    "damage": 25,
+    "claimed": false,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1797839946761,
     "existsInFirestore": true
   }
 }

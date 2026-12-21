@@ -723,5 +723,89 @@ test('Full-width @a/@y selectors, spaced @y names, offline /post fallback, and n
   );
 });
 
+test('/giftadmincrate works for regular admins, supports aliases/@a/@y, and uses 24h name-fallback delivery', () => {
+  // Regular admin (isOperator: false) is allowed!
+  const parsed = parseAdminCommandScript(
+    [
+      '/start true',
+      '/giftadmincrate @m らも 100',
+      '/giftadmincrate @a kotaro 5',
+      '/giftadmincrate @y:たろう ドラゴン 3',
+      '/giftadmincrate @y:じろう Rioto 1',
+    ].join('\n'),
+    BALL_CATALOG,
+    { isOperator: false }
+  );
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.commands.length, 4);
+  assert.equal(parsed.commands[0].type, 'giftadmincrate');
+  assert.equal(parsed.commands[0].ballId, 'admin_ramo_crate');
+  assert.equal(parsed.commands[0].durationSec, 100);
+  assert.equal(parsed.commands[1].ballId, 'admin_kotaro_crate');
+  assert.equal(parsed.commands[1].selector.selectorType, 'all');
+  assert.equal(parsed.commands[1].durationSec, 5);
+  assert.equal(parsed.commands[2].ballId, 'admin_dragon_crate');
+  assert.equal(parsed.commands[2].selector.playerName, 'たろう');
+  assert.equal(parsed.commands[2].durationSec, 3);
+  assert.equal(parsed.commands[3].ballId, 'admin_dragon_crate');
 
+  // Invalid type or count rejected
+  assert.equal(
+    parseAdminCommandScript('/start true\n/giftadmincrate @m 不明クレート 1', BALL_CATALOG, { isOperator: false }).ok,
+    false
+  );
+  assert.equal(
+    parseAdminCommandScript('/start true\n/giftadmincrate @m らも 0', BALL_CATALOG, { isOperator: false }).ok,
+    false
+  );
+  assert.equal(
+    parseAdminCommandScript('/start true\n/giftadmincrate @m らも 10000', BALL_CATALOG, { isOperator: false }).ok,
+    false
+  );
 
+  // Doc build/normalize/24h window + offline username fallback
+  const now = 1_700_000_000_000;
+  const fallbackId = buildOfflinePlayerTargetId('たろう');
+  const rawDoc = buildAdminCommandDoc({
+    commandId: 'cmd_gift_1',
+    type: 'giftadmincrate',
+    selectorType: 'player',
+    targetVisitorId: fallbackId,
+    targetName: 'たろう',
+    ballId: 'admin_ramo_crate',
+    ballName: 'Adminらもクレート',
+    durationSec: 12,
+    issuerVisitorId: 'adm_1',
+    issuerName: '管理者',
+    serverAuth: 'srv',
+    adminChannel: 'ch',
+  });
+  assert.equal(rawDoc.type, 'giftadmincrate');
+  assert.equal(rawDoc.ballId, 'admin_ramo_crate');
+  assert.equal(rawDoc.durationSec, 12);
+
+  const normDoc = normalizeAdminCommandDoc('cmd_gift_1', {
+    ...rawDoc,
+    createdAtMs: now - 6 * 60 * 60 * 1000, // 6h old -> still within 24h grant window
+  });
+  assert.equal(
+    shouldProcessAdminCommand(normDoc, {
+      selfVisitorId: 'real_taro_id',
+      selfUsername: 'たろう',
+      nowMs: now,
+      bootNowMs: now,
+      executedIds: new Set(),
+    }),
+    true
+  );
+  assert.equal(
+    shouldProcessAdminCommand(normDoc, {
+      selfVisitorId: 'real_other_id',
+      selfUsername: 'はなこ',
+      nowMs: now,
+      bootNowMs: now,
+      executedIds: new Set(),
+    }),
+    false
+  );
+});

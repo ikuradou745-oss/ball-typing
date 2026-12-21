@@ -13,6 +13,7 @@ import {
   SPROUT_UNIT_SVG,
   TITAN_RAID_BOSS_SPEC,
   WOOD_WALL_SVG,
+  createBlackOreBallSvg,
   getBaseBallId,
   getCatalogBallsByRarity,
   getCrateSvg,
@@ -278,6 +279,18 @@ import {
   shouldTriggerTitanEat,
   shouldTriggerTitanPresentDebuff,
   shouldTriggerTitanRaidPierce,
+  accumulateHoneyOnAttack,
+  applyAdminRamoDeathHijack,
+  applyAdminRamoHackerTool,
+  applyBlackOrePickaxeChip,
+  applyMoyomotoCubeRounding,
+  canActivateBlackOreTimeStop,
+  checkAndTriggerLambMeatCook,
+  computeRioDarkLifesteal,
+  shouldSkipHoneyTurn,
+  shouldTriggerAdminRamoHackerTool,
+  shouldTriggerBlackOreChip,
+  shouldTriggerConfusionSelfAttack,
   shouldTriggerTitanRaidTripleAtk,
   shouldTriggerTitanSantaGiftThrow,
   shouldTriggerUpgradedSleighTitanAoe,
@@ -1474,6 +1487,8 @@ const blizzardModeChargeBtn = document.getElementById('blizzard-mode-charge-btn'
 const blizzardStormReadyNote = document.getElementById('blizzard-storm-ready-note');
 const titanAdminSelfDestructPanel = document.getElementById('titan-admin-self-destruct-panel');
 const titanAdminSelfDestructBtn = document.getElementById('titan-admin-self-destruct-btn');
+const blackOreTimeStopPanel = document.getElementById('black-ore-timestop-panel');
+const blackOreTimeStopBtn = document.getElementById('black-ore-timestop-btn');
 const battleWaveBadge = document.getElementById('battle-wave-badge');
 const battleTurnBadge = document.getElementById('battle-turn-badge');
 const typingComboBadge = document.getElementById('typing-combo-badge');
@@ -1573,6 +1588,7 @@ const ballDetailLevel = document.getElementById('ball-detail-level');
 const ballDetailCloneTag = document.getElementById('ball-detail-clone-tag');
 const ballDetailOwnership = document.getElementById('ball-detail-ownership');
 const ballDetailAttribute = document.getElementById('ball-detail-attribute');
+const ballDetailCreatorTag = document.getElementById('ball-detail-creator-tag');
 const ballDetailHp = document.getElementById('ball-detail-hp');
 const ballDetailAtk = document.getElementById('ball-detail-atk');
 const ballDetailAbilityTitle = document.getElementById('ball-detail-ability-title');
@@ -1866,6 +1882,7 @@ function renderHud() {
 function getBallCardRarityClass(rarity) {
   if (rarity === 'mythic') return 'ball-card-mythic';
   if (rarity === 'godly') return 'ball-card-godly';
+  if (rarity === 'admin') return 'ball-card-admin';
   return '';
 }
 
@@ -2090,12 +2107,16 @@ function createBallCardHTML(ball, footerLabel, options = {}) {
     : showOriginalBadge
       ? '<span class="ball-tag ball-original-tag">純正</span>'
       : '';
+  const creatorBadge = ball.creatorTag
+    ? `<span class="ball-tag ball-creator-tag">${ball.creatorTag}</span>`
+    : '';
   return {
     bg: rarityInfo.cardBg,
     html: `
       <span class="ball-card-top">
         <span class="ball-tag">${rarityInfo.label}</span>
         ${attrBadge}
+        ${creatorBadge}
         ${variantBadge}
         <span class="ball-tag ball-level-tag">Lv.${ball.level}</span>
       </span>
@@ -2145,6 +2166,14 @@ function openBallDetailModal(ball) {
       ballDetailAttribute.classList.remove('hidden');
     } else {
       ballDetailAttribute.classList.add('hidden');
+    }
+  }
+  if (ballDetailCreatorTag) {
+    if (displayBall.creatorTag) {
+      ballDetailCreatorTag.textContent = displayBall.creatorTag;
+      ballDetailCreatorTag.classList.remove('hidden');
+    } else {
+      ballDetailCreatorTag.classList.add('hidden');
     }
   }
   ballDetailHp.textContent = formatStat(displayBall.hp);
@@ -3255,7 +3284,19 @@ function createUnitInstance(ball, uid) {
     sleighBlueVulnMult: 1,
     sleighAtk75Turns: 0,
     glitchTurns: 0,
+    glitchMult: 1,
     glitchCopied: false,
+    honeyStacks: 0,
+    honeySkipNextTurn: false,
+    blackOreChips: 0,
+    blackOreOrigMaxHp: ball.hp,
+    blackOreOrigAtk: ball.atk,
+    blackOreTimeStopUsed: false,
+    lambCooked: false,
+    hackerToolHits: 0,
+    adminRamoHijacked: false,
+    confusedTurns: 0,
+    confusedTurnCounter: 0,
     oneShotPerfectCount: 0,
     sizeScale: Number(ball.sizeScale) || 1,
     isMinion: Boolean(ball.isMinion || getBaseBallId(ball.id) === 'mini_present'),
@@ -4032,9 +4073,38 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
       );
     }
     if ((Number(unit.glitchTurns) || 0) > 0) {
+      const gMult = Math.max(1, Number(unit.glitchMult) || 1);
       chips.push(
-        `<span class="battle-unit-status-chip battle-chip-glitch">バグ(${unit.glitchTurns})</span>`
+        `<span class="battle-unit-status-chip battle-chip-glitch">バグ${gMult > 1 ? '×2' : ''}(${unit.glitchTurns})</span>`
       );
+    }
+    if (baseId === 'honey_ball') {
+      const hStacks = Math.max(0, Math.min(9, Math.floor(Number(unit.honeyStacks) || 0)));
+      chips.push(`<span class="battle-unit-status-chip battle-chip-honey">🍯 ${hStacks}/9</span>`);
+    }
+    if (baseId === 'black_ore_ball') {
+      const chipsCount = Math.max(0, Math.floor(Number(unit.blackOreChips) || 0));
+      const bStep = (Number(unit.turnCounter) || 0) % 7;
+      if (chipsCount < 2) {
+        chips.push(
+          bStep === 6
+            ? '<span class="battle-unit-status-chip battle-chip-admin">次 ⛏欠け!</span>'
+            : `<span class="battle-unit-status-chip battle-chip-admin">⛏ ${bStep}/7</span>`
+        );
+      } else {
+        chips.push('<span class="battle-unit-status-chip battle-chip-admin">欠けMAX</span>');
+      }
+    }
+    if (baseId === 'admin_ramo_ball') {
+      const rStep = (Number(unit.turnCounter) || 0) % 4;
+      chips.push(
+        rStep === 3
+          ? '<span class="battle-unit-status-chip battle-chip-admin">次 ハッカー!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-admin">💻 ${rStep}/4</span>`
+      );
+    }
+    if ((Number(unit.confusedTurns) || 0) > 0) {
+      chips.push('<span class="battle-unit-status-chip battle-chip-confused">😵 混乱</span>');
     }
   }
 
@@ -4136,7 +4206,18 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
       ? getPresentBoxSvg(unit.presentQueue[0] || 'red')
       : unit.ballId === 'mini_present'
         ? MINI_PRESENT_SPEC.svg
-        : unit.svg;
+        : getBaseBallId(unit.ballId) === 'black_ore_ball'
+          ? createBlackOreBallSvg(unit.blackOreChips || 0)
+          : unit.svg;
+
+  const honeyPct =
+    baseId === 'honey_ball'
+      ? Math.max(0, Math.min(100, Math.round(((Number(unit.honeyStacks) || 0) / 9) * 100)))
+      : 0;
+  const honeyGaugeHtml =
+    baseId === 'honey_ball' && !unit.dead
+      ? `<div class="battle-honey-gauge ${Number(unit.honeyStacks) >= 9 ? 'is-max' : ''}" aria-label="ハチミツ蓄積 ${Number(unit.honeyStacks) || 0}/9"><div class="battle-honey-gauge-fill" style="width: ${honeyPct}%"></div></div>`
+      : '';
 
   wrapper.innerHTML = `
     ${statusTag ? `<span class="battle-unit-front-tag">${statusTag}</span>` : ''}
@@ -4150,6 +4231,7 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
       <div class="battle-hp-bar-track" aria-hidden="true">
         <div class="battle-hp-bar-fill ${hpPct <= 35 ? 'battle-hp-bar-fill-low' : ''}" style="width: ${hpPct}%"></div>
       </div>
+      ${honeyGaugeHtml}
       ${
         chillPct > 0 && !unit.dead
           ? `<div class="battle-chill-track" aria-hidden="true"><div class="battle-chill-fill" style="width: ${chillPct}%"></div></div>`
@@ -4265,6 +4347,7 @@ function renderBattleUnits() {
   if (battleScreenEl) {
     battleScreenEl.classList.toggle('battle-screen-stacked', isParty || maxRows >= 2);
     battleScreenEl.classList.toggle('battle-screen-stacked-dense', maxRows >= 3);
+    battleScreenEl.classList.toggle('is-black-ore-timestop', (Number(battleState.blackOreTimeStopTurns) || 0) > 0);
   }
 
   renderBattleTerritoryRows(
@@ -4460,6 +4543,26 @@ function renderBattleHudStrip() {
       titanAdminSelfDestructBtn.disabled = Boolean(
         !showSelfDestruct || battleState.isResolvingTurn || battleState.turn !== 'player'
       );
+    }
+  }
+
+  if (blackOreTimeStopPanel) {
+    const usableUnit = canActivateBlackOreTimeStop(battleState);
+    const hasLivingBlackOre =
+      Array.isArray(battleState.playerTeam) &&
+      battleState.playerTeam.some(
+        (u) => u && !u.dead && getBaseBallId(u.ballId) === 'black_ore_ball'
+      );
+    const showTimeStop =
+      currentScreen === 'battle' &&
+      battleState.turn !== 'finished' &&
+      hasLivingBlackOre &&
+      (Boolean(usableUnit) || (Number(battleState.blackOreTimeStopTurns) || 0) > 0);
+    blackOreTimeStopPanel.classList.toggle('hidden', !showTimeStop);
+    if (blackOreTimeStopBtn) {
+      blackOreTimeStopBtn.disabled = !usableUnit;
+      blackOreTimeStopBtn.textContent =
+        (Number(battleState.blackOreTimeStopTurns) || 0) > 0 ? '⏸ 時止め発動中' : '⏸ 黒鉱時止め';
     }
   }
 }
@@ -5817,6 +5920,30 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
       await battleDelay(260);
     }
   }
+
+  // Lamb Meat Ball: fallback boost if defeated outright in one hit
+  if (baseId === 'lamb_meat_ball' && !unit.lambCooked) {
+    const cookRes = checkAndTriggerLambMeatCook(unit, ownTeam);
+    if (cookRes.triggered && cookRes.boostedAllies.length > 0) {
+      renderBattleUnits();
+      for (const ally of cookRes.boostedAllies) {
+        showUnitImpactAndPopup(ally.uid, `最大HP+${formatStat(ally.bonus)}!`, 'battle-float-heal', false);
+      }
+      await battleDelay(260);
+    }
+  }
+
+  // Admin Ramo Ball: on death hijacks an enemy ball and inflicts confusion (self-attacks every 2T)
+  if (baseId === 'admin_ramo_ball' && !unit.adminRamoHijacked) {
+    const hijackRes = applyAdminRamoDeathHijack(unit, opposingTeam);
+    if (hijackRes.hijacked) {
+      renderBattleUnits();
+      playErrorSound(profile.volume);
+      showUnitImpactAndPopup(unit.uid, '乗っ取り混乱付与!', 'battle-float-glitch', false);
+      showUnitImpactAndPopup(hijackRes.targetUid, '😵 混乱(乗っ取り)!', 'battle-float-glitch', true);
+      await battleDelay(320);
+    }
+  }
 }
 
 async function runBenchBandageHealing(team, activeFrontUnit, sessionId) {
@@ -6036,6 +6163,60 @@ async function executeUnitTurn(
   const isAbilitySealed = Boolean(
     isPlayerAttacker && (Number(battleState?.sleighDisableAbilityTurns) || 0) > 0
   );
+
+  // Honey Ball at 9 stacks can only act once every 2 turns
+  if (baseId === 'honey_ball' && shouldSkipHoneyTurn(attacker)) {
+    renderBattleUnits();
+    showUnitImpactAndPopup(attacker.uid, '🍯 粘着! 行動休み', 'battle-float-debuff', false);
+    await battleDelay(280);
+    return;
+  }
+
+  // Confusion (from Admin Ramo death hijack): attacks itself once every 2 turns
+  if ((Number(attacker.confusedTurns) || 0) > 0 && shouldTriggerConfusionSelfAttack(attacker)) {
+    const selfDmgRaw = getEffectiveUnitAtk(attacker) || 1;
+    const selfDmg = applyMoyomotoCubeRounding(roundStat(selfDmgRaw), attacker, attacker);
+    const selfRes = applyDamageWithShield(attacker, selfDmg);
+    renderBattleUnits();
+    playAttackHitSound(profile.volume, false);
+    showUnitImpactAndPopup(attacker.uid, `-${formatStat(selfRes.totalDamage)} (混乱自傷!)`, 'battle-float-glitch', true);
+    await battleDelay(320);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    if (selfRes.died) {
+      playKnockoutSound(profile.volume);
+      await handleUnitDefeat(attacker, defenderTeam, ownTeam, sessionId);
+    } else {
+      const cookRes = checkAndTriggerLambMeatCook(attacker, ownTeam);
+      if (cookRes.triggered) {
+        renderBattleUnits();
+        showUnitImpactAndPopup(attacker.uid, '焼かれて死亡! 味方HP+10%', 'battle-float-fire', true);
+        for (const ally of cookRes.boostedAllies) {
+          showUnitImpactAndPopup(ally.uid, `最大HP+${formatStat(ally.bonus)}!`, 'battle-float-heal', false);
+        }
+        await battleDelay(300);
+        await handleUnitDefeat(attacker, defenderTeam, ownTeam, sessionId);
+      }
+    }
+    return;
+  }
+
+  // Black Ore Ball: every 7 turns pulls out pickaxe and chips up to half (2 times max)
+  if (!isAbilitySealed && shouldTriggerBlackOreChip(attacker)) {
+    const chipRes = applyBlackOrePickaxeChip(attacker);
+    if (chipRes.chipped) {
+      attacker.svg = createBlackOreBallSvg(chipRes.chips);
+      renderBattleUnits();
+      playErrorSound(profile.volume);
+      showUnitImpactAndPopup(
+        attacker.uid,
+        `⛏ 欠け(${chipRes.chips}/2)! HP/攻-25%`,
+        'battle-float-dmg',
+        true
+      );
+      await battleDelay(320);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    }
+  }
 
   // Fire Ball: 12T -> burns all enemies for 2T. 5T -> burns front enemy for 2T.
   if (!isAbilitySealed && baseId === 'fire_ball') {
@@ -6912,6 +7093,7 @@ async function executeUnitTurn(
   const isTitanRaidPierce = !isAbilitySealed && shouldTriggerTitanRaidPierce(attacker);
   const isSleighRush = !isAbilitySealed && shouldTriggerUpgradedSleighTitanRush(attacker);
   const isGlitchAttack = !isAbilitySealed && shouldTriggerGlitchAttack(attacker);
+  const isAdminRamoHacker = !isAbilitySealed && shouldTriggerAdminRamoHackerTool(attacker);
 
   const laserMult = isLaserShot ? 2.5 : 1;
   const titanRaidMult = isTitanRaidTriple ? 3 : 1;
@@ -7060,12 +7242,20 @@ async function executeUnitTurn(
             spellMult *
             getEffectiveIncomingDamageMultiplier(defender);
 
+      let hackerToolRes = null;
+      if (isAdminRamoHacker && shotIndex === 0) {
+        hackerToolRes = applyAdminRamoHackerTool(defender);
+      }
+      if (hackerToolRes && hackerToolRes.damageMult > 1 && dmg !== Infinity) {
+        dmg *= hackerToolRes.damageMult;
+      }
+
       let wasHalved = false;
       if (defender.isHardened && dmg !== Infinity) {
         dmg *= 0.5;
         wasHalved = true;
       }
-      dmg = roundStat(dmg);
+      dmg = applyMoyomotoCubeRounding(roundStat(dmg), attacker, defender);
 
       const parryResult = resolveParryOnDefender(defender, dmg, {
         isPhysical: attackIsPhysical,
@@ -7169,6 +7359,37 @@ async function executeUnitTurn(
           evoSpawnRes.minions.forEach((m) => {
             m.svg = EVO_TITAN_RAID_MINION_SVG;
           });
+        }
+      }
+
+      // Rio Dark Ball: absorbs 33% of dealt damage as HP on every attack
+      if (baseId === 'rio_dark_ball' && !attacker.dead && hitDmgRes.totalDamage > 0) {
+        const drainAmt = computeRioDarkLifesteal(attacker, hitDmgRes.totalDamage);
+        if (drainAmt > 0) {
+          const healed = applyHealToUnit(attacker, drainAmt);
+          if (healed > 0) {
+            showUnitImpactAndPopup(attacker.uid, `+${formatStat(healed)} (吸収33%)`, 'battle-float-heal', false);
+          }
+        }
+      }
+
+      // Honey Ball: accumulates +1 honey per attack (max 9)
+      if (baseId === 'honey_ball' && shotIndex === 0 && targetIdx === 0) {
+        const hRes = accumulateHoneyOnAttack(attacker);
+        if (hRes.tierChanged) {
+          showUnitImpactAndPopup(attacker.uid, `🍯 ハチミツ${hRes.stacks}/9!`, 'battle-float-debuff', false);
+        }
+      }
+
+      // Lamb Meat Ball: if HP drops to half or below, cooks & dies and boosts living allies max HP by +10%
+      if (!defender.dead && getBaseBallId(defender.ballId) === 'lamb_meat_ball') {
+        const cookRes = checkAndTriggerLambMeatCook(defender, defenderTeam);
+        if (cookRes.triggered) {
+          showUnitImpactAndPopup(defender.uid, '🍖 焼かれて死亡! 味方HP+10%', 'battle-float-fire', true);
+          for (const ally of cookRes.boostedAllies) {
+            showUnitImpactAndPopup(ally.uid, `最大HP+${formatStat(ally.bonus)}!`, 'battle-float-heal', false);
+          }
+          hitDmgRes.died = true;
         }
       }
 
@@ -7291,6 +7512,8 @@ async function executeUnitTurn(
         showUnitImpactAndPopup(defender.uid, 'しげみ! 命中50%', 'battle-float-heal', false);
       } else if (!defender.dead && isGlitchAttack && shotIndex === 0) {
         showUnitImpactAndPopup(defender.uid, '👾 バグ状態! 攻-25%/被+25%(2T)', 'battle-float-glitch', false);
+      } else if (isAdminRamoHacker && shotIndex === 0 && hackerToolRes?.label) {
+        showUnitImpactAndPopup(defender.uid, `💻 ${hackerToolRes.label}`, 'battle-float-glitch', false);
       }
 
       if (!defender.dead && evoSpawnRes?.triggered) {
@@ -7539,7 +7762,17 @@ async function resolveCombatRound(typingMultiplier) {
   }
 
   const activeEnemy = findFrontAttacker(battleState.enemyTeam);
-  if (activeEnemy && battleState.playerTeam.some((u) => !u.dead)) {
+  if ((Number(battleState.blackOreTimeStopTurns) || 0) > 0) {
+    battleState.blackOreTimeStopTurns = Math.max(0, Number(battleState.blackOreTimeStopTurns) - 1);
+    playOpenSound(profile.volume);
+    if (activeEnemy) {
+      showUnitImpactAndPopup(activeEnemy.uid, '⏸ 時止め! 行動不能', 'battle-float-thunder', false);
+    }
+    renderBattleHudStrip();
+    renderBattleUnits();
+    await battleDelay(520);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+  } else if (activeEnemy && battleState.playerTeam.some((u) => !u.dead)) {
     await executeUnitTurn(
       activeEnemy,
       battleState.enemyTeam,
@@ -12841,6 +13074,22 @@ if (titanAdminSelfDestructBtn) {
   });
 }
 
+if (blackOreTimeStopBtn) {
+  blackOreTimeStopBtn.addEventListener('click', () => {
+    if (!battleState || currentScreen !== 'battle') return;
+    const blackOreUnit = canActivateBlackOreTimeStop(battleState);
+    if (!blackOreUnit) return;
+    blackOreUnit.blackOreTimeStopUsed = true;
+    battleState.blackOreTimeStopTurns = 1;
+    playOpenSound(profile.volume);
+    renderBattleHudStrip();
+    renderBattleUnits();
+    showUnitImpactAndPopup(blackOreUnit.uid, '⏸ 黒鉱時止め発動!(1T)', 'battle-float-thunder', true);
+    if (!battleState.isParty) saveActiveBattleSnapshot();
+    if (!profile.buttonKeyboard && mobileTypingInput) mobileTypingInput.focus();
+  });
+}
+
 battleTypingBox.addEventListener('click', () => {
   if (!profile.buttonKeyboard) {
     mobileTypingInput.focus();
@@ -13859,10 +14108,19 @@ function renderAdminSentPostsEditor() {
         return;
       }
       saveBtn.disabled = true;
-      try {
-        await updateAdminPostMessage(post.postId, nextMsg);
-      } catch {
-        // Still update local cache if running offline
+      let remoteSaved = true;
+      let remoteErrMsg = '';
+      const isOnlineNow = typeof navigator === 'undefined' || navigator.onLine !== false;
+      if (isOnlineNow) {
+        try {
+          await updateAdminPostMessage(post.postId, nextMsg);
+        } catch (err) {
+          remoteSaved = false;
+          remoteErrMsg = err instanceof Error ? err.message : 'サーバー同期失敗';
+        }
+      } else {
+        remoteSaved = false;
+        remoteErrMsg = 'オフライン';
       }
       localAdminPosts = localAdminPosts.map((p) =>
         p.postId === post.postId ? { ...p, message: nextMsg } : p
@@ -13872,8 +14130,13 @@ function renderAdminSentPostsEditor() {
       );
       saveLocalAdminPosts();
       saveBtn.disabled = false;
-      playSaveSound(profile.volume);
-      setGiftFeedback('ポストのメッセージを変更しました！', false);
+      if (remoteSaved) {
+        playSaveSound(profile.volume);
+        setGiftFeedback('ポストのメッセージを変更しました！', false);
+      } else {
+        playErrorSound(profile.volume);
+        setGiftFeedback(`この端末のみ変更しました（他プレイヤー同期失敗: ${remoteErrMsg}）`, true);
+      }
       refreshUnclaimedEndlessRewards();
     });
 
@@ -14507,11 +14770,34 @@ if (adminLinkOverlay) {
   });
 }
 
+function giftAdminCrateToLocalPlayer(crateId, crateName, count, issuerName = '') {
+  const spec = getCrateSpec(crateId);
+  if (!spec) return;
+  const qty = Math.max(1, Math.min(9999, Math.floor(Number(count) || 1)));
+  const currentCrates = normalizeCrates(profile.crates);
+  profile.crates = {
+    ...currentCrates,
+    [crateId]: (currentCrates[crateId] || 0) + qty,
+  };
+  saveProfile(profile);
+  if (currentScreen === 'equip') {
+    renderEquipScreen();
+  }
+  playSaveSound(profile.volume);
+  const label = crateName || spec.name;
+  showAdminGrantToast(
+    issuerName
+      ? `管理者（${issuerName}）のコマンドで「${label} ×${qty}」を獲得しました！`
+      : `「${label} ×${qty}」を獲得しました！`
+  );
+}
+
 function executeIncomingAdminCommand(cmd) {
   const selfVisitorId = getSelfVisitorId();
   if (
     !shouldProcessAdminCommand(cmd, {
       selfVisitorId,
+      selfUsername: profile.username,
       nowMs: getSyncedNowMs(),
       bootNowMs: adminCommandBootNowMs,
       executedIds: executedAdminCommandIds,
@@ -14522,6 +14808,8 @@ function executeIncomingAdminCommand(cmd) {
   markAdminCommandExecuted(cmd.commandId);
   if (cmd.type === 'giveball') {
     grantBallToLocalPlayer(cmd.ballId, cmd.ballName, cmd.issuerName);
+  } else if (cmd.type === 'giftadmincrate') {
+    giftAdminCrateToLocalPlayer(cmd.ballId, cmd.ballName, cmd.durationSec, cmd.issuerName);
   } else if (cmd.type === 'remove') {
     removeClonedBallFromLocalPlayer(cmd.ballId, cmd.ballName, cmd.issuerName);
   } else if (cmd.type === 'givecoin') {
@@ -14663,7 +14951,7 @@ async function handleAdminCommandExecute() {
         presenceRecords: freshPresenceRecords,
         tradeProfiles: tradeOnlinePlayers,
         extraPlayers: extraPlayerRecords,
-        allowOfflineNameFallback: cmd.type === 'post',
+        allowOfflineNameFallback: cmd.type === 'post' || cmd.type === 'giftadmincrate',
       });
       if (!targetRes.ok) {
         playErrorSound(profile.volume);
@@ -14757,6 +15045,7 @@ async function handleAdminCommandExecute() {
       .map((item) => item.docDraft);
 
     let remoteBroadcastFailed = false;
+    let remoteBroadcastError = '';
     if (remoteDocs.length > 0) {
       if (isBrowserOnline) {
         try {
@@ -14768,11 +15057,14 @@ async function handleAdminCommandExecute() {
             item.issuerVisitorId = ensuredActorId;
           }
           await submitAdminCommandDocs(remoteDocs);
-        } catch {
+        } catch (err) {
           remoteBroadcastFailed = true;
+          remoteBroadcastError = err instanceof Error ? err.message : '通信エラー';
+          console.error('[adminCommand] broadcast failed:', err);
         }
       } else {
         remoteBroadcastFailed = true;
+        remoteBroadcastError = 'オフライン';
       }
     }
 
@@ -14781,6 +15073,7 @@ async function handleAdminCommandExecute() {
     }
 
     let postsSavedOfflineOnly = false;
+    let remotePostError = '';
     if (preparedPosts.length > 0) {
       const nowMs = getSyncedNowMs();
       let ensuredActorId = initialActorId || selfVisitorId || 'offline_operator';
@@ -14788,7 +15081,10 @@ async function handleAdminCommandExecute() {
         try {
           const ensured = await ensureAdminFirestoreRecord(profile.username);
           if (ensured) ensuredActorId = ensured;
-        } catch {}
+        } catch (err) {
+          remotePostError = err instanceof Error ? err.message : '管理者同期エラー';
+          console.error('[adminPost] admin record sync failed:', err);
+        }
       }
       const finalizedPosts = preparedPosts.map((p) => ({
         ...p,
@@ -14798,11 +15094,14 @@ async function handleAdminCommandExecute() {
       if (isBrowserOnline) {
         try {
           await submitAdminPostDocs(finalizedPosts);
-        } catch {
+        } catch (err) {
           postsSavedOfflineOnly = true;
+          remotePostError = err instanceof Error ? err.message : '通信エラー';
+          console.error('[adminPost] submit failed:', err);
         }
       } else {
         postsSavedOfflineOnly = true;
+        remotePostError = 'オフライン';
       }
       const normalized = finalizedPosts.map((p) => normalizeAdminPostDoc(p.postId, p));
       localAdminPosts = [...normalized, ...localAdminPosts].slice(0, 100);
@@ -14815,6 +15114,8 @@ async function handleAdminCommandExecute() {
       const d = item.docDraft;
       if (d.type === 'giveball') {
         grantBallToLocalPlayer(d.ballId, d.ballName, d.issuerName);
+      } else if (d.type === 'giftadmincrate') {
+        giftAdminCrateToLocalPlayer(d.ballId, d.ballName, d.durationSec, d.issuerName);
       } else if (d.type === 'remove') {
         removeClonedBallFromLocalPlayer(d.ballId, d.ballName, d.issuerName);
       } else if (d.type === 'givecoin') {
@@ -14836,8 +15137,20 @@ async function handleAdminCommandExecute() {
     const totalExec = preparedItems.length + preparedPosts.length + removedEndlessCount;
     if (totalExec > 0) {
       const notes = [];
-      if (postsSavedOfflineOnly) notes.push('ポストはオフラインのため端末に保存');
-      if (remoteBroadcastFailed) notes.push('他プレイヤー送信失敗・自分のみ反映');
+      if (postsSavedOfflineOnly) {
+        notes.push(
+          remotePostError && remotePostError !== 'オフライン'
+            ? `ポストの他プレイヤー配信失敗（${remotePostError}）・端末のみ保存`
+            : 'ポストはオフラインのため端末に保存'
+        );
+      }
+      if (remoteBroadcastFailed) {
+        notes.push(
+          remoteBroadcastError && remoteBroadcastError !== 'オフライン'
+            ? `他プレイヤー送信失敗（${remoteBroadcastError}）・自分のみ反映`
+            : '他プレイヤー送信失敗・自分のみ反映'
+        );
+      }
       const suffix = notes.length > 0 ? `（${notes.join('／')}）` : '';
       setAdminCmdFeedback(`${totalExec}件のコマンドを実行しました。${suffix}`, false);
     } else if (hadOperatorTag) {

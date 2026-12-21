@@ -1371,6 +1371,19 @@
                 💥 自滅
               </button>
             </div>
+
+            <!-- Black Ore Ball Time Stop Control (Usable anytime while Black Ore Ball is alive, even on bench) -->
+            <div id="black-ore-timestop-panel" class="black-ore-timestop-panel hidden">
+              <button
+                id="black-ore-timestop-btn"
+                type="button"
+                class="arcade-btn-sm black-ore-timestop-btn"
+                aria-label="黒鉱時止めを発動して1ターン敵を完全に止める"
+                title="生存中1試合に1回だけ発動！モノクロ暗転で1ターン敵の動きを完全に止めます"
+              >
+                ⏸ 黒鉱時止め
+              </button>
+            </div>
           </div>
 
           <div class="battle-top-right">
@@ -2124,6 +2137,7 @@
               <span id="ball-detail-clone-tag" class="ball-detail-tag ball-clone-tag hidden">複製</span>
               <span id="ball-detail-ownership" class="ball-detail-tag">所持中</span>
               <span id="ball-detail-attribute" class="ball-detail-tag ball-detail-tag-attr hidden">属性: 貫通</span>
+              <span id="ball-detail-creator-tag" class="ball-detail-tag ball-creator-tag hidden">管理者</span>
             </div>
           </div>
 
@@ -2842,6 +2856,11 @@
                   <code>/link &lt;コンテンツ&gt; &lt;サイズ&gt; &lt;true/false&gt; [表示秒数]</code><br />
                   管理者リンクを表示します。（サイズ：<code>max</code> / <code>large</code> / <code>medium</code>）<br />
                   例：<code>/link Youtube max true 10000</code>
+                </li>
+                <li>
+                  <code>/giftadmincrate &lt;セレクター&gt; &lt;こたろ|らも|ドラゴン&gt; &lt;個数&gt;</code><br />
+                  指定した対象に Adminクレート を付与します（全管理者利用可能・1〜9999個）。<br />
+                  例：<code>/giftadmincrate @m らも 100</code>、<code>/giftadmincrate @a こたろ 10</code>、<code>/giftadmincrate @y:たろう ドラゴン 5</code>
                 </li>
               </ul>
             </div>
