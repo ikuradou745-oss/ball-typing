@@ -1988,41 +1988,91 @@ function createRioDarkBallSvg() {
   return `
     <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
       <defs>
-        <radialGradient id="rioDragonCoreOrb" cx="42%" cy="38%" r="58%">
-          <stop offset="0%" stop-color="#FDE047" />
-          <stop offset="28%" stop-color="#EC4899" />
-          <stop offset="68%" stop-color="#2563EB" />
+        <radialGradient id="rioDragonCoreOrb" cx="40%" cy="35%" r="60%">
+          <stop offset="0%" stop-color="#FFFFFF" />
+          <stop offset="22%" stop-color="#7DD3FC" />
+          <stop offset="56%" stop-color="#EC4899" />
+          <stop offset="86%" stop-color="#2563EB" />
           <stop offset="100%" stop-color="#09090B" />
         </radialGradient>
-        <linearGradient id="rioDragonScale" x1="0%" y1="0%" x2="100%" y2="100%">
+        <radialGradient id="rioDragonCavity" cx="50%" cy="50%" r="55%">
+          <stop offset="0%" stop-color="#1E1B4B" stop-opacity="0.92" />
+          <stop offset="100%" stop-color="#000000" stop-opacity="1" />
+        </radialGradient>
+        <linearGradient id="rioDragonBody" x1="12%" y1="8%" x2="88%" y2="92%">
           <stop offset="0%" stop-color="#27272A" />
-          <stop offset="55%" stop-color="#09090B" />
+          <stop offset="45%" stop-color="#09090B" />
+          <stop offset="100%" stop-color="#000000" />
+        </linearGradient>
+        <linearGradient id="rioDragonWing" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#18181B" />
+          <stop offset="65%" stop-color="#09090B" />
           <stop offset="100%" stop-color="#000000" />
         </linearGradient>
       </defs>
-      <!-- Black dragon wings wrapping around -->
-      <path d="M30 34 Q10 26 4 12 Q12 18 18 16 Q14 23 22 25 Q18 30 28 34 Z" fill="url(#rioDragonScale)" stroke="#000000" stroke-width="2" stroke-linejoin="round" />
-      <path d="M34 34 Q54 26 60 12 Q52 18 46 16 Q50 23 42 25 Q46 30 36 34 Z" fill="url(#rioDragonScale)" stroke="#000000" stroke-width="2" stroke-linejoin="round" />
-      <!-- Wing accent veins -->
-      <path d="M18 17 L25 29 M46 17 L39 29" stroke="#EC4899" stroke-width="1.2" opacity="0.65" />
-      <!-- Black dragon coiled body encircling the inner ball -->
-      <path d="M32 58 C12 58 10 30 20 18 C25 12 39 12 44 18 C54 30 52 58 32 58 Z" fill="url(#rioDragonScale)" stroke="#18181B" stroke-width="2.4" />
-      <!-- Glowing ball nestled inside the black dragon -->
-      <circle cx="32" cy="36" r="14.5" fill="url(#rioDragonCoreOrb)" stroke="#38BDF8" stroke-width="2" />
-      <ellipse cx="27" cy="30.5" rx="4.5" ry="2.2" transform="rotate(-24 27 30.5)" fill="#FFFFFF" opacity="0.72" />
-      <!-- Dragon chest claws gripping the ball -->
-      <path d="M18 34 Q21 38 19 42 M20 38 Q23 40 21 44" fill="none" stroke="#3F3F46" stroke-width="2.2" stroke-linecap="round" />
-      <path d="M46 34 Q43 38 45 42 M44 38 Q41 40 43 44" fill="none" stroke="#3F3F46" stroke-width="2.2" stroke-linecap="round" />
-      <!-- Black dragon head & horns above the inner ball -->
-      <polygon points="22,19 16,6 27,14" fill="#09090B" stroke="#27272A" stroke-width="1.8" stroke-linejoin="round" />
-      <polygon points="42,19 48,6 37,14" fill="#09090B" stroke="#27272A" stroke-width="1.8" stroke-linejoin="round" />
-      <path d="M21 19 Q32 10 43 19 L39 27 Q32 23 25 27 Z" fill="#09090B" stroke="#27272A" stroke-width="2" stroke-linejoin="round" />
-      <!-- Fierce glowing dragon eyes -->
-      <polygon points="25,20 30,19 29,22" fill="#EF4444" />
-      <polygon points="39,20 34,19 35,22" fill="#38BDF8" />
-      <!-- Curled tail wrapping below the ball -->
-      <path d="M24 53 Q32 61 42 52 Q47 47 43 44" fill="none" stroke="#09090B" stroke-width="4" stroke-linecap="round" />
-      <polygon points="44,44 48,40 46,47" fill="#EC4899" stroke="#000000" stroke-width="1" />
+
+      <!-- Back wing (swept up-right, behind body) -->
+      <path d="M36 26 Q47 9 61 6 Q55 15 58 21 Q50 20 51 27 Q44 25 40 31 Z" fill="url(#rioDragonWing)" stroke="#3F3F46" stroke-width="1.5" stroke-linejoin="round" />
+      <path d="M40 25 L56 9 M42 27 L55 19" stroke="#EC4899" stroke-width="1.05" opacity="0.65" stroke-linecap="round" />
+
+      <!-- Dorsal spikes anchored directly onto the curved neck and back -->
+      <polygon points="27,18 32,9 34,20" fill="#09090B" stroke="#52525B" stroke-width="1.1" stroke-linejoin="round" />
+      <polygon points="35,20 41,12 41,23" fill="#09090B" stroke="#52525B" stroke-width="1.1" stroke-linejoin="round" />
+      <polygon points="41,24 48,19 46,29" fill="#09090B" stroke="#52525B" stroke-width="1.1" stroke-linejoin="round" />
+      <polygon points="45,32 53,30 48,37" fill="#09090B" stroke="#52525B" stroke-width="1.1" stroke-linejoin="round" />
+
+      <!-- Curled tail wrapping down-right under the torso -->
+      <path d="M44 46 Q57 52 58 42 Q59 36 53 35" fill="none" stroke="#09090B" stroke-width="5.2" stroke-linecap="round" />
+      <path d="M44 46 Q57 52 58 42 Q59 36 53 35" fill="none" stroke="#3F3F46" stroke-width="1.2" stroke-linecap="round" opacity="0.7" />
+      <polygon points="53,35 49,31 54,32 58,34 55,39" fill="#EC4899" stroke="#09090B" stroke-width="1.1" stroke-linejoin="round" />
+
+      <!-- Dragon outer body & arched back (left-facing torso wrapping around the ball) -->
+      <path d="M22 23 C31 15 47 21 49 36 C50 51 39 58 26 57 C14 56 9 45 11 33 C12 28 16 25 22 23 Z" fill="url(#rioDragonBody)" stroke="#3F3F46" stroke-width="2" stroke-linejoin="round" />
+
+      <!-- Hollow belly cavity inside the dragon so the ball sits clearly inside -->
+      <ellipse cx="29.5" cy="39" rx="15.8" ry="14.8" fill="url(#rioDragonCavity)" stroke="#52525B" stroke-width="1.4" />
+
+      <!-- Glowing spherical ball nested INSIDE the black dragon -->
+      <circle cx="29.5" cy="39" r="12.4" fill="url(#rioDragonCoreOrb)" stroke="#38BDF8" stroke-width="1.8" />
+      <!-- Inner glass highlight to make it unmistakably a ball -->
+      <ellipse cx="25.2" cy="33.8" rx="4.2" ry="2.2" transform="rotate(-28 25.2 33.8)" fill="#FFFFFF" opacity="0.85" />
+      <circle cx="21.8" cy="37.8" r="1.2" fill="#FFFFFF" opacity="0.65" />
+
+      <!-- Dragon ribcage bars & gripping claws overlapping the ball edges (shows ball is INSIDE the dragon) -->
+      <path d="M14.2 33.5 Q18.4 35.5 20.6 39.2" fill="none" stroke="#09090B" stroke-width="3.6" stroke-linecap="round" />
+      <path d="M14.2 33.5 Q18.4 35.5 20.6 39.2" fill="none" stroke="#71717A" stroke-width="1.15" stroke-linecap="round" />
+      <path d="M15.8 43.2 Q20.4 44.2 22.8 47.2" fill="none" stroke="#09090B" stroke-width="3.6" stroke-linecap="round" />
+      <path d="M15.8 43.2 Q20.4 44.2 22.8 47.2" fill="none" stroke="#71717A" stroke-width="1.15" stroke-linecap="round" />
+      <path d="M44.2 33.5 Q40 35.5 37.8 39.2" fill="none" stroke="#09090B" stroke-width="3.6" stroke-linecap="round" />
+      <path d="M44.2 33.5 Q40 35.5 37.8 39.2" fill="none" stroke="#71717A" stroke-width="1.15" stroke-linecap="round" />
+      <path d="M43 43.2 Q38.4 44.2 36.2 47.2" fill="none" stroke="#09090B" stroke-width="3.6" stroke-linecap="round" />
+      <path d="M43 43.2 Q38.4 44.2 36.2 47.2" fill="none" stroke="#71717A" stroke-width="1.15" stroke-linecap="round" />
+      <!-- Bottom belly rim gripping the bottom of the ball -->
+      <path d="M17.2 48.2 Q29.5 55.6 41.8 48.2" fill="none" stroke="#09090B" stroke-width="4.6" stroke-linecap="round" />
+      <path d="M17.2 48.2 Q29.5 55.6 41.8 48.2" fill="none" stroke="#52525B" stroke-width="1.25" stroke-linecap="round" />
+
+      <!-- Foreclaw talons clutching the left edge of the ball -->
+      <path d="M14.2 37.2 L17.6 40.8 M16.4 35.8 L19.4 39.5 M18.6 35.1 L21 38.2" fill="none" stroke="#94A3B8" stroke-width="1.35" stroke-linecap="round" />
+
+      <!-- Smooth dark neck connecting head seamlessly into upper torso -->
+      <path d="M19 20 C24 19 30 20 34 25 L26 27 C22 26 18 25 16 23 Z" fill="#09090B" stroke="#3F3F46" stroke-width="1.2" stroke-linejoin="round" />
+
+      <!-- Swept-back horns (left-facing dragon profile) -->
+      <polygon points="23.5,14 33,4 27.5,16.5" fill="#09090B" stroke="#52525B" stroke-width="1.3" stroke-linejoin="round" />
+      <polygon points="20.5,15.5 27,7.5 24,17.5" fill="#09090B" stroke="#3F3F46" stroke-width="1.1" stroke-linejoin="round" />
+
+      <!-- Distinct LEFT-FACING dragon head & open roaring jaw -->
+      <path d="M27.5 13.5 C22 10 15 11 10 15 L4 18.5 Q7 21 12 20.5 L18 19.5 L12 22.8 L6 23.2 Q10 26.5 18 25.5 C23.5 24.8 27.5 22 29.5 18 Z" fill="#09090B" stroke="#52525B" stroke-width="1.6" stroke-linejoin="round" />
+      <!-- Upper & lower tiny fangs pointing inside mouth -->
+      <polygon points="8.5,20.2 9.8,22.2 11,20.1" fill="#F8FAFC" />
+      <polygon points="9.5,24.8 10.6,23.1 11.7,24.9" fill="#F8FAFC" />
+      <!-- Inner mouth glow -->
+      <path d="M10 21.8 L16 20.6 L13.5 23.3 Z" fill="#EC4899" opacity="0.78" />
+      <!-- Nostril smoke puff mark -->
+      <circle cx="8.2" cy="17.6" r="0.9" fill="#71717A" />
+      <!-- Fierce glowing eye looking LEFT -->
+      <polygon points="15.5,15.2 21,14 20.2,17.3 16.5,17" fill="#EF4444" stroke="#000000" stroke-width="0.6" />
+      <circle cx="17.4" cy="15.9" r="0.9" fill="#FEF08A" />
     </svg>
   `.trim();
 }

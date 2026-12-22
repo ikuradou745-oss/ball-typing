@@ -1,1 +1,474 @@
-{}
+{
+  "news_1797725688254_16f53ef4_801ebf0c47d97ab8fddc32a5": {
+    "reactionId": "news_1797725688254_16f53ef4_801ebf0c47d97ab8fddc32a5",
+    "postId": "news_1797725688254_16f53ef4",
+    "visitorId": "801ebf0c47d97ab8fddc32a5",
+    "reactionType": "dislike",
+    "updatedAtMs": 1797743135708,
+    "existsInFirestore": true
+  },
+  "news_1797839879943_860f555d_cbaddec0c0173ade755c5df5": {
+    "reactionId": "news_1797839879943_860f555d_cbaddec0c0173ade755c5df5",
+    "postId": "news_1797839879943_860f555d",
+    "visitorId": "cbaddec0c0173ade755c5df5",
+    "reactionType": "dislike",
+    "updatedAtMs": 1797921947440,
+    "existsInFirestore": true
+  },
+  "news_1797593001043_b1ed9cc8_cbaddec0c0173ade755c5df5": {
+    "reactionId": "news_1797593001043_b1ed9cc8_cbaddec0c0173ade755c5df5",
+    "postId": "news_1797593001043_b1ed9cc8",
+    "visitorId": "cbaddec0c0173ade755c5df5",
+    "reactionType": "like",
+    "updatedAtMs": 1797832895317,
+    "existsInFirestore": true
+  },
+  "news_1797676206688_e46402d8_4397f32f0ccfbf8b5f1cac80": {
+    "reactionId": "news_1797676206688_e46402d8_4397f32f0ccfbf8b5f1cac80",
+    "postId": "news_1797676206688_e46402d8",
+    "visitorId": "4397f32f0ccfbf8b5f1cac80",
+    "reactionType": "like",
+    "updatedAtMs": 1797677074371,
+    "existsInFirestore": true
+  },
+  "news_1797734198745_2930f70b_032c78691695811121375609": {
+    "reactionId": "news_1797734198745_2930f70b_032c78691695811121375609",
+    "postId": "news_1797734198745_2930f70b",
+    "visitorId": "032c78691695811121375609",
+    "reactionType": "dislike",
+    "updatedAtMs": 1797734204612,
+    "existsInFirestore": true
+  },
+  "news_1797594557211_db5c1002_cbaddec0c0173ade755c5df5": {
+    "reactionId": "news_1797594557211_db5c1002_cbaddec0c0173ade755c5df5",
+    "postId": "news_1797594557211_db5c1002",
+    "visitorId": "cbaddec0c0173ade755c5df5",
+    "reactionType": "like",
+    "updatedAtMs": 1797725700230,
+    "existsInFirestore": true
+  },
+  "news_1797839879943_860f555d_ab8c1c0ccdab1b227bc5910b": {
+    "reactionId": "news_1797839879943_860f555d_ab8c1c0ccdab1b227bc5910b",
+    "postId": "news_1797839879943_860f555d",
+    "visitorId": "ab8c1c0ccdab1b227bc5910b",
+    "reactionType": "dislike",
+    "updatedAtMs": 1797895792762,
+    "existsInFirestore": true
+  },
+  "news_1797725688254_16f53ef4_cbaddec0c0173ade755c5df5": {
+    "reactionId": "news_1797725688254_16f53ef4_cbaddec0c0173ade755c5df5",
+    "postId": "news_1797725688254_16f53ef4",
+    "visitorId": "cbaddec0c0173ade755c5df5",
+    "reactionType": "like",
+    "updatedAtMs": 1797725698152,
+    "existsInFirestore": true
+  },
+  "news_1797778272443_58affa4e_801ebf0c47d97ab8fddc32a5": {
+    "reactionId": "news_1797778272443_58affa4e_801ebf0c47d97ab8fddc32a5",
+    "postId": "news_1797778272443_58affa4e",
+    "visitorId": "801ebf0c47d97ab8fddc32a5",
+    "reactionType": "angry",
+    "updatedAtMs": 1797778295351,
+    "existsInFirestore": true
+  },
+  "news_1797832799699_3e2c561c_cd49fa01a52d632413345dd6": {
+    "reactionId": "news_1797832799699_3e2c561c_cd49fa01a52d632413345dd6",
+    "postId": "news_1797832799699_3e2c561c",
+    "visitorId": "cd49fa01a52d632413345dd6",
+    "reactionType": "dislike",
+    "updatedAtMs": 1797895825738,
+    "existsInFirestore": true
+  },
+  "news_1797593001043_b1ed9cc8_801ebf0c47d97ab8fddc32a5": {
+    "reactionId": "news_1797593001043_b1ed9cc8_801ebf0c47d97ab8fddc32a5",
+    "postId": "news_1797593001043_b1ed9cc8",
+    "visitorId": "801ebf0c47d97ab8fddc32a5",
+    "reactionType": "like",
+    "updatedAtMs": 1797635964320,
+    "existsInFirestore": true
+  },
+  "news_1797809382703_a16fafa3_56f91e98748a933f86cd9a4c": {
+    "reactionId": "news_1797809382703_a16fafa3_56f91e98748a933f86cd9a4c",
+    "postId": "news_1797809382703_a16fafa3",
+    "visitorId": "56f91e98748a933f86cd9a4c",
+    "reactionType": "like",
+    "updatedAtMs": 1797856276991,
+    "existsInFirestore": true
+  },
+  "news_1797832799699_3e2c561c_c998a707cfd3844b139c0097": {
+    "reactionId": "news_1797832799699_3e2c561c_c998a707cfd3844b139c0097",
+    "postId": "news_1797832799699_3e2c561c",
+    "visitorId": "c998a707cfd3844b139c0097",
+    "reactionType": "dislike",
+    "updatedAtMs": 1797839384322,
+    "existsInFirestore": true
+  },
+  "news_1797839879943_860f555d_801ebf0c47d97ab8fddc32a5": {
+    "reactionId": "news_1797839879943_860f555d_801ebf0c47d97ab8fddc32a5",
+    "postId": "news_1797839879943_860f555d",
+    "visitorId": "801ebf0c47d97ab8fddc32a5",
+    "reactionType": "like",
+    "updatedAtMs": 1797895311693,
+    "existsInFirestore": true
+  },
+  "news_1797849783172_48bf92f7_4397f32f0ccfbf8b5f1cac80": {
+    "reactionId": "news_1797849783172_48bf92f7_4397f32f0ccfbf8b5f1cac80",
+    "postId": "news_1797849783172_48bf92f7",
+    "visitorId": "4397f32f0ccfbf8b5f1cac80",
+    "reactionType": "like",
+    "updatedAtMs": 1797915961498,
+    "existsInFirestore": true
+  },
+  "news_1797594557211_db5c1002_801ebf0c47d97ab8fddc32a5": {
+    "reactionId": "news_1797594557211_db5c1002_801ebf0c47d97ab8fddc32a5",
+    "postId": "news_1797594557211_db5c1002",
+    "visitorId": "801ebf0c47d97ab8fddc32a5",
+    "reactionType": "like",
+    "updatedAtMs": 1797743174513,
+    "existsInFirestore": true
+  },
+  "news_1797832799699_3e2c561c_69c601db4b6b8cc7d10e6a8c": {
+    "reactionId": "news_1797832799699_3e2c561c_69c601db4b6b8cc7d10e6a8c",
+    "postId": "news_1797832799699_3e2c561c",
+    "visitorId": "69c601db4b6b8cc7d10e6a8c",
+    "reactionType": "dislike",
+    "updatedAtMs": 1797839630006,
+    "existsInFirestore": true
+  },
+  "news_1797594557211_db5c1002_d7ba9b2940e2a1d4873058e4": {
+    "reactionId": "news_1797594557211_db5c1002_d7ba9b2940e2a1d4873058e4",
+    "postId": "news_1797594557211_db5c1002",
+    "visitorId": "d7ba9b2940e2a1d4873058e4",
+    "reactionType": "like",
+    "updatedAtMs": 1797683475667,
+    "existsInFirestore": true
+  },
+  "news_1797590774380_2dcbfe28_801ebf0c47d97ab8fddc32a5": {
+    "reactionId": "news_1797590774380_2dcbfe28_801ebf0c47d97ab8fddc32a5",
+    "postId": "news_1797590774380_2dcbfe28",
+    "visitorId": "801ebf0c47d97ab8fddc32a5",
+    "reactionType": "laugh",
+    "updatedAtMs": 1797590791400,
+    "existsInFirestore": true
+  },
+  "news_1797594557211_db5c1002_ab8c1c0ccdab1b227bc5910b": {
+    "reactionId": "news_1797594557211_db5c1002_ab8c1c0ccdab1b227bc5910b",
+    "postId": "news_1797594557211_db5c1002",
+    "visitorId": "ab8c1c0ccdab1b227bc5910b",
+    "reactionType": "none",
+    "updatedAtMs": 1797686030099,
+    "existsInFirestore": true
+  },
+  "news_1797832799699_3e2c561c_801ebf0c47d97ab8fddc32a5": {
+    "reactionId": "news_1797832799699_3e2c561c_801ebf0c47d97ab8fddc32a5",
+    "postId": "news_1797832799699_3e2c561c",
+    "visitorId": "801ebf0c47d97ab8fddc32a5",
+    "reactionType": "like",
+    "updatedAtMs": 1797895313354,
+    "existsInFirestore": true
+  },
+  "news_1797593001043_b1ed9cc8_cd49fa01a52d632413345dd6": {
+    "reactionId": "news_1797593001043_b1ed9cc8_cd49fa01a52d632413345dd6",
+    "postId": "news_1797593001043_b1ed9cc8",
+    "visitorId": "cd49fa01a52d632413345dd6",
+    "reactionType": "like",
+    "updatedAtMs": 1797895867894,
+    "existsInFirestore": true
+  },
+  "news_1797839879943_860f555d_cd49fa01a52d632413345dd6": {
+    "reactionId": "news_1797839879943_860f555d_cd49fa01a52d632413345dd6",
+    "postId": "news_1797839879943_860f555d",
+    "visitorId": "cd49fa01a52d632413345dd6",
+    "reactionType": "dislike",
+    "updatedAtMs": 1797895810501,
+    "existsInFirestore": true
+  },
+  "news_1797832799699_3e2c561c_ab8c1c0ccdab1b227bc5910b": {
+    "reactionId": "news_1797832799699_3e2c561c_ab8c1c0ccdab1b227bc5910b",
+    "postId": "news_1797832799699_3e2c561c",
+    "visitorId": "ab8c1c0ccdab1b227bc5910b",
+    "reactionType": "dislike",
+    "updatedAtMs": 1797895792290,
+    "existsInFirestore": true
+  },
+  "news_1797589689004_91a6dc70_ccd229e5a848ae8263dc2a05": {
+    "reactionId": "news_1797589689004_91a6dc70_ccd229e5a848ae8263dc2a05",
+    "postId": "news_1797589689004_91a6dc70",
+    "visitorId": "ccd229e5a848ae8263dc2a05",
+    "reactionType": "like",
+    "updatedAtMs": 1797589693380,
+    "existsInFirestore": true
+  },
+  "news_1797809382703_a16fafa3_4397f32f0ccfbf8b5f1cac80": {
+    "reactionId": "news_1797809382703_a16fafa3_4397f32f0ccfbf8b5f1cac80",
+    "postId": "news_1797809382703_a16fafa3",
+    "visitorId": "4397f32f0ccfbf8b5f1cac80",
+    "reactionType": "like",
+    "updatedAtMs": 1797809454506,
+    "existsInFirestore": true
+  },
+  "news_1797839879943_860f555d_69c601db4b6b8cc7d10e6a8c": {
+    "reactionId": "news_1797839879943_860f555d_69c601db4b6b8cc7d10e6a8c",
+    "postId": "news_1797839879943_860f555d",
+    "visitorId": "69c601db4b6b8cc7d10e6a8c",
+    "reactionType": "dislike",
+    "updatedAtMs": 1797849643058,
+    "existsInFirestore": true
+  },
+  "news_1797594557211_db5c1002_cd49fa01a52d632413345dd6": {
+    "reactionId": "news_1797594557211_db5c1002_cd49fa01a52d632413345dd6",
+    "postId": "news_1797594557211_db5c1002",
+    "visitorId": "cd49fa01a52d632413345dd6",
+    "reactionType": "like",
+    "updatedAtMs": 1797598927013,
+    "existsInFirestore": true
+  },
+  "news_1797893590437_3d229752_ab8c1c0ccdab1b227bc5910b": {
+    "reactionId": "news_1797893590437_3d229752_ab8c1c0ccdab1b227bc5910b",
+    "postId": "news_1797893590437_3d229752",
+    "visitorId": "ab8c1c0ccdab1b227bc5910b",
+    "reactionType": "heart",
+    "updatedAtMs": 1797895328529,
+    "existsInFirestore": true
+  },
+  "news_1797778399568_a7b783c9_801ebf0c47d97ab8fddc32a5": {
+    "reactionId": "news_1797778399568_a7b783c9_801ebf0c47d97ab8fddc32a5",
+    "postId": "news_1797778399568_a7b783c9",
+    "visitorId": "801ebf0c47d97ab8fddc32a5",
+    "reactionType": "like",
+    "updatedAtMs": 1797778411883,
+    "existsInFirestore": true
+  },
+  "news_1797832799699_3e2c561c_cbaddec0c0173ade755c5df5": {
+    "reactionId": "news_1797832799699_3e2c561c_cbaddec0c0173ade755c5df5",
+    "postId": "news_1797832799699_3e2c561c",
+    "visitorId": "cbaddec0c0173ade755c5df5",
+    "reactionType": "dislike",
+    "updatedAtMs": 1797848924110,
+    "existsInFirestore": true
+  },
+  "news_1797893590437_3d229752_801ebf0c47d97ab8fddc32a5": {
+    "reactionId": "news_1797893590437_3d229752_801ebf0c47d97ab8fddc32a5",
+    "postId": "news_1797893590437_3d229752",
+    "visitorId": "801ebf0c47d97ab8fddc32a5",
+    "reactionType": "angry",
+    "updatedAtMs": 1797902870239,
+    "existsInFirestore": true
+  },
+  "news_1797593001043_b1ed9cc8_4397f32f0ccfbf8b5f1cac80": {
+    "reactionId": "news_1797593001043_b1ed9cc8_4397f32f0ccfbf8b5f1cac80",
+    "postId": "news_1797593001043_b1ed9cc8",
+    "visitorId": "4397f32f0ccfbf8b5f1cac80",
+    "reactionType": "laugh",
+    "updatedAtMs": 1797639809428,
+    "existsInFirestore": true
+  },
+  "news_1797839879943_860f555d_4397f32f0ccfbf8b5f1cac80": {
+    "reactionId": "news_1797839879943_860f555d_4397f32f0ccfbf8b5f1cac80",
+    "postId": "news_1797839879943_860f555d",
+    "visitorId": "4397f32f0ccfbf8b5f1cac80",
+    "reactionType": "like",
+    "updatedAtMs": 1797915969893,
+    "existsInFirestore": true
+  },
+  "news_1797594557211_db5c1002_d619797a80b3140d6d053454": {
+    "reactionId": "news_1797594557211_db5c1002_d619797a80b3140d6d053454",
+    "postId": "news_1797594557211_db5c1002",
+    "visitorId": "d619797a80b3140d6d053454",
+    "reactionType": "like",
+    "updatedAtMs": 1797662859496,
+    "existsInFirestore": true
+  },
+  "news_1797593001043_b1ed9cc8_d619797a80b3140d6d053454": {
+    "reactionId": "news_1797593001043_b1ed9cc8_d619797a80b3140d6d053454",
+    "postId": "news_1797593001043_b1ed9cc8",
+    "visitorId": "d619797a80b3140d6d053454",
+    "reactionType": "like",
+    "updatedAtMs": 1797662869286,
+    "existsInFirestore": true
+  },
+  "news_1797590774380_2dcbfe28_4397f32f0ccfbf8b5f1cac80": {
+    "reactionId": "news_1797590774380_2dcbfe28_4397f32f0ccfbf8b5f1cac80",
+    "postId": "news_1797590774380_2dcbfe28",
+    "visitorId": "4397f32f0ccfbf8b5f1cac80",
+    "reactionType": "like",
+    "updatedAtMs": 1797595055902,
+    "existsInFirestore": true
+  },
+  "news_1797849783172_48bf92f7_801ebf0c47d97ab8fddc32a5": {
+    "reactionId": "news_1797849783172_48bf92f7_801ebf0c47d97ab8fddc32a5",
+    "postId": "news_1797849783172_48bf92f7",
+    "visitorId": "801ebf0c47d97ab8fddc32a5",
+    "reactionType": "dislike",
+    "updatedAtMs": 1797895307322,
+    "existsInFirestore": true
+  },
+  "news_1797594557211_db5c1002_4397f32f0ccfbf8b5f1cac80": {
+    "reactionId": "news_1797594557211_db5c1002_4397f32f0ccfbf8b5f1cac80",
+    "postId": "news_1797594557211_db5c1002",
+    "visitorId": "4397f32f0ccfbf8b5f1cac80",
+    "reactionType": "like",
+    "updatedAtMs": 1797595016988,
+    "existsInFirestore": true
+  },
+  "news_1797809382703_a16fafa3_cd49fa01a52d632413345dd6": {
+    "reactionId": "news_1797809382703_a16fafa3_cd49fa01a52d632413345dd6",
+    "postId": "news_1797809382703_a16fafa3",
+    "visitorId": "cd49fa01a52d632413345dd6",
+    "reactionType": "like",
+    "updatedAtMs": 1797895834900,
+    "existsInFirestore": true
+  },
+  "news_1797832799699_3e2c561c_56f91e98748a933f86cd9a4c": {
+    "reactionId": "news_1797832799699_3e2c561c_56f91e98748a933f86cd9a4c",
+    "postId": "news_1797832799699_3e2c561c",
+    "visitorId": "56f91e98748a933f86cd9a4c",
+    "reactionType": "like",
+    "updatedAtMs": 1797856264083,
+    "existsInFirestore": true
+  },
+  "news_1797832799699_3e2c561c_032c78691695811121375609": {
+    "reactionId": "news_1797832799699_3e2c561c_032c78691695811121375609",
+    "postId": "news_1797832799699_3e2c561c",
+    "visitorId": "032c78691695811121375609",
+    "reactionType": "like",
+    "updatedAtMs": 1797856206818,
+    "existsInFirestore": true
+  },
+  "news_1797839879943_860f555d_ccd229e5a848ae8263dc2a05": {
+    "reactionId": "news_1797839879943_860f555d_ccd229e5a848ae8263dc2a05",
+    "postId": "news_1797839879943_860f555d",
+    "visitorId": "ccd229e5a848ae8263dc2a05",
+    "reactionType": "dislike",
+    "updatedAtMs": 1797921936104,
+    "existsInFirestore": true
+  },
+  "news_1797725688254_16f53ef4_4397f32f0ccfbf8b5f1cac80": {
+    "reactionId": "news_1797725688254_16f53ef4_4397f32f0ccfbf8b5f1cac80",
+    "postId": "news_1797725688254_16f53ef4",
+    "visitorId": "4397f32f0ccfbf8b5f1cac80",
+    "reactionType": "like",
+    "updatedAtMs": 1797729157460,
+    "existsInFirestore": true
+  },
+  "news_1797594557211_db5c1002_44de98b4f6a2bd2f24378133": {
+    "reactionId": "news_1797594557211_db5c1002_44de98b4f6a2bd2f24378133",
+    "postId": "news_1797594557211_db5c1002",
+    "visitorId": "44de98b4f6a2bd2f24378133",
+    "reactionType": "like",
+    "updatedAtMs": 1797678100987,
+    "existsInFirestore": true
+  },
+  "news_1797593001043_b1ed9cc8_44de98b4f6a2bd2f24378133": {
+    "reactionId": "news_1797593001043_b1ed9cc8_44de98b4f6a2bd2f24378133",
+    "postId": "news_1797593001043_b1ed9cc8",
+    "visitorId": "44de98b4f6a2bd2f24378133",
+    "reactionType": "like",
+    "updatedAtMs": 1797678112220,
+    "existsInFirestore": true
+  },
+  "news_1797676206688_e46402d8_801ebf0c47d97ab8fddc32a5": {
+    "reactionId": "news_1797676206688_e46402d8_801ebf0c47d97ab8fddc32a5",
+    "postId": "news_1797676206688_e46402d8",
+    "visitorId": "801ebf0c47d97ab8fddc32a5",
+    "reactionType": "laugh",
+    "updatedAtMs": 1797676219659,
+    "existsInFirestore": true
+  },
+  "news_1797893590437_3d229752_4397f32f0ccfbf8b5f1cac80": {
+    "reactionId": "news_1797893590437_3d229752_4397f32f0ccfbf8b5f1cac80",
+    "postId": "news_1797893590437_3d229752",
+    "visitorId": "4397f32f0ccfbf8b5f1cac80",
+    "reactionType": "heart",
+    "updatedAtMs": 1797915956688,
+    "existsInFirestore": true
+  },
+  "news_1797832799699_3e2c561c_ccd229e5a848ae8263dc2a05": {
+    "reactionId": "news_1797832799699_3e2c561c_ccd229e5a848ae8263dc2a05",
+    "postId": "news_1797832799699_3e2c561c",
+    "visitorId": "ccd229e5a848ae8263dc2a05",
+    "reactionType": "dislike",
+    "updatedAtMs": 1797921952755,
+    "existsInFirestore": true
+  },
+  "news_1797778399568_a7b783c9_4397f32f0ccfbf8b5f1cac80": {
+    "reactionId": "news_1797778399568_a7b783c9_4397f32f0ccfbf8b5f1cac80",
+    "postId": "news_1797778399568_a7b783c9",
+    "visitorId": "4397f32f0ccfbf8b5f1cac80",
+    "reactionType": "like",
+    "updatedAtMs": 1797802732014,
+    "existsInFirestore": true
+  },
+  "news_1797839879943_860f555d_032c78691695811121375609": {
+    "reactionId": "news_1797839879943_860f555d_032c78691695811121375609",
+    "postId": "news_1797839879943_860f555d",
+    "visitorId": "032c78691695811121375609",
+    "reactionType": "like",
+    "updatedAtMs": 1797856195341,
+    "existsInFirestore": true
+  },
+  "news_1797594557211_db5c1002_032c78691695811121375609": {
+    "reactionId": "news_1797594557211_db5c1002_032c78691695811121375609",
+    "postId": "news_1797594557211_db5c1002",
+    "visitorId": "032c78691695811121375609",
+    "reactionType": "like",
+    "updatedAtMs": 1797734241630,
+    "existsInFirestore": true
+  },
+  "news_1797809382703_a16fafa3_cbaddec0c0173ade755c5df5": {
+    "reactionId": "news_1797809382703_a16fafa3_cbaddec0c0173ade755c5df5",
+    "postId": "news_1797809382703_a16fafa3",
+    "visitorId": "cbaddec0c0173ade755c5df5",
+    "reactionType": "like",
+    "updatedAtMs": 1797832892106,
+    "existsInFirestore": true
+  },
+  "news_1797590774380_2dcbfe28_032c78691695811121375609": {
+    "reactionId": "news_1797590774380_2dcbfe28_032c78691695811121375609",
+    "postId": "news_1797590774380_2dcbfe28",
+    "visitorId": "032c78691695811121375609",
+    "reactionType": "laugh",
+    "updatedAtMs": 1797590814968,
+    "existsInFirestore": true
+  },
+  "news_1797725688254_16f53ef4_032c78691695811121375609": {
+    "reactionId": "news_1797725688254_16f53ef4_032c78691695811121375609",
+    "postId": "news_1797725688254_16f53ef4",
+    "visitorId": "032c78691695811121375609",
+    "reactionType": "dislike",
+    "updatedAtMs": 1797734245915,
+    "existsInFirestore": true
+  },
+  "news_1797893590437_3d229752_ccd229e5a848ae8263dc2a05": {
+    "reactionId": "news_1797893590437_3d229752_ccd229e5a848ae8263dc2a05",
+    "postId": "news_1797893590437_3d229752",
+    "visitorId": "ccd229e5a848ae8263dc2a05",
+    "reactionType": "heart",
+    "updatedAtMs": 1797893609977,
+    "existsInFirestore": true
+  },
+  "news_1797832799699_3e2c561c_4397f32f0ccfbf8b5f1cac80": {
+    "reactionId": "news_1797832799699_3e2c561c_4397f32f0ccfbf8b5f1cac80",
+    "postId": "news_1797832799699_3e2c561c",
+    "visitorId": "4397f32f0ccfbf8b5f1cac80",
+    "reactionType": "dislike",
+    "updatedAtMs": 1797915985978,
+    "existsInFirestore": true
+  },
+  "news_1797809382703_a16fafa3_801ebf0c47d97ab8fddc32a5": {
+    "reactionId": "news_1797809382703_a16fafa3_801ebf0c47d97ab8fddc32a5",
+    "postId": "news_1797809382703_a16fafa3",
+    "visitorId": "801ebf0c47d97ab8fddc32a5",
+    "reactionType": "like",
+    "updatedAtMs": 1797809393846,
+    "existsInFirestore": true
+  },
+  "news_1797839879943_860f555d_56f91e98748a933f86cd9a4c": {
+    "reactionId": "news_1797839879943_860f555d_56f91e98748a933f86cd9a4c",
+    "postId": "news_1797839879943_860f555d",
+    "visitorId": "56f91e98748a933f86cd9a4c",
+    "reactionType": "like",
+    "updatedAtMs": 1797856262783,
+    "existsInFirestore": true
+  }
+}
