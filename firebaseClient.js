@@ -734,12 +734,48 @@ export async function submitAdminCommandDocs(commandDocs) {
   const resolvedChannel = readStorageKey(ADMIN_CHANNEL_STORAGE) || FIRESTORE_ADMIN_CHANNEL;
   const { db } = await ensureFirebase();
   const writtenIds = [];
+  const allowedTypes = new Set(['giveball', 'title', 'remove', 'givecoin', 'ban', 'giftadmincrate']);
   for (const rawDoc of list) {
     const cleanId = sanitizeCommandTokenId(rawDoc?.commandId);
-    if (!cleanId) continue;
+    const type = allowedTypes.has(String(rawDoc?.type || '')) ? String(rawDoc.type) : '';
+    if (!cleanId || !type) continue;
+    const selectorType =
+      rawDoc?.selectorType === 'all' ? 'all' : rawDoc?.selectorType === 'player' ? 'player' : 'self';
+    const targetVisitorId =
+      selectorType === 'all' || rawDoc?.targetVisitorId === '*'
+        ? '*'
+        : sanitizeCommandTokenId(rawDoc?.targetVisitorId);
+    const issuerVisitorId = sanitizeCommandTokenId(rawDoc?.issuerVisitorId || getAdminCommandActorId());
+    if (!targetVisitorId || !issuerVisitorId) continue;
+    const targetName =
+      String(rawDoc?.targetName || (selectorType === 'all' ? '全員' : 'プレイヤー')).trim().slice(0, 20) || 'プレイヤー';
+    const issuerName = String(rawDoc?.issuerName || '管理者').trim().slice(0, 20) || '管理者';
     const payload = {
-      ...rawDoc,
       commandId: cleanId,
+      type,
+      selectorType,
+      targetVisitorId,
+      targetName,
+      ballId:
+        type === 'giveball' || type === 'remove' || type === 'giftadmincrate'
+          ? String(rawDoc?.ballId || '').slice(0, 64)
+          : '',
+      ballName:
+        type === 'giveball' || type === 'remove' || type === 'giftadmincrate'
+          ? String(rawDoc?.ballName || '').slice(0, 40)
+          : '',
+      titleText:
+        type === 'title'
+          ? String(rawDoc?.titleText || '').slice(0, 120)
+          : type === 'givecoin' || type === 'ban'
+            ? String(rawDoc?.titleText || '').slice(0, 40)
+            : '',
+      durationSec:
+        type === 'giveball' || type === 'remove'
+          ? 0
+          : Math.max(0, Math.min(100000000, Math.round(Number(rawDoc?.durationSec) || 0))),
+      issuerVisitorId,
+      issuerName,
       commandScope: ADMIN_COMMAND_SCOPE,
       adminChannel: resolvedChannel,
       serverAuth: FIRESTORE_SERVER_AUTH,
@@ -756,23 +792,47 @@ export async function submitAdminCommandDocs(commandDocs) {
 }
 
 export async function subscribeAdminCommands(onCommands, onError) {
+  let stopped = false;
+  let unsub = null;
+  let pollTimer = null;
+  const emitSnapshot = (snapshot) => {
+    const items = [];
+    snapshot.forEach((docSnap) => {
+      items.push(normalizeAdminCommandDoc(docSnap.id, docSnap.data()));
+    });
+    items.sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0));
+    onCommands(items);
+  };
   try {
     const { db } = await ensureFirebase();
     const commandsQuery = query(
       collection(db, 'adminCommands'),
       where('commandScope', '==', ADMIN_COMMAND_SCOPE)
     );
-    return onSnapshot(
+    const startPollFallback = () => {
+      if (stopped || pollTimer) return;
+      pollTimer = setInterval(async () => {
+        if (stopped) return;
+        try {
+          const snap = await getDocs(commandsQuery);
+          emitSnapshot(snap);
+        } catch {
+          // Retry on next interval
+        }
+      }, 10000);
+    };
+    unsub = onSnapshot(
       commandsQuery,
       (snapshot) => {
-        const items = [];
-        snapshot.forEach((docSnap) => {
-          items.push(normalizeAdminCommandDoc(docSnap.id, docSnap.data()));
-        });
-        items.sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0));
-        onCommands(items);
+        if (pollTimer) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+        }
+        emitSnapshot(snapshot);
       },
       (error) => {
+        console.error('[adminCommands] listener error, enabling fallback poll:', error);
+        startPollFallback();
         try {
           handleFirestoreError(error, OperationType.LIST, 'adminCommands');
         } catch (wrappedErr) {
@@ -780,6 +840,11 @@ export async function subscribeAdminCommands(onCommands, onError) {
         }
       }
     );
+    return () => {
+      stopped = true;
+      if (pollTimer) clearInterval(pollTimer);
+      if (typeof unsub === 'function') unsub();
+    };
   } catch (err) {
     if (onError) onError(err);
     return () => {};
@@ -833,24 +898,47 @@ export async function submitAdminPostDocs(posts) {
 }
 
 export async function subscribeAdminPosts(onPosts, onError) {
+  let stopped = false;
+  let unsub = null;
+  let pollTimer = null;
+  const emitSnapshot = (snapshot) => {
+    const items = [];
+    snapshot.forEach((docSnap) => {
+      items.push(normalizeAdminPostDoc(docSnap.id, docSnap.data()));
+    });
+    items.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+    onPosts(items);
+  };
   try {
     const { db } = await ensureFirebase();
     const postsQuery = query(
       collection(db, 'adminPosts'),
-      where('postScope', '==', POST_SCOPE),
-      limit(250)
+      where('postScope', '==', POST_SCOPE)
     );
-    return onSnapshot(
+    const startPollFallback = () => {
+      if (stopped || pollTimer) return;
+      pollTimer = setInterval(async () => {
+        if (stopped) return;
+        try {
+          const snap = await getDocs(postsQuery);
+          emitSnapshot(snap);
+        } catch {
+          // Retry on next interval
+        }
+      }, 10000);
+    };
+    unsub = onSnapshot(
       postsQuery,
       (snapshot) => {
-        const items = [];
-        snapshot.forEach((docSnap) => {
-          items.push(normalizeAdminPostDoc(docSnap.id, docSnap.data()));
-        });
-        items.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
-        onPosts(items);
+        if (pollTimer) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+        }
+        emitSnapshot(snapshot);
       },
       (error) => {
+        console.error('[adminPosts] listener error, enabling fallback poll:', error);
+        startPollFallback();
         try {
           handleFirestoreError(error, OperationType.LIST, 'adminPosts');
         } catch (wrappedErr) {
@@ -858,6 +946,11 @@ export async function subscribeAdminPosts(onPosts, onError) {
         }
       }
     );
+    return () => {
+      stopped = true;
+      if (pollTimer) clearInterval(pollTimer);
+      if (typeof unsub === 'function') unsub();
+    };
   } catch (err) {
     if (onError) onError(err);
     return () => {};

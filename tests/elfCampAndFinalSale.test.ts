@@ -5,7 +5,10 @@ import {
   CRATE_SPECS,
   FINAL_SALE_ELF_CAMP_BALL_ID,
   FINAL_SALE_ELF_CAMP_PRICE,
+  FINAL_SALE_FROST_DJ_BALL_ID,
+  FINAL_SALE_FROST_DJ_PRICE,
   purchaseFinalSaleElfCampBall,
+  purchaseFinalSaleFrostDjBall,
 } from '../lib/christmasEventHelpers.js';
 import {
   ELF_CAMP_SHARED_DAMAGE_RATIO,
@@ -15,13 +18,25 @@ import {
   ELF_MINION_HEAL_INTERVAL,
   ELF_MINION_HEAL_RATIO,
   ELF_MINION_MULTI_HIT,
+  FROST_DJ_ATK_MAX_BONUS,
+  FROST_DJ_ATK_STEP,
+  FROST_DJ_BUFF_INTERVAL,
+  FROST_DJ_DEATH_FREEZE_TURNS,
+  FROST_DJ_DOUBLE_ACT_INTERVAL,
+  FROST_DJ_HP_MAX_BONUS,
+  FROST_DJ_HP_STEP,
   applyElfPresentHeal,
   applyElfSharedDamageToCamp,
+  applyFrostDjDeathEffects,
+  applyFrostDjTeamBuff,
   getAttackMultiHitCount,
+  getEffectiveUnitAtk,
   getElfStatsForCampLevel,
   killElvesOwnedByCamp,
   shouldTriggerElfCampSpawn,
   shouldTriggerElfPresentHeal,
+  shouldTriggerFrostDjDoubleAction,
+  shouldTriggerFrostDjMusic,
   spawnOrStackElfForCamp,
 } from '../lib/ballCombatHelpers.js';
 import {
@@ -52,6 +67,34 @@ function makeCampUnit(overrides: Record<string, any> = {}) {
   };
 }
 
+function makeFrostDjUnit(overrides: Record<string, any> = {}) {
+  const spec = BALL_CATALOG.frost_dj_ball;
+  return {
+    uid: 'p_dj_0',
+    ballId: 'frost_dj_ball',
+    name: spec.name,
+    rarity: spec.rarity,
+    level: 1,
+    maxHp: spec.hp,
+    hp: spec.hp,
+    baseAtk: spec.atk,
+    atk: spec.atk,
+    multiHitCount: 1,
+    turnCounter: 0,
+    benchTurnCounter: 0,
+    shieldHp: 0,
+    frostFreezeTurns: 0,
+    frostDjAtkBonusPct: 0,
+    frostDjHpBonusPct: 0,
+    frostDjBaseMaxHp: spec.hp,
+    frostDjBuffActive: false,
+    dead: false,
+    isWall: false,
+    isFlower: false,
+    ...overrides,
+  };
+}
+
 test('Deleted Defeat Santa / Boss Santa / Sleigh Santa entries are absent from catalog and crate specs', () => {
   const deletedBallIds = [
     'candy_cane_ball',
@@ -67,13 +110,13 @@ test('Deleted Defeat Santa / Boss Santa / Sleigh Santa entries are absent from c
   assert.equal((CRATE_SPECS as any).boss_santa_crate, undefined);
 });
 
-test('Final Sale Elf Camp Ball purchase checks presents and grants elf_camp_ball', () => {
+test('Final Sale Elf Camp Ball is mythic and purchase checks presents', () => {
   assert.equal(FINAL_SALE_ELF_CAMP_BALL_ID, 'elf_camp_ball');
   assert.equal(FINAL_SALE_ELF_CAMP_PRICE, 50000);
 
   const spec = BALL_CATALOG.elf_camp_ball;
   assert.ok(spec);
-  assert.equal(spec.rarity, 'unique');
+  assert.equal(spec.rarity, 'mythic');
   assert.equal(spec.hp, 40);
   assert.equal(spec.atk, 0);
   assert.equal(spec.excludeFromVs, true);
@@ -106,7 +149,6 @@ test('Elf Camp Ball spawns elf in front at start, stacks every 4T, scales with l
   const camp = makeCampUnit({ level: 1 });
   const team: any[] = [camp];
 
-  // Initial spawn places elf directly in front of camp
   const spawn1 = spawnOrStackElfForCamp(camp, team);
   assert.equal(spawn1.stacked, false);
   assert.equal(spawn1.stackCount, 1);
@@ -118,13 +160,11 @@ test('Elf Camp Ball spawns elf in front at start, stacks every 4T, scales with l
   assert.equal(getAttackMultiHitCount(team[0]), 3);
   assert.ok(ELF_MINION_SPEC.svg.includes('<svg'));
 
-  // Spawn triggers every 4 bench turns
   camp.benchTurnCounter = 3;
   assert.equal(shouldTriggerElfCampSpawn(camp), false);
   camp.benchTurnCounter = 4;
   assert.equal(shouldTriggerElfCampSpawn(camp), true);
 
-  // Stacking doubles HP and ATK while keeping 3 hits
   const spawn2 = spawnOrStackElfForCamp(camp, team);
   assert.equal(spawn2.stacked, true);
   assert.equal(spawn2.stackCount, 2);
@@ -134,14 +174,12 @@ test('Elf Camp Ball spawns elf in front at start, stacks every 4T, scales with l
   assert.equal(team[0].atk, 1.6);
   assert.equal(getAttackMultiHitCount(team[0]), 3);
 
-  // Level scaling increases spawned elf stats (HP every level, ATK every 10 levels)
   const lv1Stats = getElfStatsForCampLevel(1);
   const lv5Stats = getElfStatsForCampLevel(5);
   const lv11Stats = getElfStatsForCampLevel(11);
   assert.ok(lv5Stats.hp > lv1Stats.hp);
   assert.ok(lv11Stats.atk > lv1Stats.atk);
 
-  // Elf heals 10% of maxHp every 3 turns
   const elf = team[0];
   elf.hp = 30;
   elf.turnCounter = 2;
@@ -152,14 +190,12 @@ test('Elf Camp Ball spawns elf in front at start, stacks every 4T, scales with l
   assert.equal(healRes.healed, 4.6);
   assert.equal(elf.hp, 34.6);
 
-  // Shared 25% damage to camp
   const share1 = applyElfSharedDamageToCamp(elf, 20, team);
   assert.equal(share1.applied, true);
   assert.equal(share1.damage, 5);
   assert.equal(camp.hp, 35);
   assert.equal(share1.died, false);
 
-  // Lethal shared damage kills camp, and killElvesOwnedByCamp kills all its elves
   const share2 = applyElfSharedDamageToCamp(elf, 200, team);
   assert.equal(share2.died, true);
   assert.equal(camp.dead, true);
@@ -169,9 +205,111 @@ test('Elf Camp Ball spawns elf in front at start, stacks every 4T, scales with l
   assert.equal(elf.hp, 0);
 });
 
-test('serializeBattleState and deserializeBattleState round-trip elf_minion fields', () => {
+test('Final Sale Frost DJ Ball purchase, 2T music buff caps (+50% ATK / +30% HP), death 3T freeze & next-ally 3T double action', () => {
+  assert.equal(FINAL_SALE_FROST_DJ_BALL_ID, 'frost_dj_ball');
+  assert.equal(FINAL_SALE_FROST_DJ_PRICE, 75000);
+  assert.equal(FROST_DJ_BUFF_INTERVAL, 2);
+  assert.equal(FROST_DJ_ATK_STEP, 0.05);
+  assert.equal(FROST_DJ_ATK_MAX_BONUS, 0.5);
+  assert.equal(FROST_DJ_HP_STEP, 0.015);
+  assert.equal(FROST_DJ_HP_MAX_BONUS, 0.3);
+  assert.equal(FROST_DJ_DEATH_FREEZE_TURNS, 3);
+  assert.equal(FROST_DJ_DOUBLE_ACT_INTERVAL, 3);
+
+  const spec = BALL_CATALOG.frost_dj_ball;
+  assert.ok(spec);
+  assert.equal(spec.rarity, 'unique');
+  assert.equal(spec.hp, 45);
+  assert.equal(spec.atk, 2.5);
+  assert.equal(spec.excludeFromVs, true);
+  assert.ok(spec.svg.includes('<svg'));
+
+  const fail = purchaseFinalSaleFrostDjBall({ presents: 74999, ownedBalls: [], ballCounts: {}, ballLevels: {} });
+  assert.equal(fail.ok, false);
+  const ok = purchaseFinalSaleFrostDjBall({ presents: 80000, ownedBalls: [], ballCounts: {}, ballLevels: {} });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.nextProfile.presents, 5000);
+  assert.equal(ok.nextProfile.ballCounts.frost_dj_ball, 1);
+
+  const dj = makeFrostDjUnit();
+  const ally = {
+    uid: 'p_ally_1',
+    ballId: 'sponge_ball',
+    name: 'スポンジボール',
+    rarity: 'common',
+    level: 1,
+    maxHp: 100,
+    hp: 100,
+    baseAtk: 10,
+    atk: 10,
+    turnCounter: 0,
+    frostDjAtkBonusPct: 0,
+    frostDjHpBonusPct: 0,
+    frostDjBaseMaxHp: 100,
+    frostDjBuffActive: false,
+    dead: false,
+    isWall: false,
+  };
+  const enemy = {
+    uid: 'e_0',
+    ballId: 'sponge_ball',
+    name: '敵',
+    rarity: 'common',
+    level: 1,
+    maxHp: 50,
+    hp: 50,
+    baseAtk: 5,
+    atk: 5,
+    frostFreezeTurns: 0,
+    dead: false,
+    isWall: false,
+  };
+
+  dj.turnCounter = 1;
+  assert.equal(shouldTriggerFrostDjMusic(dj), false);
+  dj.turnCounter = 2;
+  assert.equal(shouldTriggerFrostDjMusic(dj), true);
+
+  // First buff stack: exact +5% ATK and +1.5% HP (100 -> 101.5)
+  const b1 = applyFrostDjTeamBuff(dj, [dj, ally]);
+  assert.equal(b1.applied, true);
+  assert.equal(b1.atkPct, 5);
+  assert.equal(b1.hpPct, 1.5);
+  assert.equal(ally.frostDjAtkBonusPct, 0.05);
+  assert.equal(ally.frostDjHpBonusPct, 0.015);
+  assert.equal(ally.maxHp, 101.5);
+  assert.equal(getEffectiveUnitAtk(ally), 10.5);
+
+  // Stack 25 times -> ATK capped at +50% (15), HP capped at +30% (130)
+  for (let i = 0; i < 25; i++) {
+    applyFrostDjTeamBuff(dj, [dj, ally]);
+  }
+  assert.equal(ally.frostDjAtkBonusPct, 0.5);
+  assert.equal(ally.frostDjHpBonusPct, 0.3);
+  assert.equal(getEffectiveUnitAtk(ally), 15);
+  assert.equal(ally.maxHp, 130);
+
+  // Death freezes enemy front for 3T and grants next living ally double-action buff
+  dj.dead = true;
+  const deathRes = applyFrostDjDeathEffects(dj, [dj, ally], [enemy]);
+  assert.equal(deathRes.freezeTurns, 3);
+  assert.equal(enemy.frostFreezeTurns, 3);
+  assert.equal(deathRes.buffedAlly?.uid, ally.uid);
+  assert.equal(ally.frostDjBuffActive, true);
+
+  // Double action triggers every 3 turns
+  ally.turnCounter = 2;
+  assert.equal(shouldTriggerFrostDjDoubleAction(ally), false);
+  ally.turnCounter = 3;
+  assert.equal(shouldTriggerFrostDjDoubleAction(ally), true);
+  ally.turnCounter = 6;
+  assert.equal(shouldTriggerFrostDjDoubleAction(ally), true);
+});
+
+test('serializeBattleState and deserializeBattleState round-trip elf_minion and frost DJ fields', () => {
   const camp = makeCampUnit({ benchTurnCounter: 2 });
-  const team: any[] = [camp];
+  const dj = makeFrostDjUnit({ uid: 'p_dj_1', frostDjAtkBonusPct: 0.15, frostDjHpBonusPct: 0.045, frostDjBuffActive: true });
+  const team: any[] = [camp, dj];
   spawnOrStackElfForCamp(camp, team);
   spawnOrStackElfForCamp(camp, team);
 
@@ -192,4 +330,10 @@ test('serializeBattleState and deserializeBattleState round-trip elf_minion fiel
   assert.equal(elf.multiHitCount, 3);
   assert.equal(elf.spawnedByUid, camp.uid);
   assert.ok(elf.svg.includes('<svg'));
+
+  const restoredDj = restored.battleState.playerTeam.find((u: any) => u.uid === 'p_dj_1');
+  assert.ok(restoredDj);
+  assert.equal(restoredDj.frostDjAtkBonusPct, 0.15);
+  assert.equal(restoredDj.frostDjHpBonusPct, 0.045);
+  assert.equal(restoredDj.frostDjBuffActive, true);
 });

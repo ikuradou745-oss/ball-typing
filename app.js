@@ -127,6 +127,8 @@ import {
   CRATE_SPECS,
   FINAL_SALE_ELF_CAMP_BALL_ID,
   FINAL_SALE_ELF_CAMP_PRICE,
+  FINAL_SALE_FROST_DJ_BALL_ID,
+  FINAL_SALE_FROST_DJ_PRICE,
   FROST_HEAL_CRATE_DROPS,
   FROST_HEAL_CRATE_ID,
   FROST_HEAL_CRATE_PRICE,
@@ -143,6 +145,7 @@ import {
   openCratesById,
   purchaseCrate,
   purchaseFinalSaleElfCampBall,
+  purchaseFinalSaleFrostDjBall,
   hasEquippedItem,
   toggleEquipItem,
   splitChristmasNameChars,
@@ -271,10 +274,16 @@ import {
   checkAndTriggerLambMeatCook,
   computeRioDarkLifesteal,
   ELF_CAMP_SPAWN_INTERVAL,
+  FROST_DJ_BUFF_INTERVAL,
+  FROST_DJ_DOUBLE_ACT_INTERVAL,
+  applyFrostDjDeathEffects,
+  applyFrostDjTeamBuff,
   shouldSkipHoneyTurn,
   shouldTriggerAdminRamoHackerTool,
   shouldTriggerBlackOreChip,
   shouldTriggerConfusionSelfAttack,
+  shouldTriggerFrostDjDoubleAction,
+  shouldTriggerFrostDjMusic,
   shouldTriggerRioDarkLifesteal,
   shouldTriggerTitanRaidTripleAtk,
   shouldTriggerYellowLaserStun,
@@ -1321,6 +1330,9 @@ const finalSaleStatusMsg = document.getElementById('final-sale-status-msg');
 const finalSaleElfCampOwnedEl = document.getElementById('final-sale-elf-camp-owned');
 const finalSaleElfCampIconEl = document.getElementById('final-sale-elf-camp-icon');
 const finalSaleBuyElfCampBtn = document.getElementById('final-sale-buy-elf-camp-btn');
+const finalSaleFrostDjOwnedEl = document.getElementById('final-sale-frost-dj-owned');
+const finalSaleFrostDjIconEl = document.getElementById('final-sale-frost-dj-icon');
+const finalSaleBuyFrostDjBtn = document.getElementById('final-sale-buy-frost-dj-btn');
 let finalSaleFeedbackTimer = null;
 
 const xmasDifficultyModal = document.getElementById('xmas-difficulty-modal');
@@ -1851,6 +1863,7 @@ function showFinalSaleFeedback(message) {
 function renderFinalSaleScreen() {
   const presentBalance = Math.max(0, Math.floor(Number(profile.presents) || 0));
   const ownedCount = Math.max(0, Math.floor(Number(profile.ballCounts?.[FINAL_SALE_ELF_CAMP_BALL_ID]) || 0));
+  const djOwnedCount = Math.max(0, Math.floor(Number(profile.ballCounts?.[FINAL_SALE_FROST_DJ_BALL_ID]) || 0));
   if (finalSalePresentBalanceEl) {
     finalSalePresentBalanceEl.textContent = presentBalance.toLocaleString();
   }
@@ -1863,6 +1876,16 @@ function renderFinalSaleScreen() {
   }
   if (finalSaleBuyElfCampBtn) {
     finalSaleBuyElfCampBtn.disabled = presentBalance < FINAL_SALE_ELF_CAMP_PRICE;
+  }
+  if (finalSaleFrostDjOwnedEl) {
+    finalSaleFrostDjOwnedEl.textContent = `所持: ${djOwnedCount}`;
+  }
+  if (finalSaleFrostDjIconEl && !finalSaleFrostDjIconEl.dataset.svgInjected) {
+    finalSaleFrostDjIconEl.innerHTML = BALL_CATALOG[FINAL_SALE_FROST_DJ_BALL_ID]?.svg || '';
+    finalSaleFrostDjIconEl.dataset.svgInjected = '1';
+  }
+  if (finalSaleBuyFrostDjBtn) {
+    finalSaleBuyFrostDjBtn.disabled = presentBalance < FINAL_SALE_FROST_DJ_PRICE;
   }
 }
 
@@ -3136,6 +3159,10 @@ function createUnitInstance(ball, uid) {
     adminRamoHijacked: false,
     confusedTurns: 0,
     confusedTurnCounter: 0,
+    frostDjAtkBonusPct: 0,
+    frostDjHpBonusPct: 0,
+    frostDjBaseMaxHp: ball.hp,
+    frostDjBuffActive: false,
     oneShotPerfectCount: 0,
     sizeScale: Number(ball.sizeScale) || 1,
     isMinion: Boolean(ball.isMinion || ball.isElfMinion || getBaseBallId(ball.id) === 'elf_minion'),
@@ -3800,6 +3827,29 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
         hStep === 2
           ? '<span class="battle-unit-status-chip battle-chip-elf">次 🎁10%回復!</span>'
           : `<span class="battle-unit-status-chip battle-chip-elf">3連撃 / 回復 ${hStep}/3</span>`
+      );
+    }
+    if (baseId === 'frost_dj_ball') {
+      const djStep = (Number(unit.turnCounter) || 0) % FROST_DJ_BUFF_INTERVAL;
+      chips.push(
+        djStep === FROST_DJ_BUFF_INTERVAL - 1
+          ? '<span class="battle-unit-status-chip battle-chip-frost-dj">次 🎵全体バフ!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-frost-dj">🎵 ${djStep}/${FROST_DJ_BUFF_INTERVAL}</span>`
+      );
+    }
+    if (unit.frostDjBuffActive) {
+      const daStep = (Number(unit.turnCounter) || 0) % FROST_DJ_DOUBLE_ACT_INTERVAL;
+      chips.push(
+        daStep === FROST_DJ_DOUBLE_ACT_INTERVAL - 1
+          ? '<span class="battle-unit-status-chip battle-chip-dj-buff">次 🎧2回行動!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-dj-buff">🎧2回 ${daStep}/${FROST_DJ_DOUBLE_ACT_INTERVAL}</span>`
+      );
+    }
+    const djAtkPct = Math.round((Number(unit.frostDjAtkBonusPct) || 0) * 100);
+    const djHpPct = Math.round((Number(unit.frostDjHpBonusPct) || 0) * 1000) / 10;
+    if (djAtkPct > 0 || djHpPct > 0) {
+      chips.push(
+        `<span class="battle-unit-status-chip battle-chip-frost-dj">🎵攻+${djAtkPct}% HP+${djHpPct}%</span>`
       );
     }
     if ((Number(unit.damageTakenVulnTurns) || 0) > 0) {
@@ -5361,6 +5411,33 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
     }
   }
 
+  // Frost DJ Ball: freezes opposing front ball for 3T and grants next ally double-action buff
+  if (baseId === 'frost_dj_ball') {
+    const djDeath = applyFrostDjDeathEffects(unit, ownTeam, opposingTeam);
+    if (djDeath.frozenTarget || djDeath.buffedAlly) {
+      renderBattleUnits();
+      if (djDeath.frozenTarget) {
+        spawnUnitFxOverlay(djDeath.frozenTarget.uid, 'ice-freeze');
+        showUnitImpactAndPopup(
+          djDeath.frozenTarget.uid,
+          `❄️ ${djDeath.freezeTurns}T凍結!`,
+          'battle-float-ice',
+          true,
+          'ice'
+        );
+      }
+      if (djDeath.buffedAlly) {
+        spawnUnitFxOverlay(djDeath.buffedAlly.uid, 'heal');
+        showUnitImpactAndPopup(
+          djDeath.buffedAlly.uid,
+          '🎧 DJバフ付与!(3Tに1度2回行動)',
+          'battle-float-heal',
+          false
+        );
+      }
+    }
+  }
+
   // Tree Ball: if defeated before blooming into Flower, any planted seed/sprout vanishes
   const prevGrowthStage = unit.growthStage;
   if (clearTreeGrowthOnDefeat(unit)) {
@@ -5891,6 +5968,24 @@ async function executeUnitTurn(
   attacker.turnCounter += 1;
   const baseId = getBaseBallId(attacker.ballId);
   const isAbilitySealed = false;
+
+  // Frost DJ Ball: every 2 turns while at the front, plays music to buff allies (ATK +5% up to +50%, maxHP +1.5% up to +30%)
+  if (!isAbilitySealed && shouldTriggerFrostDjMusic(attacker)) {
+    const djBuff = applyFrostDjTeamBuff(attacker, ownTeam);
+    if (djBuff.applied) {
+      renderBattleUnits();
+      playHealSound(profile.volume);
+      spawnUnitFxOverlay(attacker.uid, 'heal');
+      showUnitImpactAndPopup(
+        attacker.uid,
+        `🎵 全体バフ 攻+${djBuff.atkPct}% / HP+${djBuff.hpPct}%`,
+        'battle-float-heal',
+        false
+      );
+      await battleDelay(280);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    }
+  }
 
   // Honey Ball at 9 stacks can only act once every 2 turns
   if (baseId === 'honey_ball' && shouldSkipHoneyTurn(attacker)) {
@@ -7191,6 +7286,25 @@ async function resolveCombatRound(typingMultiplier) {
       { actionMode }
     );
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    if (
+      shouldTriggerFrostDjDoubleAction(playerFront) &&
+      battleState.enemyTeam.some((u) => !u.dead)
+    ) {
+      playOpenSound(profile.volume);
+      showUnitImpactAndPopup(playerFront.uid, '🎧 2回連続行動!', 'battle-float-thunder', false);
+      await battleDelay(240);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+      await executeUnitTurn(
+        playerFront,
+        battleState.playerTeam,
+        battleState.enemyTeam,
+        true,
+        typingMultiplier,
+        sessionId,
+        { actionMode }
+      );
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    }
     await runBenchBandageHealing(battleState.playerTeam, playerFront, sessionId);
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
     await runBenchSantaSupport(battleState.playerTeam, battleState.enemyTeam, playerFront, sessionId);
@@ -7254,6 +7368,24 @@ async function resolveCombatRound(typingMultiplier) {
       sessionId
     );
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    if (
+      shouldTriggerFrostDjDoubleAction(activeEnemy) &&
+      battleState.playerTeam.some((u) => !u.dead)
+    ) {
+      playOpenSound(profile.volume);
+      showUnitImpactAndPopup(activeEnemy.uid, '🎧 2回連続行動!', 'battle-float-thunder', false);
+      await battleDelay(240);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+      await executeUnitTurn(
+        activeEnemy,
+        battleState.enemyTeam,
+        battleState.playerTeam,
+        false,
+        1,
+        sessionId
+      );
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    }
     await runBenchBandageHealing(battleState.enemyTeam, activeEnemy, sessionId);
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
     await runBenchSantaSupport(battleState.enemyTeam, battleState.playerTeam, activeEnemy, sessionId);
@@ -12009,6 +12141,22 @@ if (finalSaleBuyElfCampBtn) {
     showFinalSaleFeedback(res.message);
   });
 }
+if (finalSaleBuyFrostDjBtn) {
+  finalSaleBuyFrostDjBtn.addEventListener('click', () => {
+    const res = purchaseFinalSaleFrostDjBall(profile);
+    if (!res.ok) {
+      playErrorSound(profile.volume);
+      showFinalSaleFeedback(res.message);
+      return;
+    }
+    profile = res.nextProfile;
+    saveProfile(profile);
+    renderHud();
+    renderFinalSaleScreen();
+    playSaveSound(profile.volume);
+    showFinalSaleFeedback(res.message);
+  });
+}
 
 if (openShopBtn) {
   openShopBtn.addEventListener('click', () => {
@@ -13481,7 +13629,9 @@ async function startAdminPostsSubscription() {
       remoteAdminPosts = Array.isArray(posts) ? posts : [];
       refreshUnclaimedEndlessRewards();
     },
-    () => {}
+    (err) => {
+      console.error('[adminPosts] subscription failed:', err);
+    }
   );
 }
 
@@ -14162,7 +14312,9 @@ async function startAdminCommandsSubscription() {
         executeIncomingAdminCommand(cmd);
       }
     },
-    () => {}
+    (err) => {
+      console.error('[adminCommands] subscription failed:', err);
+    }
   );
 }
 
@@ -14277,7 +14429,7 @@ async function handleAdminCommandExecute() {
         presenceRecords: freshPresenceRecords,
         tradeProfiles: tradeOnlinePlayers,
         extraPlayers: extraPlayerRecords,
-        allowOfflineNameFallback: cmd.type === 'post' || cmd.type === 'giftadmincrate',
+        allowOfflineNameFallback: true,
       });
       if (!targetRes.ok) {
         playErrorSound(profile.volume);
@@ -14306,12 +14458,18 @@ async function handleAdminCommandExecute() {
         continue;
       }
 
+      const selfNameNorm = String(profile.username || '').normalize('NFKC').trim().toLowerCase();
       for (const target of targetRes.targets) {
         const commandId = generateClientAdminCommandId();
+        const targetNameNorm = String(target.username || '').normalize('NFKC').trim().toLowerCase();
+        const isSelfByName =
+          cmd.selector.selectorType === 'player' && Boolean(selfNameNorm) && targetNameNorm === selfNameNorm;
         const isSelfTarget =
-          cmd.selector.selectorType === 'all' || target.visitorId === selfVisitorId;
+          cmd.selector.selectorType === 'all' || target.visitorId === selfVisitorId || isSelfByName;
         const needsRemoteBroadcast =
-          cmd.selector.selectorType === 'all' || target.visitorId !== selfVisitorId;
+          cmd.selector.selectorType === 'all' ||
+          cmd.selector.selectorType === 'player' ||
+          target.visitorId !== selfVisitorId;
 
         const docDraft = buildAdminCommandDoc({
           commandId,

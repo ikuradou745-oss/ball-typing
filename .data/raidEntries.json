@@ -142,6 +142,19 @@
     "updatedAtMs": 1797895564734,
     "existsInFirestore": true
   },
+  "2026-12-22-16_ab8c1c0ccdab1b227bc5910b": {
+    "id": "2026-12-22-16_ab8c1c0ccdab1b227bc5910b",
+    "entryId": "2026-12-22-16_ab8c1c0ccdab1b227bc5910b",
+    "hourKey": "2026-12-22-16",
+    "visitorId": "ab8c1c0ccdab1b227bc5910b",
+    "username": "Rioto_管理者",
+    "isAdminVerified": true,
+    "damage": 5000,
+    "claimed": true,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1797924449934,
+    "existsInFirestore": true
+  },
   "2026-12-21-06_4397f32f0ccfbf8b5f1cac80": {
     "id": "2026-12-21-06_4397f32f0ccfbf8b5f1cac80",
     "entryId": "2026-12-21-06_4397f32f0ccfbf8b5f1cac80",

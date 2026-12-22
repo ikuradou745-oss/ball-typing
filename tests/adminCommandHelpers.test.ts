@@ -809,3 +809,99 @@ test('/giftadmincrate works for regular admins, supports aliases/@a/@y, and uses
     false
   );
 });
+
+test('non-link adminCommands omit link* fields for Firestore rules and @y matches across devices by username', () => {
+  const doc = buildAdminCommandDoc({
+    commandId: 'cmd_giveball_schema',
+    type: 'giveball',
+    selectorType: 'player',
+    targetVisitorId: 'old_browser_id_123',
+    targetName: 'たろう',
+    ballId: 'sponge_ball',
+    ballName: 'スポンジボール',
+    issuerVisitorId: 'adm_1',
+    issuerName: '管理者',
+    serverAuth: 'srv',
+    adminChannel: 'ch',
+  });
+  assert.equal('linkContent' in doc, false);
+  assert.equal('linkSize' in doc, false);
+  assert.equal('linkVisible' in doc, false);
+
+  const expectedKeys = [
+    'commandId',
+    'type',
+    'selectorType',
+    'targetVisitorId',
+    'targetName',
+    'ballId',
+    'ballName',
+    'titleText',
+    'durationSec',
+    'issuerVisitorId',
+    'issuerName',
+    'commandScope',
+    'adminChannel',
+    'serverAuth',
+  ].sort();
+  assert.deepEqual(Object.keys(doc).sort(), expectedKeys);
+
+  // Even when targetVisitorId is an older non-fallback ID (different browser/GitHub Pages),
+  // matching username receives both the command and the /post!
+  const normCmd = normalizeAdminCommandDoc('cmd_giveball_schema', {
+    ...doc,
+    createdAtMs: Date.now(),
+  });
+  assert.equal(
+    shouldProcessAdminCommand(normCmd, {
+      selfVisitorId: 'github_pages_new_id_456',
+      selfUsername: 'たろう',
+      nowMs: Date.now(),
+      bootNowMs: Date.now(),
+      executedIds: new Set(),
+    }),
+    true
+  );
+  assert.equal(
+    shouldProcessAdminCommand(normCmd, {
+      selfVisitorId: 'github_pages_new_id_456',
+      selfUsername: '別プレイヤー',
+      nowMs: Date.now(),
+      bootNowMs: Date.now(),
+      executedIds: new Set(),
+    }),
+    false
+  );
+
+  const normPost = normalizeAdminPostDoc(
+    'post_xdevice_1',
+    buildAdminPostDoc({
+      postId: 'post_xdevice_1',
+      selectorType: 'player',
+      targetVisitorId: 'old_browser_id_123',
+      targetName: 'たろう',
+      itemType: 'coin',
+      coinAmount: 5000,
+      message: '届きます',
+      issuerVisitorId: 'adm_1',
+      issuerName: '運営者',
+    })
+  );
+  assert.equal(
+    shouldReceiveAdminPost(normPost, {
+      selfVisitorId: 'github_pages_new_id_456',
+      selfUsername: 'たろう',
+      claimedPostIds: [],
+    }),
+    true
+  );
+  assert.equal(
+    shouldReceiveAdminPost(normPost, {
+      selfVisitorId: 'github_pages_new_id_456',
+      selfUsername: '別プレイヤー',
+      claimedPostIds: [],
+    }),
+    false
+  );
+});
+

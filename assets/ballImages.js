@@ -855,6 +855,65 @@ function createGlitchBallSvg() {
   `.trim();
 }
 
+function createFrostDjBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg frost-dj-ball-svg" aria-hidden="true">
+      <defs>
+        <radialGradient id="frostDjCoreGrad" cx="38%" cy="32%" r="65%">
+          <stop offset="0%" stop-color="#e0f2fe" />
+          <stop offset="42%" stop-color="#38bdf8" />
+          <stop offset="78%" stop-color="#0284c7" />
+          <stop offset="100%" stop-color="#1e1b4b" />
+        </radialGradient>
+        <linearGradient id="frostDjVisorGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#f472b6" />
+          <stop offset="50%" stop-color="#22d3ee" />
+          <stop offset="100%" stop-color="#a855f7" />
+        </linearGradient>
+        <linearGradient id="frostDjBandGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#f8fafc" />
+          <stop offset="55%" stop-color="#38bdf8" />
+          <stop offset="100%" stop-color="#0369a1" />
+        </linearGradient>
+      </defs>
+      <!-- Outer neon soundwave arcs -->
+      <path d="M7 22 A26 26 0 0 0 7 44" fill="none" stroke="#67e8f9" stroke-width="2.6" stroke-linecap="round" opacity="0.85" />
+      <path d="M11 26 A21 21 0 0 0 11 40" fill="none" stroke="#e879f9" stroke-width="2" stroke-linecap="round" opacity="0.9" />
+      <!-- Floating musical note -->
+      <g transform="translate(47, 5)">
+        <path d="M5 10 V2 L12 0 V8" fill="none" stroke="#67e8f9" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+        <circle cx="3" cy="10.5" r="2.5" fill="#f472b6" stroke="#000000" stroke-width="1.1" />
+        <circle cx="10" cy="8.5" r="2.5" fill="#67e8f9" stroke="#000000" stroke-width="1.1" />
+      </g>
+      <!-- Turntable base ring (icy vinyl) -->
+      <ellipse cx="32" cy="54" rx="22" ry="6" fill="#0f172a" stroke="#000000" stroke-width="2.6" />
+      <ellipse cx="32" cy="53.5" rx="16.5" ry="3.6" fill="none" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="6 4" />
+      <!-- Main icy DJ sphere -->
+      <circle cx="33" cy="34" r="20.5" fill="url(#frostDjCoreGrad)" stroke="#000000" stroke-width="3.6" />
+      <!-- Frost crystal shine -->
+      <path d="M23 19 Q31 15 41 19" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.72" />
+      <path d="M44 42 L48 44 L46 48" fill="none" stroke="#e0f2fe" stroke-width="1.8" stroke-linecap="round" opacity="0.7" />
+      <!-- Left-facing neon DJ visor / sunglasses -->
+      <path d="M13 28 L33 27 Q37 27 36 32 L34 36 Q32 38 28 38 L15 37 Q12 36 13 32 Z" fill="url(#frostDjVisorGrad)" stroke="#000000" stroke-width="2.8" />
+      <path d="M15.5 31 L24 30.5" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.88" />
+      <!-- Equalizer smile bar -->
+      <rect x="19" y="42" width="3" height="4.5" rx="1" fill="#e0f2fe" stroke="#000000" stroke-width="1.1" />
+      <rect x="23" y="40.5" width="3" height="6" rx="1" fill="#67e8f9" stroke="#000000" stroke-width="1.1" />
+      <rect x="27" y="41.5" width="3" height="5" rx="1" fill="#f472b6" stroke="#000000" stroke-width="1.1" />
+      <rect x="31" y="42.5" width="3" height="4" rx="1" fill="#e0f2fe" stroke="#000000" stroke-width="1.1" />
+      <!-- Headphones band -->
+      <path d="M22 15 Q36 5 50 18 Q54 24 53 33" fill="none" stroke="#000000" stroke-width="7.2" stroke-linecap="round" />
+      <path d="M22 15 Q36 5 50 18 Q54 24 53 33" fill="none" stroke="url(#frostDjBandGrad)" stroke-width="4" stroke-linecap="round" />
+      <!-- Headphone earcup -->
+      <ellipse cx="47" cy="34" rx="6.8" ry="9.5" fill="#0f172a" stroke="#000000" stroke-width="3" />
+      <ellipse cx="46.2" cy="34" rx="3.8" ry="6.2" fill="#22d3ee" stroke="#000000" stroke-width="1.6" />
+      <circle cx="46.2" cy="34" r="1.8" fill="#f472b6" />
+      <!-- Snowflake earcup highlight -->
+      <path d="M46.2 30 V38 M43.4 34 H49" stroke="#e0f2fe" stroke-width="1.1" stroke-linecap="round" />
+    </svg>
+  `.trim();
+}
+
 export const BALL_CATALOG = {
   sponge_ball: {
     id: 'sponge_ball',
@@ -1529,7 +1588,7 @@ export const BALL_CATALOG = {
   elf_camp_ball: {
     id: 'elf_camp_ball',
     name: 'エルフキャンプボール',
-    rarity: 'unique',
+    rarity: 'mythic',
     displaySlotRarity: 'legend',
     level: 1,
     hp: 40,
@@ -1539,9 +1598,26 @@ export const BALL_CATALOG = {
     piercing: false,
     isPhysical: false,
     excludeFromVs: true,
-    abilityTitle: '特殊能力（ユニーク・最終セール）',
+    abilityTitle: '特殊能力（ミシック・最終セール）',
     ability: 'エルフたちの拠点となる本体（HP40・攻撃力0）。バトル開始時にエルフ（HP23・攻撃力0.8×3回）を前方に召喚し、以後4ターンごとに追加召喚（スタック可能・レベルアップでエルフも強化）。エルフは3ターンごとにプレゼントを出し自分の最大HPの10%を回復する。エルフが受けたダメージの25%を本体も受け、本体が倒れるとエルフも倒れる。',
     svg: createElfCampBallSvg(),
+  },
+  frost_dj_ball: {
+    id: 'frost_dj_ball',
+    name: 'フロストDJボール',
+    rarity: 'unique',
+    displaySlotRarity: 'legend',
+    level: 1,
+    hp: 45,
+    atk: 2.5,
+    sizeScale: 1.15,
+    attributes: ['最終セール限定', '2T音楽バフ(攻+5%/HP+1.5%)', '死亡時3T凍結＆次枠2回行動'],
+    piercing: false,
+    isPhysical: false,
+    excludeFromVs: true,
+    abilityTitle: '特殊能力（ユニーク・最終セール）',
+    ability: '先頭にいる時、2ターンごとに音楽を鳴らし味方全員の攻撃力を+5%（最大+50%）、最大HPを+1.5%（最大+30%）ずつ重ねがけで上げる。死亡時に先頭の敵を3ターン凍らせ、次の味方ボールにフロストDJバフ（3ターンに1度2回連続行動）を付与する。',
+    svg: createFrostDjBallSvg(),
   },
   glitch_ball: {
     id: 'glitch_ball',

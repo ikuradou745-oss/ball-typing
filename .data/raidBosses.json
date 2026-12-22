@@ -119,6 +119,18 @@
     "updatedAtMs": 1797675035599,
     "existsInFirestore": true
   },
+  "2026-12-22-16": {
+    "hourKey": "2026-12-22-16",
+    "bossId": "titan_raid_ball",
+    "maxHp": 5000,
+    "hp": 0,
+    "status": "cleared",
+    "totalDamageDealt": 5000,
+    "clearedAtMs": 1797924436273,
+    "raidScope": "public_raid",
+    "updatedAtMs": 1797924436644,
+    "existsInFirestore": true
+  },
   "2026-12-19-09": {
     "hourKey": "2026-12-19-09",
     "bossId": "titan_raid_ball",
