@@ -12440,7 +12440,7 @@ body {
 }
 
 #battle-screen.is-black-ore-timestop::after {
-  content: '⏸ 黒鉱時止め発動中';
+  content: '⏸ 黒鉱時止め発動中 (2T停止)';
   position: fixed;
   top: 12px;
   left: 50%;
@@ -12456,3 +12456,195 @@ body {
   pointer-events: none;
   z-index: 95;
 }
+
+/* ===== Christmas Final Sale & Elf Camp Ball ===== */
+.menu-btn-xmas-final-sale {
+  background: linear-gradient(135deg, #f59e0b 0%, #dc2626 52%, #7c3aed 100%) !important;
+  color: #ffffff;
+  border-color: #000000 !important;
+  box-shadow: 0 5px 0 #000000, 0 0 18px rgba(245, 158, 11, 0.5) !important;
+}
+
+.final-sale-board {
+  max-width: 720px;
+}
+
+.final-sale-subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: #fef3c7;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+
+.final-sale-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  margin-top: 14px;
+}
+
+.final-sale-card {
+  background: linear-gradient(145deg, #1e1b4b 0%, #0f172a 58%, #3b0764 100%);
+  border: 3.5px solid #facc15;
+  border-radius: 16px;
+  padding: 18px;
+  color: #f8fafc;
+  box-shadow: 0 6px 0 #09090b, 0 0 24px rgba(250, 204, 21, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.final-sale-badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.final-sale-rarity-badge,
+.final-sale-limited-badge,
+.final-sale-owned-badge {
+  font-size: 11px;
+  font-weight: 900;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 2px solid #000000;
+}
+
+.final-sale-rarity-badge {
+  background: linear-gradient(90deg, #ef4444 0%, #f59e0b 50%, #ec4899 100%);
+  color: #ffffff;
+}
+
+.final-sale-limited-badge {
+  background: #facc15;
+  color: #09090b;
+}
+
+.final-sale-owned-badge {
+  background: #1e293b;
+  color: #bae6fd;
+  margin-left: auto;
+}
+
+.final-sale-hero {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+@media (max-width: 560px) {
+  .final-sale-hero {
+    flex-direction: column;
+    text-align: center;
+  }
+}
+
+.final-sale-icon-wrap {
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 18px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 3px solid #facc15;
+  padding: 8px;
+}
+
+.final-sale-icon-wrap svg {
+  width: 100%;
+  height: 100%;
+}
+
+.final-sale-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.final-sale-item-name {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 900;
+  color: #fde047;
+  text-shadow: 0 2px 0 #000000;
+}
+
+.final-sale-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.final-sale-stats span {
+  font-size: 12px;
+  font-weight: 900;
+  padding: 2px 9px;
+  border-radius: 6px;
+  background: rgba(250, 204, 21, 0.16);
+  border: 1.5px solid #facc15;
+  color: #fef08a;
+}
+
+.final-sale-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #e2e8f0;
+  font-weight: 700;
+}
+
+.final-sale-desc strong {
+  color: #fde047;
+}
+
+.final-sale-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 2px dashed rgba(250, 204, 21, 0.45);
+}
+
+.final-sale-price {
+  font-size: 18px;
+  font-weight: 900;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.final-sale-price strong {
+  color: #fde047;
+  font-size: 22px;
+}
+
+.final-sale-buy-btn {
+  padding: 12px 24px;
+  font-size: 15px;
+  font-weight: 900;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #facc15 0%, #f97316 100%);
+  color: #09090b;
+  border: 3px solid #000000;
+  box-shadow: 0 4px 0 #000000;
+  cursor: pointer;
+}
+
+.final-sale-buy-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.battle-chip-elf {
+  background: linear-gradient(90deg, #16a34a 0%, #dc2626 100%);
+  color: #ffffff;
+  border-color: #fef08a;
+  font-weight: 900;
+}
+

@@ -116,6 +116,32 @@
     "updatedAtMs": 1797809192878,
     "existsInFirestore": true
   },
+  "2026-12-22-08_ab8c1c0ccdab1b227bc5910b": {
+    "id": "2026-12-22-08_ab8c1c0ccdab1b227bc5910b",
+    "entryId": "2026-12-22-08_ab8c1c0ccdab1b227bc5910b",
+    "hourKey": "2026-12-22-08",
+    "visitorId": "ab8c1c0ccdab1b227bc5910b",
+    "username": "Rioto_世界一位",
+    "isAdminVerified": true,
+    "damage": 734,
+    "claimed": false,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1797895987672,
+    "existsInFirestore": true
+  },
+  "2026-12-22-08_d7ba9b2940e2a1d4873058e4": {
+    "id": "2026-12-22-08_d7ba9b2940e2a1d4873058e4",
+    "entryId": "2026-12-22-08_d7ba9b2940e2a1d4873058e4",
+    "hourKey": "2026-12-22-08",
+    "visitorId": "d7ba9b2940e2a1d4873058e4",
+    "username": "つと",
+    "isAdminVerified": false,
+    "damage": 19,
+    "claimed": false,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1797895564734,
+    "existsInFirestore": true
+  },
   "2026-12-21-06_4397f32f0ccfbf8b5f1cac80": {
     "id": "2026-12-21-06_4397f32f0ccfbf8b5f1cac80",
     "entryId": "2026-12-21-06_4397f32f0ccfbf8b5f1cac80",
@@ -153,6 +179,19 @@
     "claimed": true,
     "raidScope": "public_raid_entry",
     "updatedAtMs": 1797678607112,
+    "existsInFirestore": true
+  },
+  "2026-12-22-08_cd49fa01a52d632413345dd6": {
+    "id": "2026-12-22-08_cd49fa01a52d632413345dd6",
+    "entryId": "2026-12-22-08_cd49fa01a52d632413345dd6",
+    "hourKey": "2026-12-22-08",
+    "visitorId": "cd49fa01a52d632413345dd6",
+    "username": "ナイフ",
+    "isAdminVerified": false,
+    "damage": 185,
+    "claimed": false,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1797895978458,
     "existsInFirestore": true
   },
   "2026-12-19-07_4397f32f0ccfbf8b5f1cac80": {
@@ -283,6 +322,19 @@
     "claimed": false,
     "raidScope": "public_raid_entry",
     "updatedAtMs": 1797755831054,
+    "existsInFirestore": true
+  },
+  "2026-12-22-08_4397f32f0ccfbf8b5f1cac80": {
+    "id": "2026-12-22-08_4397f32f0ccfbf8b5f1cac80",
+    "entryId": "2026-12-22-08_4397f32f0ccfbf8b5f1cac80",
+    "hourKey": "2026-12-22-08",
+    "visitorId": "4397f32f0ccfbf8b5f1cac80",
+    "username": "マイアッハーのフレンド",
+    "isAdminVerified": false,
+    "damage": 73,
+    "claimed": false,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1797895039034,
     "existsInFirestore": true
   },
   "2026-12-18-20_ab8c1c0ccdab1b227bc5910b": {

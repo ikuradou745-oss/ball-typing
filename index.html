@@ -363,14 +363,14 @@
           <button id="xmas-play-btn" type="button" class="arcade-btn menu-btn menu-btn-xmas-play">
             プレイ
           </button>
-          <button id="xmas-defeat-santa-btn" type="button" class="arcade-btn menu-btn menu-btn-xmas-defeat-santa">
-            <span class="arcade-outline-white">🛷 サンタを倒す</span>
-          </button>
           <button id="xmas-advent-btn" type="button" class="arcade-btn menu-btn menu-btn-xmas-advent">
             アドベントカレンダー
           </button>
           <button id="xmas-shop-btn" type="button" class="arcade-btn menu-btn menu-btn-xmas-shop">
             <span class="arcade-outline-white">ショップ</span>
+          </button>
+          <button id="xmas-final-sale-btn" type="button" class="arcade-btn menu-btn menu-btn-xmas-final-sale">
+            <span class="arcade-outline-white">🎉 最終セール</span>
           </button>
         </nav>
       </main>
@@ -413,151 +413,54 @@
         </div>
       </main>
 
-      <!-- Defeat Santa Screen -->
-      <main id="defeat-santa-screen" class="defeat-santa-stage hidden" aria-label="サンタを倒す画面">
-        <div class="arcade-card defeat-santa-board">
-          <header class="defeat-santa-header">
-            <div class="defeat-santa-header-left">
-              <button id="defeat-santa-back-btn" type="button" class="arcade-btn defeat-santa-back-btn" aria-label="クリスマスイベントに戻る">
-                ◀ 戻る
-              </button>
-              <h1 class="defeat-santa-title arcade-outline-white">🎅 サンタを倒す</h1>
+      <!-- Christmas Final Sale Screen -->
+      <main id="christmas-final-sale-screen" class="shop-stage hidden" aria-label="最終セール画面">
+        <div class="arcade-card shop-board final-sale-board">
+          <div class="shop-header">
+            <div>
+              <h1 class="shop-title arcade-outline-white">🎉 最終セール</h1>
+              <p class="final-sale-subtitle">クリスマスイベントフィナーレ限定！特別なボールを購入できます。</p>
             </div>
-            <div class="defeat-santa-currencies">
-              <div class="currency-pill blue-present-pill" title="所持青プレゼント（サンタショップ専用通貨）">
-                <span class="pill-icon" aria-hidden="true">🟦🎁</span>
-                <span id="defeat-santa-blue-balance" class="currency-balance">0</span>
-                <span class="pill-unit">青P</span>
-              </div>
-              <div class="currency-pill ticket-pill" title="所持ボスサンタチケット">
-                <span class="pill-icon" aria-hidden="true">🎟️</span>
-                <span id="defeat-santa-ticket-balance" class="currency-balance">0</span>
-                <span class="pill-unit">枚</span>
-              </div>
+            <div class="advent-present-pill" title="現在の所持プレゼント">
+              <span aria-hidden="true">🎁</span>
+              <span id="final-sale-present-balance" class="advent-present-balance">0</span>
+              <span>P</span>
             </div>
-          </header>
+          </div>
 
-          <p id="defeat-santa-status-msg" class="equip-feedback hidden" role="status" aria-live="polite"></p>
+          <p id="final-sale-status-msg" class="equip-feedback hidden" role="status" aria-live="polite"></p>
 
-          <!-- Boss Showcase Section -->
-          <section class="defeat-santa-boss-hero" aria-label="ボス情報">
-            <div class="boss-hero-card">
-              <div class="boss-hero-badge-row">
-                <span class="boss-hero-tag">イベントボス</span>
-                <span class="boss-hero-hp-tag">HP: 280（簡単: 120）</span>
-                <span class="boss-hero-atk-tag">攻撃力: 6（簡単: 4.5）</span>
+          <div class="final-sale-grid">
+            <div class="arcade-card final-sale-card">
+              <div class="final-sale-badge-row">
+                <span class="final-sale-rarity-badge">ユニーク</span>
+                <span class="final-sale-limited-badge">最終セール限定</span>
+                <span id="final-sale-elf-camp-owned" class="final-sale-owned-badge">所持: 0体</span>
               </div>
-              <div class="boss-hero-content">
-                <div id="sleigh-santa-hero-sprite" class="boss-hero-sprite">
-                  <!-- Injected Sleigh Santa SVG -->
-                </div>
-                <div class="boss-hero-info">
-                  <h2 class="boss-hero-name">ソリサンタ</h2>
-                  <p class="boss-hero-desc">
-                    ソリに乗って疾走するクリスマスボス！3ターンに一度袋からプレゼントボックスを投げつけます（1.5倍ダメージ）。<br />
-                    <span class="boss-box-desc">
-                      <b class="rate-red">赤:</b> 1.5倍特大ダメ（計2.25倍） / 
-                      <b class="rate-blue">青:</b> 1T被ダメージ+25% / 
-                      <b class="rate-yellow">黄:</b> 1Tスタン<br />
-                      <b class="rate-sky">勝利確定ボーナス:</b> 青プレゼント <b>×500</b>（簡単モードは <b>×250</b>）＋ドロップ報酬！
-                    </span>
+              <div class="final-sale-hero">
+                <div id="final-sale-elf-camp-icon" class="final-sale-icon-wrap" aria-hidden="true"></div>
+                <div class="final-sale-info">
+                  <h2 class="final-sale-item-name">エルフキャンプボール</h2>
+                  <div class="final-sale-stats">
+                    <span>本体 HP 40 / 攻撃力 0</span>
+                    <span>召喚エルフ HP 23 / 攻撃力 0.8×3</span>
+                  </div>
+                  <p class="final-sale-desc">
+                    エルフの拠点となる本体。バトル開始時にエルフが前方に1体出現し、以後<strong>4ターンごとにエルフを召喚（スタック可能・レベルアップでエルフも強化）</strong>！<br />
+                    エルフは<strong>3ターンごとにプレゼントを出し自分の最大HPの10%を回復</strong>します。エルフが受けたダメージの<strong>25%は本体も受け</strong>、本体が倒れるとエルフも倒れます。
                   </p>
-                  <div class="boss-hero-actions">
-                    <button id="sleigh-santa-battle-btn" type="button" class="arcade-btn battle-action-btn sleigh-battle-btn">
-                      🛷 ソリサンタと戦う（通常 HP280・攻6）
-                    </button>
-                    <button id="sleigh-santa-easy-battle-btn" type="button" class="arcade-btn battle-action-btn sleigh-easy-battle-btn">
-                      🛷 ソリサンタと戦う（簡単 HP120・攻4.5・報酬半減）
-                    </button>
-                    <button id="sleigh-santa-rates-btn" type="button" class="arcade-btn details-btn sleigh-rates-btn" title="報酬確率を見る">
-                      🔍 詳細（確率）
-                    </button>
-                  </div>
                 </div>
               </div>
-            </div>
-          </section>
-
-          <!-- Santa Shop Section -->
-          <section id="santa-shop-panel" class="santa-shop-panel" aria-label="サンタショップ">
-            <div class="santa-shop-header">
-              <h2 class="santa-shop-title arcade-outline-white">🎅 サンタショップ</h2>
-              <span class="santa-shop-subtitle">青プレゼントやチケットで限定クレート・チケット・最強ボールを入手！</span>
-            </div>
-
-            <div class="santa-shop-grid">
-              <!-- Item 1: Boss Santa Crate -->
-              <div class="santa-shop-item-card crate-item-card">
-                <div class="shop-item-badge">限定クレート</div>
-                <div class="shop-item-icon-wrap" id="boss-santa-crate-shop-icon">
-                  <!-- Crate SVG -->
+              <div class="final-sale-footer">
+                <div class="final-sale-price">
+                  <span aria-hidden="true">🎁</span> <strong>50,000</strong> P
                 </div>
-                <h3 class="shop-item-name">ボスサンタクレート</h3>
-                <p class="shop-item-desc">
-                  キャンディーケイン(60%) / LEDライト(30%) / 靴下(9%) / ジンジャーブレッド(0.9%) / プレゼントタイタンサンタ(0.1%)
-                </p>
-                <div class="shop-item-price-tag">
-                  <span aria-hidden="true">🟦🎁</span> 100 青P / 個
-                </div>
-
-                <!-- Bulk Buy Controls -->
-                <div class="bulk-buy-controller">
-                  <div class="bulk-qty-quick-buttons">
-                    <button type="button" class="arcade-btn bulk-btn" data-qty="1">1個</button>
-                    <button type="button" class="arcade-btn bulk-btn" data-qty="5">5個</button>
-                    <button type="button" class="arcade-btn bulk-btn" data-qty="10">10個</button>
-                    <button type="button" class="arcade-btn bulk-btn bulk-max-btn" id="bulk-crate-max-btn">全力買い</button>
-                  </div>
-                  <div class="bulk-input-row">
-                    <label for="bulk-crate-input" class="bulk-input-label">数量:</label>
-                    <input id="bulk-crate-input" type="number" min="1" max="999" value="1" class="bulk-number-input" />
-                    <span id="bulk-crate-total-cost" class="bulk-total-cost">合計: 100 青P</span>
-                  </div>
-                </div>
-
-                <button id="buy-boss-santa-crate-btn" type="button" class="arcade-btn shop-buy-btn">
-                  まとめて購入する
-                </button>
-              </div>
-
-              <!-- Item 2: Boss Santa Ticket -->
-              <div class="santa-shop-item-card ticket-item-card">
-                <div class="shop-item-badge">限定チケット</div>
-                <div class="shop-item-icon-wrap text-4xl">
-                  🎟️
-                </div>
-                <h3 class="shop-item-name">ボスサンタチケット</h3>
-                <p class="shop-item-desc">
-                  「ソリをアップグレードしたタイタンサンタボール」の交換に必要な激レアチケット！
-                </p>
-                <div class="shop-item-price-tag">
-                  <span aria-hidden="true">🟦🎁</span> 5,000 青P
-                </div>
-                <button id="buy-boss-santa-ticket-btn" type="button" class="arcade-btn shop-buy-btn">
-                  5,000青Pで購入
-                </button>
-              </div>
-
-              <!-- Item 3: Upgraded Sleigh Titan Santa Ball -->
-              <div class="santa-shop-item-card unique-ball-card">
-                <div class="shop-item-badge unique-badge">ユニークボール</div>
-                <div class="shop-item-icon-wrap" id="upgraded-sleigh-santa-shop-icon">
-                  <!-- Ball SVG -->
-                </div>
-                <h3 class="shop-item-name">ソリをアップグレードした<br />タイタンサンタボール</h3>
-                <p class="shop-item-desc">
-                  HP 85 / 攻撃力 2.2<br />
-                  4Tごとにソリで飛び敵全体1倍ダメ&1Tスタン！10Tごとに突進で4倍ダメ！
-                </p>
-                <div class="shop-item-price-tag ticket-cost-tag">
-                  <span aria-hidden="true">🎟️</span> 10 枚
-                </div>
-                <button id="exchange-upgraded-santa-ball-btn" type="button" class="arcade-btn shop-exchange-btn">
-                  チケット10枚で交換
+                <button id="final-sale-buy-elf-camp-btn" type="button" class="arcade-btn final-sale-buy-btn">
+                  50,000Pで購入する
                 </button>
               </div>
             </div>
-          </section>
+          </div>
         </div>
       </main>
 
@@ -1378,8 +1281,8 @@
                 id="black-ore-timestop-btn"
                 type="button"
                 class="arcade-btn-sm black-ore-timestop-btn"
-                aria-label="黒鉱時止めを発動して1ターン敵を完全に止める"
-                title="生存中1試合に1回だけ発動！モノクロ暗転で1ターン敵の動きを完全に止めます"
+                aria-label="黒鉱時止めを発動して2ターン敵を完全に止める"
+                title="生存中1試合に1回だけ発動！モノクロ暗転で2ターン敵の動きを完全に止めます"
               >
                 ⏸ 黒鉱時止め
               </button>
@@ -1594,84 +1497,7 @@
       </div>
     </div>
 
-    <!-- Sleigh Santa Curse Card Selection Modal -->
-    <div id="sleigh-card-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sleigh-card-title">
-      <div class="arcade-card notice-dialog sleigh-card-modal-dialog">
-        <div class="modal-header">
-          <h2 id="sleigh-card-title" class="modal-title arcade-outline-white">⚔️ 試練カード選択</h2>
-        </div>
-        <div class="notice-body text-center">
-          <p class="sleigh-card-intro">
-            ソリサンタと戦う前に、3枚のカードから<strong>2枚</strong>の試練を選んでください！
-          </p>
-          <div class="sleigh-card-counter-wrap">
-            <span class="sleigh-counter-text">選択中: <b id="sleigh-card-selected-count">0</b> / 2枚</span>
-          </div>
 
-          <div id="sleigh-card-grid" class="sleigh-card-grid">
-            <!-- 3 Curse Cards injected via JS -->
-          </div>
-        </div>
-        <div class="modal-footer modal-footer-split">
-          <button id="sleigh-card-cancel-btn" type="button" class="arcade-btn-sm btn-zinc">やめる</button>
-          <button id="sleigh-card-confirm-btn" type="button" class="arcade-btn-sm btn-gold" disabled>
-            この試練で戦いに挑む！
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Sleigh Santa Rates Modal -->
-    <div id="sleigh-santa-rates-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sleigh-rates-title">
-      <div class="arcade-card notice-dialog sleigh-rates-modal-dialog">
-        <div class="modal-header modal-header-between">
-          <h2 id="sleigh-rates-title" class="modal-title arcade-outline-white">🎁 ドロップ率＆詳細</h2>
-          <button id="sleigh-rates-close-btn" type="button" class="arcade-btn-sm btn-zinc" aria-label="閉じる">✕</button>
-        </div>
-        <div class="notice-body sleigh-rates-body">
-          <div class="rates-win-bonus-box">
-            🎉 <strong>勝利確定ボーナス:</strong> 通常モードは青プレゼント <strong>×500</strong>（簡単モードは <strong>×250</strong>）を追加で獲得！<br />
-            <span>※通常: HP280・攻撃6 ／ 簡単: HP120・攻撃4.5（ドロップ報酬も半減）</span>
-          </div>
-          <div class="sleigh-rates-grid">
-            <div class="rates-box win-rates-box">
-              <h3 class="rates-box-title rate-emerald">🏆 勝利時ドロップ</h3>
-              <ul class="rates-list">
-                <li><span class="rates-pct rate-emerald-light">55%</span> <span class="rates-item">青プレゼント ×100（簡単 ×50）</span></li>
-                <li><span class="rates-pct rate-emerald-light">40%</span> <span class="rates-item">青プレゼント ×300（簡単 ×150）</span></li>
-                <li><span class="rates-pct rate-amber">4%</span> <span class="rates-item">ボスサンタクレート ×5（簡単 ×3）</span></li>
-                <li><span class="rates-pct rate-fuchsia">1%</span> <span class="rates-item">ボスサンタチケット ×1</span></li>
-              </ul>
-            </div>
-
-            <div class="rates-box lose-rates-box">
-              <h3 class="rates-box-title rate-rose">💔 敗北時参加報酬</h3>
-              <ul class="rates-list">
-                <li><span class="rates-pct rate-rose-light">75%</span> <span class="rates-item">青プレゼント ×25（簡単 ×13）</span></li>
-                <li><span class="rates-pct rate-rose-light">20%</span> <span class="rates-item">青プレゼント ×100（簡単 ×50）</span></li>
-                <li><span class="rates-pct rate-amber">4%</span> <span class="rates-item">ボスサンタクレート ×1</span></li>
-                <li><span class="rates-pct rate-amber">0.99%</span> <span class="rates-item">ボスサンタクレート ×3（簡単 ×2）</span></li>
-                <li><span class="rates-pct rate-fuchsia">0.01%</span> <span class="rates-item">ボスサンタチケット ×1</span></li>
-              </ul>
-            </div>
-
-            <div class="rates-box crate-rates-box full-span">
-              <h3 class="rates-box-title rate-sky">📦 ボスサンタクレート中身 (100青P)</h3>
-              <ul class="rates-list crate-inner-list">
-                <li><span class="rates-pct rate-emerald-light">60%</span> <span class="rates-item"><b>キャンディーケインボール</b>（アンコモン・HP11/攻2.1・HP半減時全回復&amp;攻半減）</span></li>
-                <li><span class="rates-pct rate-sky-light">30%</span> <span class="rates-item"><b>LEDライトボール</b>（レア・HP16/攻0.5×2・3T照射0.5×4連撃）</span></li>
-                <li><span class="rates-pct rate-lime">9%</span> <span class="rates-item"><b>靴下ボール</b>（スーパーレア・HP30/攻1.5・2TミニプレゼントHP5/攻0.5召喚重なり）</span></li>
-                <li><span class="rates-pct rate-amber">0.9%</span> <span class="rates-item"><b>ジンジャーブレッドボール</b>（レジェンド・HP35/攻2.6・6-8T回復15%&amp;3T貫通アロー）</span></li>
-                <li><span class="rates-pct rate-indigo">0.1%</span> <span class="rates-item"><b>プレゼントタイタンサンタボール</b>（ゴッドリー・HP75/攻6・1T準備2T赤/青/黄/黒/白ギフト投擲）</span></li>
-              </ul>
-            </div>
-          </div>
-        </div>
-        <div class="modal-footer modal-footer-center">
-          <button id="sleigh-rates-confirm-btn" type="button" class="arcade-btn-sm btn-gold">確認</button>
-        </div>
-      </div>
-    </div>
 
     <!-- Matchmaking Fade Overlay -->
     <div id="matchmaking-overlay" class="matchmaking-overlay hidden" role="status" aria-live="assertive">

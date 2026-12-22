@@ -217,11 +217,12 @@ test('Black Ore Ball pickaxe chips (-25% max 2), chipped SVG, and bench time sto
   const allyFront = makeUnit('honey_ball');
   const battle = { turn: 'player', blackOreTimeStopTurns: 0, playerTeam: [allyFront, ore] };
   assert.equal(canActivateBlackOreTimeStop(battle)?.uid, ore.uid);
-  battle.blackOreTimeStopTurns = 1;
+  battle.blackOreTimeStopTurns = 2;
   assert.equal(canActivateBlackOreTimeStop(battle), null);
   battle.blackOreTimeStopTurns = 0;
   ore.blackOreTimeStopUsed = true;
   assert.equal(canActivateBlackOreTimeStop(battle), null);
+  assert.match(BALL_CATALOG.black_ore_ball.ability, /2ターン/);
 });
 
 test('Lamb Meat Ball cooks at <=50% HP and boosts other living allies +10% maxHp', () => {
@@ -273,7 +274,7 @@ test('Admin Ramo Ball 4T hacker tool progression and death hijack confusion', ()
   assert.equal(shouldTriggerConfusionSelfAttack(target), true);
 });
 
-test('Moyomoto Cube 0.5 rounding and Rio Dark Ball 1T cleanse + 33% lifesteal', () => {
+test('Moyomoto Cube 0.5 rounding and Rio Dark Ball 1T cleanse + 2T 25% lifesteal', () => {
   assert.equal(roundToHalf(1.2), 1);
   assert.equal(roundToHalf(1.3), 1.5);
   assert.equal(roundToHalf(0.1), 0.5);
@@ -303,8 +304,12 @@ test('Moyomoto Cube 0.5 rounding and Rio Dark Ball 1T cleanse + 33% lifesteal', 
   assert.equal(rio.atkDebuffTurns, 0);
   assert.equal(rio.atkMultiplier, 1);
 
-  assert.equal(computeRioDarkLifesteal(rio, 10), 3.3);
+  rio.turnCounter = 1;
+  assert.equal(computeRioDarkLifesteal(rio, 10), 0);
+  rio.turnCounter = 2;
+  assert.equal(computeRioDarkLifesteal(rio, 10), 2.5);
   assert.equal(computeRioDarkLifesteal(other, 10), 0);
+  assert.match(BALL_CATALOG.rio_dark_ball.svg, /#0b0f19|#111827|ドラゴン|dragon|wing|fill="#0/i);
 });
 
 test('serializeBattleState and deserializeBattleState round-trip all new Admin ball fields', () => {
