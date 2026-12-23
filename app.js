@@ -103,6 +103,15 @@ import {
   cancelTradeSession,
   completeTradeSession,
   verifyAdminCodeOnServer,
+  subscribeLiveEvent,
+  fetchLiveEventState,
+  startLiveEvent,
+  endLiveEvent,
+  subscribeEventFeed,
+  fetchEventFeed,
+  createEventPost,
+  deleteEventPost,
+  toggleEventReaction,
 } from './firebaseClient.js';
 import {
   POST_MESSAGE_MAX,
@@ -393,6 +402,21 @@ import {
   NEWS_TITLE_MAX,
   formatNewsJstTimestamp,
 } from './lib/newsHelpers.js';
+import {
+  EVENT_NAME_MAX,
+  EVENT_POST_BODY_MAX,
+  EVENT_POST_TITLE_MAX,
+  EVENT_REACTIONS,
+  EVENT_REACTION_META,
+  aggregateEventReactionsForPosts,
+  buildEventCrateCommandDrafts,
+  createInactiveLiveEvent,
+  filterAndSortEventPostsForSession,
+  formatEventJstTimestamp,
+  isEventActive,
+  resolveOnlineEventParticipants,
+  validateCrateDistributionInput,
+} from './lib/eventHelpers.js';
 import {
   getStoryArchiveEntries,
   getStoryChapterById,
@@ -1118,6 +1142,20 @@ let newsReactionSummary = {};
 let unsubscribeNewsSub = null;
 let isNewsPosting = false;
 let isNewsReacting = false;
+let liveEventState = createInactiveLiveEvent();
+let eventRawPosts = [];
+let eventRawReactions = [];
+let eventPosts = [];
+let eventReactionSummary = {};
+let unsubscribeLiveEventSub = null;
+let unsubscribeEventFeedSub = null;
+let isEventStarting = false;
+let isEventEnding = false;
+let isEventConfirmingEnd = false;
+let isEventPosting = false;
+let isEventReacting = false;
+let isEventDistributingCrate = false;
+let eventLastActiveSessionId = '';
 let giftFeedbackTimer = null;
 let lastBoostTickAt = Date.now();
 let lastBoostSaveAt = 0;
@@ -1165,6 +1203,12 @@ const openAdminCrownBtn = document.getElementById('open-admin-crown-btn');
 const openPresenceBtn = document.getElementById('open-presence-btn');
 const openSurveyBtn = document.getElementById('open-survey-btn');
 const openNewsBtn = document.getElementById('open-news-btn');
+const openEventBtn = document.getElementById('open-event-btn');
+const eventLiveDot = document.getElementById('event-live-dot');
+const liveEventBanner = document.getElementById('live-event-banner');
+const liveEventBannerBtn = document.getElementById('live-event-banner-btn');
+const liveEventBannerName = document.getElementById('live-event-banner-name');
+const liveEventBannerMeta = document.getElementById('live-event-banner-meta');
 const homeScreenEl = document.getElementById('home-screen');
 const modeScreenEl = document.getElementById('mode-screen');
 const endlessScreenEl = document.getElementById('endless-screen');
@@ -1392,6 +1436,45 @@ const newsComposerFeedback = document.getElementById('news-composer-feedback');
 const newsPostBtn = document.getElementById('news-post-btn');
 const newsFeedFeedback = document.getElementById('news-feed-feedback');
 const newsPostsList = document.getElementById('news-posts-list');
+
+const eventModal = document.getElementById('event-modal');
+const eventStatusBadge = document.getElementById('event-status-badge');
+const eventXBtn = document.getElementById('event-x-btn');
+const eventInactivePanel = document.getElementById('event-inactive-panel');
+const eventStartForm = document.getElementById('event-start-form');
+const eventNameInput = document.getElementById('event-name-input');
+const eventNameCounter = document.getElementById('event-name-counter');
+const eventStartFeedback = document.getElementById('event-start-feedback');
+const eventStartBtn = document.getElementById('event-start-btn');
+const eventInactiveEmpty = document.getElementById('event-inactive-empty');
+const eventActivePanel = document.getElementById('event-active-panel');
+const eventActiveName = document.getElementById('event-active-name');
+const eventActiveMeta = document.getElementById('event-active-meta');
+const eventEndControls = document.getElementById('event-end-controls');
+const eventEndBtn = document.getElementById('event-end-btn');
+const eventEndConfirmRow = document.getElementById('event-end-confirm-row');
+const eventEndConfirmBtn = document.getElementById('event-end-confirm-btn');
+const eventEndCancelBtn = document.getElementById('event-end-cancel-btn');
+const eventParticipantsCount = document.getElementById('event-participants-count');
+const eventParticipantsList = document.getElementById('event-participants-list');
+const eventCrateForm = document.getElementById('event-crate-form');
+const eventCrateSelect = document.getElementById('event-crate-select');
+const eventCrateCountInput = document.getElementById('event-crate-count-input');
+const eventCrateTargetMode = document.getElementById('event-crate-target-mode');
+const eventCratePlayerWrap = document.getElementById('event-crate-player-wrap');
+const eventCratePlayerSelect = document.getElementById('event-crate-player-select');
+const eventCrateFeedback = document.getElementById('event-crate-feedback');
+const eventCrateRefreshBtn = document.getElementById('event-crate-refresh-btn');
+const eventCrateSendBtn = document.getElementById('event-crate-send-btn');
+const eventPostComposer = document.getElementById('event-post-composer');
+const eventPostTitleInput = document.getElementById('event-post-title-input');
+const eventPostTitleCounter = document.getElementById('event-post-title-counter');
+const eventPostContentInput = document.getElementById('event-post-content-input');
+const eventPostContentCounter = document.getElementById('event-post-content-counter');
+const eventPostFeedback = document.getElementById('event-post-feedback');
+const eventPostSubmitBtn = document.getElementById('event-post-submit-btn');
+const eventFeedFeedback = document.getElementById('event-feed-feedback');
+const eventPostsList = document.getElementById('event-posts-list');
 
 const partyFeedbackMsg = document.getElementById('party-feedback-msg');
 const partyHubView = document.getElementById('party-hub-view');
@@ -1836,6 +1919,7 @@ function renderHud() {
   updateRenamePromptVisibility();
   renderBoostTimerWidget();
   renderNewsComposerVisibility();
+  renderLiveEventUI();
 }
 
 function getBallCardRarityClass(rarity) {
@@ -9064,6 +9148,7 @@ function handleTypingChar(rawChar) {
     !magicianChoiceModal.classList.contains('hidden') ||
     !surveyModal.classList.contains('hidden') ||
     (newsModal && !newsModal.classList.contains('hidden')) ||
+    (eventModal && !eventModal.classList.contains('hidden')) ||
     !adminCrownModal.classList.contains('hidden') ||
     !adminCommandModal.classList.contains('hidden') ||
     !presenceModal.classList.contains('hidden') ||
@@ -12665,6 +12750,10 @@ window.addEventListener('keydown', (e) => {
       closeNewsModal();
       return;
     }
+    if (eventModal && !eventModal.classList.contains('hidden')) {
+      closeEventModal();
+      return;
+    }
     if (storyPlayerModal && !storyPlayerModal.classList.contains('hidden')) {
       closeStoryPlayerModal();
       return;
@@ -15330,6 +15419,678 @@ if (newsAdminComposer) {
   });
 }
 
+// Live Admin Events (online players auto-join, banner, news-like feed + reactions, online crate drops)
+function setEventInlineFeedback(el, msg, isError = false) {
+  if (!el) return;
+  if (!msg) {
+    el.textContent = '';
+    el.classList.add('hidden');
+    el.classList.remove('survey-feedback-error');
+    return;
+  }
+  el.textContent = msg;
+  el.classList.toggle('survey-feedback-error', Boolean(isError));
+  el.classList.remove('hidden');
+}
+
+function getLiveEventOnlineParticipants() {
+  const selfVisitorId = getSelfVisitorId();
+  const split = splitPresenceRecords(latestPresenceRecords, getSyncedNowMs(), selfVisitorId);
+  return resolveOnlineEventParticipants(split.onlineUsers, selfVisitorId, profile.username || 'プレイヤー');
+}
+
+function rebuildEventFeedFromRaw() {
+  if (!isEventActive(liveEventState)) {
+    eventPosts = [];
+    eventReactionSummary = {};
+    return;
+  }
+  const sorted = filterAndSortEventPostsForSession(eventRawPosts, liveEventState.sessionId);
+  eventPosts = sorted;
+  eventReactionSummary = aggregateEventReactionsForPosts(sorted, eventRawReactions, getSelfVisitorId());
+}
+
+function updateEventFormCounters() {
+  if (eventNameCounter && eventNameInput) {
+    eventNameCounter.textContent = `${eventNameInput.value.length} / ${EVENT_NAME_MAX}文字`;
+  }
+  if (eventStartBtn) {
+    eventStartBtn.disabled = isEventStarting;
+  }
+  if (eventPostTitleCounter && eventPostTitleInput) {
+    eventPostTitleCounter.textContent = `${eventPostTitleInput.value.length} / ${EVENT_POST_TITLE_MAX}文字`;
+  }
+  if (eventPostContentCounter && eventPostContentInput) {
+    eventPostContentCounter.textContent = `${eventPostContentInput.value.length} / ${EVENT_POST_BODY_MAX}文字`;
+  }
+  if (eventPostSubmitBtn) {
+    eventPostSubmitBtn.disabled = isEventPosting;
+  }
+  if (eventCrateSendBtn) {
+    eventCrateSendBtn.disabled = isEventDistributingCrate;
+  }
+  if (eventEndConfirmBtn) {
+    eventEndConfirmBtn.disabled = isEventEnding;
+  }
+}
+
+function renderEventParticipants() {
+  const participants = getLiveEventOnlineParticipants();
+  if (eventParticipantsCount) {
+    eventParticipantsCount.textContent = `オンライン ${participants.length}人`;
+  }
+  if (eventParticipantsList) {
+    eventParticipantsList.innerHTML = '';
+    participants.forEach((p) => {
+      const tag = document.createElement('span');
+      tag.className = `event-participant-tag ${p.isSelf ? 'is-self' : ''}`.trim();
+      tag.textContent = p.isSelf ? `${p.username}（あなた）` : p.username;
+      if (p.isAdminVerified) {
+        tag.appendChild(createVerifiedBadgeElement());
+      }
+      eventParticipantsList.appendChild(tag);
+    });
+  }
+  if (eventCratePlayerSelect) {
+    const prevValue = eventCratePlayerSelect.value;
+    eventCratePlayerSelect.innerHTML = '';
+    participants.forEach((p) => {
+      const opt = document.createElement('option');
+      opt.value = p.visitorId;
+      opt.textContent = p.isSelf ? `${p.username}（自分）` : p.username;
+      eventCratePlayerSelect.appendChild(opt);
+    });
+    if (prevValue && participants.some((p) => p.visitorId === prevValue)) {
+      eventCratePlayerSelect.value = prevValue;
+    }
+  }
+  if (liveEventBannerMeta && isEventActive(liveEventState)) {
+    liveEventBannerMeta.textContent = `参加中・オンライン ${participants.length}人`;
+  }
+}
+
+function renderEventCrateTargetVisibility() {
+  const isSingle = eventCrateTargetMode && eventCrateTargetMode.value === 'single';
+  if (eventCratePlayerWrap) {
+    eventCratePlayerWrap.classList.toggle('hidden', !isSingle);
+  }
+}
+
+function renderEventFeed() {
+  if (!eventPostsList) return;
+  eventPostsList.innerHTML = '';
+  const list = Array.isArray(eventPosts) ? eventPosts : [];
+  if (list.length === 0) {
+    const emptyCard = document.createElement('div');
+    emptyCard.className = 'news-empty-card';
+    emptyCard.textContent = isAdminAuthenticated
+      ? 'まだイベントの書き込みはありません。上のフォームから参加者にメッセージを送れます！'
+      : 'まだイベントの書き込みはありません。管理者からのお知らせをお待ちください！';
+    eventPostsList.appendChild(emptyCard);
+    return;
+  }
+
+  list.forEach((post) => {
+    const card = document.createElement('article');
+    card.className = 'news-post-card';
+
+    const top = document.createElement('div');
+    top.className = 'news-post-top';
+
+    const titleEl = document.createElement('h3');
+    titleEl.className = 'news-post-title';
+    titleEl.textContent = post.title || 'イベント情報';
+    top.appendChild(titleEl);
+
+    if (isAdminAuthenticated) {
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'arcade-btn-sm news-delete-btn';
+      delBtn.textContent = '🗑 削除';
+      delBtn.addEventListener('click', () => handleDeleteEventPost(post.postId));
+      top.appendChild(delBtn);
+    }
+    card.appendChild(top);
+
+    const meta = document.createElement('div');
+    meta.className = 'news-post-meta';
+
+    const authorWrap = document.createElement('span');
+    authorWrap.className = 'news-post-author';
+    const authorText = document.createElement('span');
+    authorText.textContent = post.authorName || '運営者';
+    authorWrap.appendChild(authorText);
+    if (post.isAdminVerified) {
+      authorWrap.appendChild(createVerifiedBadgeElement());
+    }
+    meta.appendChild(authorWrap);
+
+    const timeText = formatEventJstTimestamp(post.createdAtMs);
+    if (timeText) {
+      const timeSpan = document.createElement('span');
+      timeSpan.textContent = timeText;
+      meta.appendChild(timeSpan);
+    }
+    card.appendChild(meta);
+
+    const bodyEl = document.createElement('p');
+    bodyEl.className = 'news-post-body';
+    bodyEl.textContent = post.content || post.body || '';
+    card.appendChild(bodyEl);
+
+    const summary = eventReactionSummary?.[post.postId] || {
+      counts: { like: 0, dislike: 0, heart: 0, laugh: 0, angry: 0 },
+      myReaction: 'none',
+    };
+
+    const reactionsRow = document.createElement('div');
+    reactionsRow.className = 'news-reactions-row';
+
+    EVENT_REACTIONS.forEach((rType) => {
+      const metaSpec = EVENT_REACTION_META[rType];
+      if (!metaSpec) return;
+      const isActive = summary.myReaction === rType;
+      const count = Math.max(0, Number(summary.counts?.[rType]) || 0);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `news-reaction-btn ${isActive ? 'is-active' : ''}`.trim();
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+      btn.setAttribute('aria-label', `${metaSpec.label} (${count})`);
+      btn.title = metaSpec.label;
+
+      const emojiSpan = document.createElement('span');
+      emojiSpan.textContent = metaSpec.emoji;
+      const countSpan = document.createElement('span');
+      countSpan.className = 'news-reaction-count';
+      countSpan.textContent = String(count);
+
+      btn.appendChild(emojiSpan);
+      btn.appendChild(countSpan);
+      btn.addEventListener('click', () => handleToggleEventReaction(post.postId, rType));
+      reactionsRow.appendChild(btn);
+    });
+
+    card.appendChild(reactionsRow);
+    eventPostsList.appendChild(card);
+  });
+}
+
+function renderLiveEventUI() {
+  const active = isEventActive(liveEventState);
+  const participants = getLiveEventOnlineParticipants();
+
+  if (openEventBtn) {
+    openEventBtn.classList.toggle('is-live', active);
+  }
+  if (eventLiveDot) {
+    eventLiveDot.classList.toggle('hidden', !active);
+  }
+  if (liveEventBanner) {
+    liveEventBanner.classList.toggle('hidden', !active);
+  }
+  if (active) {
+    if (liveEventBannerName) liveEventBannerName.textContent = liveEventState.name;
+    if (liveEventBannerMeta) {
+      liveEventBannerMeta.textContent = `参加中・オンライン ${participants.length}人`;
+    }
+  }
+
+  if (eventStatusBadge) {
+    eventStatusBadge.textContent = active ? '開催中' : '未開催';
+    eventStatusBadge.classList.toggle('is-live', active);
+  }
+
+  if (eventInactivePanel) {
+    eventInactivePanel.classList.toggle('hidden', active);
+  }
+  if (eventActivePanel) {
+    eventActivePanel.classList.toggle('hidden', !active);
+  }
+
+  if (!active) {
+    isEventConfirmingEnd = false;
+    if (eventStartForm) eventStartForm.classList.toggle('hidden', !isAdminAuthenticated);
+    if (eventInactiveEmpty) eventInactiveEmpty.classList.toggle('hidden', isAdminAuthenticated);
+  } else {
+    if (eventActiveName) eventActiveName.textContent = liveEventState.name;
+    if (eventActiveMeta) {
+      const parts = [];
+      if (liveEventState.startedByName) parts.push(`主催：${liveEventState.startedByName}`);
+      const startedText = formatEventJstTimestamp(liveEventState.startedAtMs);
+      if (startedText) parts.push(`開始：${startedText}`);
+      eventActiveMeta.textContent = parts.join(' ／ ');
+    }
+    if (eventEndControls) eventEndControls.classList.toggle('hidden', !isAdminAuthenticated);
+    if (eventEndBtn) eventEndBtn.classList.toggle('hidden', isEventConfirmingEnd);
+    if (eventEndConfirmRow) eventEndConfirmRow.classList.toggle('hidden', !isEventConfirmingEnd);
+    if (eventCrateForm) eventCrateForm.classList.toggle('hidden', !isAdminAuthenticated);
+    if (eventPostComposer) eventPostComposer.classList.toggle('hidden', !isAdminAuthenticated);
+    renderEventParticipants();
+    renderEventCrateTargetVisibility();
+    if (eventModal && !eventModal.classList.contains('hidden')) {
+      renderEventFeed();
+    }
+  }
+  updateEventFormCounters();
+}
+
+function applyIncomingLiveEventState(nextEvent) {
+  const prevActive = isEventActive(liveEventState);
+  const prevSessionId = liveEventState?.sessionId || '';
+  liveEventState = nextEvent ? nextEvent : createInactiveLiveEvent();
+  const nowActive = isEventActive(liveEventState);
+  const nextSessionId = liveEventState?.sessionId || '';
+
+  if (nowActive && nextSessionId && nextSessionId !== eventLastActiveSessionId) {
+    eventLastActiveSessionId = nextSessionId;
+    if (prevSessionId !== nextSessionId && typeof showAdminGrantToast === 'function') {
+      showAdminGrantToast(`🎉 イベント「${liveEventState.name}」が始まりました！（オンライン自動参加）`);
+    }
+    if (eventModal && !eventModal.classList.contains('hidden')) {
+      refreshEventFeedFromServer().catch(() => {});
+    }
+  } else if (!nowActive && prevActive) {
+    eventLastActiveSessionId = '';
+    eventRawPosts = [];
+    eventPosts = [];
+    eventReactionSummary = {};
+    if (typeof showAdminGrantToast === 'function') {
+      showAdminGrantToast('イベントが終了しました。ご参加ありがとうございました！');
+    }
+  }
+
+  rebuildEventFeedFromRaw();
+  renderLiveEventUI();
+}
+
+async function refreshEventFeedFromServer() {
+  if (!isEventActive(liveEventState)) return;
+  try {
+    const data = await fetchEventFeed(liveEventState.sessionId, getSelfVisitorId());
+    if (data && Array.isArray(data.posts)) {
+      eventPosts = data.posts;
+      eventReactionSummary = data.reactionSummary || {};
+      if (eventModal && !eventModal.classList.contains('hidden')) {
+        renderEventFeed();
+      }
+    }
+  } catch {
+    // Keep existing feed on transient error
+  }
+}
+
+function stopEventFeedSubscription() {
+  if (typeof unsubscribeEventFeedSub === 'function') {
+    try {
+      unsubscribeEventFeedSub();
+    } catch {}
+    unsubscribeEventFeedSub = null;
+  }
+}
+
+async function ensureEventFeedSubscription() {
+  if (typeof unsubscribeEventFeedSub === 'function') return;
+  unsubscribeEventFeedSub = await subscribeEventFeed(
+    getSelfVisitorId(),
+    (payload) => {
+      if (!payload) return;
+      eventRawPosts = Array.isArray(payload.rawPosts) ? payload.rawPosts : [];
+      eventRawReactions = Array.isArray(payload.rawReactions) ? payload.rawReactions : [];
+      rebuildEventFeedFromRaw();
+      if (eventModal && !eventModal.classList.contains('hidden')) {
+        renderEventFeed();
+      }
+    },
+    () => {
+      refreshEventFeedFromServer();
+    }
+  );
+}
+
+async function startLiveEventSubscription() {
+  if (typeof unsubscribeLiveEventSub === 'function') return;
+  const initial = await fetchLiveEventState();
+  if (initial) {
+    liveEventState = initial;
+    if (isEventActive(initial)) {
+      eventLastActiveSessionId = initial.sessionId;
+    }
+    renderLiveEventUI();
+  }
+  unsubscribeLiveEventSub = await subscribeLiveEvent(
+    (nextState) => {
+      applyIncomingLiveEventState(nextState);
+    },
+    () => {}
+  );
+}
+
+function openEventModal() {
+  if (!eventModal) return;
+  playOpenSound(profile.volume);
+  isEventConfirmingEnd = false;
+  setEventInlineFeedback(eventStartFeedback, '');
+  setEventInlineFeedback(eventCrateFeedback, '');
+  setEventInlineFeedback(eventPostFeedback, '');
+  setEventInlineFeedback(eventFeedFeedback, '');
+  rebuildEventFeedFromRaw();
+  renderLiveEventUI();
+  eventModal.classList.remove('hidden');
+  ensureEventFeedSubscription().catch(() => {});
+  refreshPresenceFromServer().catch(() => {});
+  if (isEventActive(liveEventState)) {
+    refreshEventFeedFromServer().catch(() => {});
+  }
+}
+
+function closeEventModal() {
+  if (!eventModal || eventModal.classList.contains('hidden')) return;
+  playClickSound(profile.volume);
+  isEventConfirmingEnd = false;
+  stopEventFeedSubscription();
+  eventModal.classList.add('hidden');
+}
+
+async function handleDeleteEventPost(postId) {
+  if (!isAdminAuthenticated || !postId) return;
+  setEventInlineFeedback(eventFeedFeedback, '');
+  try {
+    await deleteEventPost(postId);
+    eventRawPosts = eventRawPosts.filter((p) => p.postId !== postId);
+    rebuildEventFeedFromRaw();
+    renderEventFeed();
+    playClickSound(profile.volume);
+    setEventInlineFeedback(eventFeedFeedback, '書き込みを削除しました。', false);
+  } catch (err) {
+    playErrorSound(profile.volume);
+    setEventInlineFeedback(eventFeedFeedback, err instanceof Error ? err.message : '削除に失敗しました。', true);
+  }
+}
+
+async function handleToggleEventReaction(postId, rType) {
+  if (!postId || !rType || isEventReacting) return;
+  const current = eventReactionSummary?.[postId] || {
+    counts: { like: 0, dislike: 0, heart: 0, laugh: 0, angry: 0 },
+    myReaction: 'none',
+  };
+  const nextType = current.myReaction === rType ? 'none' : rType;
+  const nextCounts = { ...(current.counts || {}) };
+  if (current.myReaction && current.myReaction !== 'none' && nextCounts[current.myReaction] > 0) {
+    nextCounts[current.myReaction] -= 1;
+  }
+  if (nextType !== 'none') {
+    nextCounts[nextType] = (Number(nextCounts[nextType]) || 0) + 1;
+  }
+  eventReactionSummary = {
+    ...(eventReactionSummary || {}),
+    [postId]: {
+      counts: nextCounts,
+      myReaction: nextType,
+    },
+  };
+  playClickSound(profile.volume);
+  renderEventFeed();
+
+  isEventReacting = true;
+  try {
+    await toggleEventReaction({
+      postId,
+      reactionType: nextType,
+      visitorId: getSelfVisitorId(),
+    });
+  } catch (err) {
+    playErrorSound(profile.volume);
+    setEventInlineFeedback(eventFeedFeedback, err instanceof Error ? err.message : 'リアクション送信に失敗しました。', true);
+    await refreshEventFeedFromServer();
+  } finally {
+    isEventReacting = false;
+  }
+}
+
+if (openEventBtn) {
+  openEventBtn.addEventListener('click', openEventModal);
+}
+if (liveEventBannerBtn) {
+  liveEventBannerBtn.addEventListener('click', openEventModal);
+}
+if (eventXBtn) {
+  eventXBtn.addEventListener('click', closeEventModal);
+}
+if (eventModal) {
+  eventModal.addEventListener('click', (e) => {
+    if (e.target === eventModal) closeEventModal();
+  });
+}
+if (eventNameInput) {
+  eventNameInput.addEventListener('input', updateEventFormCounters);
+}
+if (eventPostTitleInput) {
+  eventPostTitleInput.addEventListener('input', updateEventFormCounters);
+}
+if (eventPostContentInput) {
+  eventPostContentInput.addEventListener('input', updateEventFormCounters);
+}
+if (eventCrateTargetMode) {
+  eventCrateTargetMode.addEventListener('change', renderEventCrateTargetVisibility);
+}
+if (eventCrateRefreshBtn) {
+  eventCrateRefreshBtn.addEventListener('click', async () => {
+    playClickSound(profile.volume);
+    await refreshPresenceFromServer();
+    renderEventParticipants();
+    setEventInlineFeedback(eventCrateFeedback, 'オンライン参加者を最新に更新しました。', false);
+  });
+}
+if (eventEndBtn) {
+  eventEndBtn.addEventListener('click', () => {
+    if (!isAdminAuthenticated) return;
+    playClickSound(profile.volume);
+    isEventConfirmingEnd = true;
+    renderLiveEventUI();
+  });
+}
+if (eventEndCancelBtn) {
+  eventEndCancelBtn.addEventListener('click', () => {
+    playClickSound(profile.volume);
+    isEventConfirmingEnd = false;
+    renderLiveEventUI();
+  });
+}
+if (eventEndConfirmBtn) {
+  eventEndConfirmBtn.addEventListener('click', async () => {
+    if (!isAdminAuthenticated || isEventEnding) return;
+    isEventEnding = true;
+    updateEventFormCounters();
+    try {
+      const res = await endLiveEvent({ hostName: profile.username || '運営者' });
+      isEventConfirmingEnd = false;
+      if (res?.event) {
+        liveEventState = res.event;
+      } else {
+        liveEventState = createInactiveLiveEvent();
+      }
+      eventLastActiveSessionId = '';
+      eventRawPosts = [];
+      eventPosts = [];
+      eventReactionSummary = {};
+      playSaveSound(profile.volume);
+      renderLiveEventUI();
+      setEventInlineFeedback(eventStartFeedback, 'イベントを終了しました。', false);
+    } catch (err) {
+      playErrorSound(profile.volume);
+      setEventInlineFeedback(eventFeedFeedback, err instanceof Error ? err.message : 'イベント終了に失敗しました。', true);
+    } finally {
+      isEventEnding = false;
+      updateEventFormCounters();
+    }
+  });
+}
+if (eventStartForm) {
+  eventStartForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!isAdminAuthenticated || isEventStarting) return;
+    const rawName = (eventNameInput?.value || '').trim();
+    if (!rawName || rawName.length > EVENT_NAME_MAX) {
+      playErrorSound(profile.volume);
+      setEventInlineFeedback(eventStartFeedback, `イベント名を1〜${EVENT_NAME_MAX}文字で入力してください。`, true);
+      return;
+    }
+    isEventStarting = true;
+    setEventInlineFeedback(eventStartFeedback, '');
+    updateEventFormCounters();
+    try {
+      const res = await startLiveEvent({
+        name: rawName,
+        hostName: profile.username || '運営者',
+      });
+      if (eventNameInput) eventNameInput.value = '';
+      if (res?.event) {
+        liveEventState = res.event;
+        eventLastActiveSessionId = res.event.sessionId;
+      }
+      eventRawPosts = [];
+      eventPosts = [];
+      eventReactionSummary = {};
+      playSaveSound(profile.volume);
+      renderLiveEventUI();
+      refreshPresenceFromServer().catch(() => {});
+      setEventInlineFeedback(eventFeedFeedback, 'イベントを開始しました！オンラインのプレイヤーが自動参加しています。', false);
+    } catch (err) {
+      playErrorSound(profile.volume);
+      setEventInlineFeedback(eventStartFeedback, err instanceof Error ? err.message : 'イベント開始に失敗しました。', true);
+    } finally {
+      isEventStarting = false;
+      updateEventFormCounters();
+    }
+  });
+}
+if (eventPostComposer) {
+  eventPostComposer.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!isAdminAuthenticated || !isEventActive(liveEventState) || isEventPosting) return;
+    const title = (eventPostTitleInput?.value || '').trim();
+    const content = (eventPostContentInput?.value || '').trim();
+    if (!title || title.length > EVENT_POST_TITLE_MAX) {
+      playErrorSound(profile.volume);
+      setEventInlineFeedback(eventPostFeedback, `タイトルを1〜${EVENT_POST_TITLE_MAX}文字で入力してください。`, true);
+      return;
+    }
+    if (!content || content.length > EVENT_POST_BODY_MAX) {
+      playErrorSound(profile.volume);
+      setEventInlineFeedback(eventPostFeedback, `本文を1〜${EVENT_POST_BODY_MAX}文字で入力してください。`, true);
+      return;
+    }
+
+    isEventPosting = true;
+    setEventInlineFeedback(eventPostFeedback, '');
+    updateEventFormCounters();
+    try {
+      const res = await createEventPost({
+        eventSessionId: liveEventState.sessionId,
+        title,
+        content,
+        authorName: profile.username || '運営者',
+      });
+      if (eventPostTitleInput) eventPostTitleInput.value = '';
+      if (eventPostContentInput) eventPostContentInput.value = '';
+      if (res?.post && res.post.postId) {
+        eventRawPosts = [res.post, ...eventRawPosts.filter((p) => p.postId !== res.post.postId)];
+        rebuildEventFeedFromRaw();
+        renderEventFeed();
+      }
+      playSaveSound(profile.volume);
+      setEventInlineFeedback(eventPostFeedback, 'イベントに書き込みました！', false);
+    } catch (err) {
+      playErrorSound(profile.volume);
+      setEventInlineFeedback(eventPostFeedback, err instanceof Error ? err.message : '書き込みに失敗しました。', true);
+    } finally {
+      isEventPosting = false;
+      updateEventFormCounters();
+    }
+  });
+}
+if (eventCrateForm) {
+  eventCrateForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!isAdminAuthenticated || !isEventActive(liveEventState) || isEventDistributingCrate) return;
+    isEventDistributingCrate = true;
+    setEventInlineFeedback(eventCrateFeedback, '');
+    updateEventFormCounters();
+    try {
+      await refreshPresenceFromServer().catch(() => {});
+      renderEventParticipants();
+      const onlineParticipants = getLiveEventOnlineParticipants();
+      const validation = validateCrateDistributionInput({
+        crateId: eventCrateSelect?.value || '',
+        count: eventCrateCountInput?.value || 1,
+        targetMode: eventCrateTargetMode?.value || 'online_all',
+        targetVisitorId: eventCratePlayerSelect?.value || '',
+        onlineParticipants,
+      });
+      if (!validation.ok) {
+        playErrorSound(profile.volume);
+        setEventInlineFeedback(eventCrateFeedback, validation.error, true);
+        return;
+      }
+
+      const actorId = (await ensureAdminFirestoreRecord(profile.username || '運営者')) || getAdminCommandActorId();
+      if (!actorId) {
+        throw new Error('管理者IDが確認できませんでした。再認証してください。');
+      }
+      const drafts = buildEventCrateCommandDrafts({
+        crate: validation.crate,
+        count: validation.count,
+        targets: validation.targets,
+        issuerVisitorId: actorId,
+        issuerName: profile.username || '運営者',
+        nowMs: getSyncedNowMs(),
+      });
+      if (drafts.length === 0) {
+        throw new Error('配布データを作成できませんでした。');
+      }
+
+      const writtenIds = await submitAdminCommandDocs(drafts);
+      const writtenSet = new Set(writtenIds);
+      const selfVisitorId = getSelfVisitorId();
+      drafts.forEach((d) => {
+        if (!writtenSet.has(d.commandId)) return;
+        if (d.targetVisitorId === selfVisitorId || d.targetVisitorId === actorId) {
+          if (!executedAdminCommandIds.has(d.commandId)) {
+            markAdminCommandExecuted(d.commandId);
+            giftAdminCrateToLocalPlayer(d.ballId, d.ballName, d.durationSec, d.issuerName);
+          }
+        }
+      });
+
+      const sentCount = writtenIds.length;
+      if (sentCount === 0) {
+        throw new Error('クレートの配布送信に失敗しました。');
+      }
+      playSaveSound(profile.volume);
+      const targetDesc =
+        validation.targetMode === 'online_all'
+          ? `オンライン全員（${sentCount}人）`
+          : `${validation.targets[0]?.username || '対象プレイヤー'}`;
+      setEventInlineFeedback(
+        eventCrateFeedback,
+        `🎁 ${targetDesc}に「${validation.crate.name} ×${validation.count}」を配布しました！`,
+        false
+      );
+    } catch (err) {
+      playErrorSound(profile.volume);
+      setEventInlineFeedback(
+        eventCrateFeedback,
+        err instanceof Error ? err.message : 'クレートの配布に失敗しました。',
+        true
+      );
+    } finally {
+      isEventDistributingCrate = false;
+      updateEventFormCounters();
+    }
+  });
+}
+
 // Real-Time Presence Modal (👥) & Heartbeat Lifecycle
 let latestPresenceRecords = [];
 let hasReceivedPresenceSnapshot = false;
@@ -15478,6 +16239,9 @@ function applyPresenceSnapshotRecords(records) {
   if (partyInviteModal && !partyInviteModal.classList.contains('hidden')) {
     renderPartyInviteUserList();
   }
+  if (isEventActive(liveEventState)) {
+    renderEventParticipants();
+  }
 }
 
 function stopPresenceModalSync() {
@@ -15513,6 +16277,9 @@ async function ensurePresenceSubscription() {
       }
       if (partyInviteModal && !partyInviteModal.classList.contains('hidden')) {
         renderPartyInviteUserList();
+      }
+      if (isEventActive(liveEventState)) {
+        renderEventParticipants();
       }
     },
     () => {
@@ -17681,6 +18448,7 @@ ensurePartyStreamConnected();
 cleanupStaleStaticPartyOnBoot().catch(() => {});
 startAdminCommandsSubscription().catch(() => {});
 startAdminPostsSubscription().catch(() => {});
+startLiveEventSubscription().catch(() => {});
 refreshEndlessLeaderboardFromServer().catch(() => {});
 refreshUnclaimedRaidRewardsFromServer().catch(() => {});
 startPresenceLifecycle();

@@ -628,6 +628,77 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
+    function isValidLiveEvent(data, eventId) {
+      return data.keys().hasAll(['eventId', 'active', 'name', 'sessionId', 'startedByVisitorId', 'startedByName', 'startedAtMs', 'endedAtMs', 'eventScope', 'serverAuth', 'updatedAt']) &&
+        data.keys().hasOnly(['eventId', 'active', 'name', 'sessionId', 'startedByVisitorId', 'startedByName', 'startedAtMs', 'endedAtMs', 'eventScope', 'serverAuth', 'updatedAt']) &&
+        eventId == 'current' &&
+        data.eventId == 'current' &&
+        data.active is bool &&
+        data.name is string &&
+        data.name.size() <= 40 &&
+        data.sessionId is string &&
+        data.sessionId.size() <= 80 &&
+        isValidId(data.startedByVisitorId) &&
+        data.startedByName is string &&
+        data.startedByName.size() >= 1 &&
+        data.startedByName.size() <= 20 &&
+        data.startedAtMs is int &&
+        data.startedAtMs >= 0 &&
+        data.endedAtMs is int &&
+        data.endedAtMs >= 0 &&
+        ((data.active == true && data.name.size() >= 1 && isValidId(data.sessionId) && data.startedAtMs >= 1) ||
+          data.active == false) &&
+        data.eventScope is string &&
+        data.eventScope == 'public_event' &&
+        isServerAuth(data.serverAuth) &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidEventPost(data, postId) {
+      return data.keys().hasAll(['postId', 'eventSessionId', 'authorVisitorId', 'authorName', 'isAdminVerified', 'title', 'content', 'deleted', 'eventScope', 'createdAtMs', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['postId', 'eventSessionId', 'authorVisitorId', 'authorName', 'isAdminVerified', 'title', 'content', 'deleted', 'eventScope', 'createdAtMs', 'serverAuth', 'createdAt', 'updatedAt']) &&
+        isValidId(data.postId) &&
+        data.postId == postId &&
+        isValidId(data.eventSessionId) &&
+        isValidId(data.authorVisitorId) &&
+        data.authorName is string &&
+        data.authorName.size() >= 1 &&
+        data.authorName.size() <= 20 &&
+        data.isAdminVerified == true &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 80 &&
+        data.content is string &&
+        data.content.size() >= 1 &&
+        data.content.size() <= 1000 &&
+        data.deleted is bool &&
+        data.eventScope in ['public_event_post', 'deleted_event_post'] &&
+        ((data.deleted == false && data.eventScope == 'public_event_post') || (data.deleted == true && data.eventScope == 'deleted_event_post')) &&
+        data.createdAtMs is int &&
+        data.createdAtMs >= 0 &&
+        isServerAuth(data.serverAuth) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidEventReaction(data, reactionId) {
+      return data.keys().hasAll(['reactionId', 'postId', 'visitorId', 'reactionType', 'reactionScope', 'serverAuth', 'updatedAt']) &&
+        data.keys().hasOnly(['reactionId', 'postId', 'visitorId', 'reactionType', 'reactionScope', 'serverAuth', 'updatedAt']) &&
+        isValidId(data.reactionId) &&
+        data.reactionId == reactionId &&
+        isValidId(data.postId) &&
+        isValidId(data.visitorId) &&
+        reactionId == data.postId + '_' + data.visitorId &&
+        data.reactionType in ['like', 'dislike', 'heart', 'laugh', 'angry', 'none'] &&
+        data.reactionScope is string &&
+        data.reactionScope == 'public_event_reaction' &&
+        isServerAuth(data.serverAuth) &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
     function isValidAdminPost(data, postId) {
       return data.keys().hasAll(['postId', 'selectorType', 'targetVisitorId', 'targetName', 'itemType', 'ballId', 'ballName', 'coinAmount', 'message', 'issuerVisitorId', 'issuerName', 'postScope', 'adminChannel', 'serverAuth', 'createdAt', 'updatedAt']) &&
         data.keys().hasOnly(['postId', 'selectorType', 'targetVisitorId', 'targetName', 'itemType', 'ballId', 'ballName', 'coinAmount', 'message', 'issuerVisitorId', 'issuerName', 'postScope', 'adminChannel', 'serverAuth', 'createdAt', 'updatedAt']) &&
@@ -1132,6 +1203,76 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly(['message', 'updatedAt']) &&
         exists(/databases/$(database)/documents/admins/$(existing().issuerVisitorId)) &&
         get(/databases/$(database)/documents/admins/$(existing().issuerVisitorId)).data.verified == true;
+      allow delete: if false;
+    }
+
+    // Global live events hosted by verified admins
+    match /liveEvents/{eventId} {
+      allow get: if eventId == 'current' &&
+        (resource == null || resource.data.eventScope == 'public_event');
+      allow list: if resource.data.eventScope == 'public_event';
+      allow create: if eventId == 'current' &&
+        isValidLiveEvent(incoming(), eventId) &&
+        incoming().eventScope == 'public_event' &&
+        exists(/databases/$(database)/documents/admins/$(incoming().startedByVisitorId)) &&
+        get(/databases/$(database)/documents/admins/$(incoming().startedByVisitorId)).data.verified == true;
+      allow update: if eventId == 'current' &&
+        isValidLiveEvent(incoming(), eventId) &&
+        incoming().eventId == existing().eventId &&
+        incoming().eventScope == existing().eventScope &&
+        incoming().serverAuth == existing().serverAuth &&
+        exists(/databases/$(database)/documents/admins/$(incoming().startedByVisitorId)) &&
+        get(/databases/$(database)/documents/admins/$(incoming().startedByVisitorId)).data.verified == true;
+      allow delete: if false;
+    }
+
+    // News-style updates posted by verified admins during an active live event
+    match /eventPosts/{postId} {
+      allow get: if isValidId(postId) &&
+        (resource == null || resource.data.eventScope == 'public_event_post');
+      allow list: if resource.data.eventScope == 'public_event_post';
+      allow create: if isValidId(postId) &&
+        isValidEventPost(incoming(), postId) &&
+        incoming().eventScope == 'public_event_post' &&
+        incoming().deleted == false &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/admins/$(incoming().authorVisitorId)) &&
+        get(/databases/$(database)/documents/admins/$(incoming().authorVisitorId)).data.verified == true &&
+        exists(/databases/$(database)/documents/liveEvents/current) &&
+        get(/databases/$(database)/documents/liveEvents/current).data.active == true &&
+        get(/databases/$(database)/documents/liveEvents/current).data.sessionId == incoming().eventSessionId;
+      allow update: if isValidId(postId) &&
+        isValidEventPost(incoming(), postId) &&
+        incoming().postId == existing().postId &&
+        incoming().eventSessionId == existing().eventSessionId &&
+        incoming().authorVisitorId == existing().authorVisitorId &&
+        incoming().serverAuth == existing().serverAuth &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdAtMs == existing().createdAtMs &&
+        incoming().eventScope == 'deleted_event_post' &&
+        incoming().deleted == true &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'eventScope', 'updatedAt']) &&
+        exists(/databases/$(database)/documents/admins/$(existing().authorVisitorId)) &&
+        get(/databases/$(database)/documents/admins/$(existing().authorVisitorId)).data.verified == true;
+      allow delete: if false;
+    }
+
+    // Per-player emoji reactions on live event posts
+    match /eventReactions/{reactionId} {
+      allow get: if isValidId(reactionId) &&
+        (resource == null || resource.data.reactionScope == 'public_event_reaction');
+      allow list: if resource.data.reactionScope == 'public_event_reaction';
+      allow create: if isValidId(reactionId) &&
+        isValidEventReaction(incoming(), reactionId) &&
+        exists(/databases/$(database)/documents/eventPosts/$(incoming().postId));
+      allow update: if isValidId(reactionId) &&
+        isValidEventReaction(incoming(), reactionId) &&
+        incoming().reactionId == existing().reactionId &&
+        incoming().postId == existing().postId &&
+        incoming().visitorId == existing().visitorId &&
+        incoming().reactionScope == existing().reactionScope &&
+        incoming().serverAuth == existing().serverAuth &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['reactionType', 'updatedAt']);
       allow delete: if false;
     }
   }

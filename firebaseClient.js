@@ -132,6 +132,27 @@ import {
   sanitizeNewsTokenId,
   sortNewsPostsDesc,
 } from './lib/newsHelpers.js';
+import {
+  EVENT_DELETED_SCOPE,
+  EVENT_NAME_MAX,
+  EVENT_POST_BODY_MAX,
+  EVENT_POST_SCOPE,
+  EVENT_POST_TITLE_MAX,
+  EVENT_REACTION_SCOPE,
+  LIVE_EVENT_DOC_ID,
+  LIVE_EVENT_SCOPE,
+  aggregateEventReactionsForPosts,
+  createInactiveLiveEvent,
+  filterAndSortEventPostsForSession,
+  isValidEventReactionType,
+  normalizeEventPostDoc,
+  normalizeEventReactionDoc,
+  normalizeLiveEventDoc,
+  sanitizeEventName,
+  sanitizeEventPostBody,
+  sanitizeEventPostTitle,
+  sanitizeEventTokenId,
+} from './lib/eventHelpers.js';
 
 export {
   PRESENCE_HEARTBEAT_INTERVAL_MS,
@@ -5275,6 +5296,354 @@ export async function toggleNewsReaction({ postId = '', reactionType = 'like', v
     });
   }
   return { ok: true, postId: cleanPostId, reactionType: cleanType, firestoreSynced: true };
+}
+
+// ============================================================
+// Real-time Admin Events (liveEvents / eventPosts / eventReactions)
+// ============================================================
+
+export async function fetchLiveEventState() {
+  try {
+    const { db } = await ensureFirebase();
+    const snap = await getDocFromServer(doc(db, 'liveEvents', LIVE_EVENT_DOC_ID));
+    if (!snap.exists()) {
+      return createInactiveLiveEvent();
+    }
+    return normalizeLiveEventDoc(snap.id, snap.data());
+  } catch (err) {
+    console.warn('Failed to fetch live event state:', err?.message || err);
+    return null;
+  }
+}
+
+export async function subscribeLiveEvent(onEvent, onError) {
+  let unsub = () => {};
+  let fallbackTimer = null;
+  let stopped = false;
+
+  const startFallbackPolling = () => {
+    if (stopped || fallbackTimer) return;
+    const poll = async () => {
+      if (stopped) return;
+      const state = await fetchLiveEventState();
+      if (!stopped && state && typeof onEvent === 'function') {
+        onEvent(state);
+      }
+    };
+    poll();
+    fallbackTimer = setInterval(poll, 5000);
+  };
+
+  try {
+    const { db } = await ensureFirebase();
+    const eventRef = doc(db, 'liveEvents', LIVE_EVENT_DOC_ID);
+    unsub = onSnapshot(
+      eventRef,
+      (snapshot) => {
+        if (stopped || typeof onEvent !== 'function') return;
+        if (!snapshot.exists()) {
+          onEvent(createInactiveLiveEvent());
+          return;
+        }
+        onEvent(normalizeLiveEventDoc(snapshot.id, snapshot.data()));
+      },
+      (error) => {
+        startFallbackPolling();
+        try {
+          handleFirestoreError(error, OperationType.GET, `liveEvents/${LIVE_EVENT_DOC_ID}`);
+        } catch (wrappedErr) {
+          if (onError) onError(wrappedErr);
+        }
+      }
+    );
+  } catch (err) {
+    startFallbackPolling();
+    if (onError) onError(err);
+  }
+
+  return () => {
+    stopped = true;
+    if (fallbackTimer) {
+      clearInterval(fallbackTimer);
+      fallbackTimer = null;
+    }
+    try { unsub(); } catch {}
+  };
+}
+
+export async function startLiveEvent({ name = '', hostName = '運営者' } = {}) {
+  const cleanName = sanitizeEventName(name);
+  if (!cleanName || cleanName.length > EVENT_NAME_MAX) {
+    throw new Error(`イベント名を1〜${EVENT_NAME_MAX}文字で入力してください。`);
+  }
+  const adminId = getAdminCommandActorId();
+  if (!adminId || !knownAdminAuthenticated) {
+    throw new Error('イベントの開始には管理者認証が必要です。');
+  }
+  const cleanHost = sanitizePresenceUsername(hostName || '運営者');
+  const nowMs = getSyncedNowMs();
+  const sessionId = `ev_${nowMs}_${generateRandomHexId24().slice(0, 8)}`;
+  const { db } = await ensureFirebase();
+  await syncStaticAdminToFirestore(adminId, cleanHost, true, { throwOnError: true });
+
+  const eventRef = doc(db, 'liveEvents', LIVE_EVENT_DOC_ID);
+  const payload = {
+    eventId: LIVE_EVENT_DOC_ID,
+    active: true,
+    name: cleanName,
+    sessionId,
+    startedByVisitorId: adminId,
+    startedByName: cleanHost,
+    startedAtMs: nowMs,
+    endedAtMs: 0,
+    eventScope: LIVE_EVENT_SCOPE,
+    serverAuth: FIRESTORE_SERVER_AUTH,
+    updatedAt: serverTimestamp(),
+  };
+  await setDoc(eventRef, payload);
+
+  return {
+    ok: true,
+    event: normalizeLiveEventDoc(LIVE_EVENT_DOC_ID, {
+      ...payload,
+      updatedAtMs: nowMs,
+    }),
+  };
+}
+
+export async function endLiveEvent({ hostName = '運営者' } = {}) {
+  const adminId = getAdminCommandActorId();
+  if (!adminId || !knownAdminAuthenticated) {
+    throw new Error('イベントの終了には管理者認証が必要です。');
+  }
+  const cleanHost = sanitizePresenceUsername(hostName || '運営者');
+  const nowMs = getSyncedNowMs();
+  const { db } = await ensureFirebase();
+  await syncStaticAdminToFirestore(adminId, cleanHost, true, { throwOnError: true });
+
+  const eventRef = doc(db, 'liveEvents', LIVE_EVENT_DOC_ID);
+  const existingSnap = await getDocFromServer(eventRef).catch(() => null);
+  const prev = existingSnap && existingSnap.exists() ? existingSnap.data() : {};
+  const payload = {
+    eventId: LIVE_EVENT_DOC_ID,
+    active: false,
+    name: sanitizeEventName(prev?.name || ''),
+    sessionId: sanitizeEventTokenId(prev?.sessionId || ''),
+    startedByVisitorId: adminId,
+    startedByName: cleanHost,
+    startedAtMs: Math.max(0, Math.floor(Number(prev?.startedAtMs) || 0)),
+    endedAtMs: nowMs,
+    eventScope: LIVE_EVENT_SCOPE,
+    serverAuth: FIRESTORE_SERVER_AUTH,
+    updatedAt: serverTimestamp(),
+  };
+  await setDoc(eventRef, payload);
+
+  return {
+    ok: true,
+    event: normalizeLiveEventDoc(LIVE_EVENT_DOC_ID, {
+      ...payload,
+      updatedAtMs: nowMs,
+    }),
+  };
+}
+
+export async function fetchEventFeed(eventSessionId = '', visitorId = '') {
+  const cleanSessionId = sanitizeEventTokenId(eventSessionId);
+  const cleanVisitorId = sanitizeEventTokenId(visitorId) || getOrCreateClientPresenceId();
+  if (!cleanSessionId) {
+    return { ok: true, posts: [], reactionSummary: {} };
+  }
+  try {
+    const { db } = await ensureFirebase();
+    const [postsSnap, reactionsSnap] = await Promise.all([
+      getDocs(query(collection(db, 'eventPosts'), where('eventScope', '==', EVENT_POST_SCOPE), limit(100))),
+      getDocs(query(collection(db, 'eventReactions'), where('reactionScope', '==', EVENT_REACTION_SCOPE), limit(800))),
+    ]);
+    const rawPosts = [];
+    postsSnap.forEach((d) => rawPosts.push(normalizeEventPostDoc(d.id, d.data())));
+    const sortedPosts = filterAndSortEventPostsForSession(rawPosts, cleanSessionId);
+
+    const rawReactions = [];
+    reactionsSnap.forEach((d) => rawReactions.push(normalizeEventReactionDoc(d.id, d.data())));
+    const reactionSummary = aggregateEventReactionsForPosts(sortedPosts, rawReactions, cleanVisitorId);
+
+    return { ok: true, posts: sortedPosts, reactionSummary };
+  } catch (err) {
+    console.warn('Failed to fetch event feed:', err?.message || err);
+    return { ok: false, posts: [], reactionSummary: {} };
+  }
+}
+
+export async function subscribeEventFeed(visitorId = '', onUpdate, onError) {
+  const cleanVisitorId = sanitizeEventTokenId(visitorId) || getOrCreateClientPresenceId();
+  let latestPosts = [];
+  let latestReactions = [];
+  let unsubPosts = () => {};
+  let unsubReactions = () => {};
+  let stopped = false;
+
+  const emit = () => {
+    if (stopped || typeof onUpdate !== 'function') return;
+    onUpdate({
+      rawPosts: latestPosts,
+      rawReactions: latestReactions,
+      visitorId: cleanVisitorId,
+    });
+  };
+
+  try {
+    const { db } = await ensureFirebase();
+    unsubPosts = onSnapshot(
+      query(collection(db, 'eventPosts'), where('eventScope', '==', EVENT_POST_SCOPE), limit(100)),
+      (snapshot) => {
+        const next = [];
+        snapshot.forEach((d) => next.push(normalizeEventPostDoc(d.id, d.data())));
+        latestPosts = next;
+        emit();
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'eventPosts');
+        } catch (wrappedErr) {
+          if (onError) onError(wrappedErr);
+        }
+      }
+    );
+
+    unsubReactions = onSnapshot(
+      query(collection(db, 'eventReactions'), where('reactionScope', '==', EVENT_REACTION_SCOPE), limit(800)),
+      (snapshot) => {
+        const next = [];
+        snapshot.forEach((d) => next.push(normalizeEventReactionDoc(d.id, d.data())));
+        latestReactions = next;
+        emit();
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'eventReactions');
+        } catch (wrappedErr) {
+          if (onError) onError(wrappedErr);
+        }
+      }
+    );
+  } catch (err) {
+    if (onError) onError(err);
+  }
+
+  return () => {
+    stopped = true;
+    try { unsubPosts(); } catch {}
+    try { unsubReactions(); } catch {}
+  };
+}
+
+export async function createEventPost({ eventSessionId = '', title = '', content = '', authorName = '運営者' } = {}) {
+  const cleanSessionId = sanitizeEventTokenId(eventSessionId);
+  const cleanTitle = sanitizeEventPostTitle(title);
+  const cleanContent = sanitizeEventPostBody(content);
+  if (!cleanSessionId) {
+    throw new Error('開催中のイベントが見つかりません。');
+  }
+  if (!cleanTitle || cleanTitle.length > EVENT_POST_TITLE_MAX) {
+    throw new Error(`タイトルを1〜${EVENT_POST_TITLE_MAX}文字で入力してください。`);
+  }
+  if (!cleanContent || cleanContent.length > EVENT_POST_BODY_MAX) {
+    throw new Error(`本文を1〜${EVENT_POST_BODY_MAX}文字で入力してください。`);
+  }
+  const adminId = getAdminCommandActorId();
+  if (!adminId || !knownAdminAuthenticated) {
+    throw new Error('イベント投稿には管理者認証が必要です。');
+  }
+
+  const nowMs = getSyncedNowMs();
+  const postId = `evp_${nowMs}_${generateRandomHexId24().slice(0, 8)}`;
+  const cleanAuthor = sanitizePresenceUsername(authorName || '運営者');
+  const { db } = await ensureFirebase();
+  await syncStaticAdminToFirestore(adminId, cleanAuthor, true, { throwOnError: true });
+
+  await setDoc(doc(db, 'eventPosts', postId), {
+    postId,
+    eventSessionId: cleanSessionId,
+    authorVisitorId: adminId,
+    authorName: cleanAuthor,
+    isAdminVerified: true,
+    title: cleanTitle,
+    content: cleanContent,
+    deleted: false,
+    eventScope: EVENT_POST_SCOPE,
+    createdAtMs: nowMs,
+    serverAuth: FIRESTORE_SERVER_AUTH,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  return {
+    ok: true,
+    post: normalizeEventPostDoc(postId, {
+      postId,
+      eventSessionId: cleanSessionId,
+      authorVisitorId: adminId,
+      authorName: cleanAuthor,
+      isAdminVerified: true,
+      title: cleanTitle,
+      content: cleanContent,
+      deleted: false,
+      eventScope: EVENT_POST_SCOPE,
+      createdAtMs: nowMs,
+      updatedAtMs: nowMs,
+    }),
+  };
+}
+
+export async function deleteEventPost(postId) {
+  const cleanPostId = sanitizeEventTokenId(postId);
+  if (!cleanPostId) {
+    throw new Error('投稿IDが不正です。');
+  }
+  const adminId = getAdminCommandActorId();
+  if (!adminId || !knownAdminAuthenticated) {
+    throw new Error('イベント投稿の削除には管理者認証が必要です。');
+  }
+  const { db } = await ensureFirebase();
+  await syncStaticAdminToFirestore(adminId, knownPresenceUsernameFallback(), true, { throwOnError: true });
+  await updateDoc(doc(db, 'eventPosts', cleanPostId), {
+    deleted: true,
+    eventScope: EVENT_DELETED_SCOPE,
+    updatedAt: serverTimestamp(),
+  });
+  return { ok: true, postId: cleanPostId };
+}
+
+export async function toggleEventReaction({ postId = '', reactionType = 'like', visitorId = '' } = {}) {
+  const cleanPostId = sanitizeEventTokenId(postId);
+  const cleanVisitorId = sanitizeEventTokenId(visitorId) || getOrCreateClientPresenceId();
+  const cleanType = typeof reactionType === 'string' ? reactionType.trim() : 'none';
+  if (!cleanPostId || !cleanVisitorId || !isValidEventReactionType(cleanType, true)) {
+    throw new Error('リアクション指定が不正です。');
+  }
+
+  const { db } = await ensureFirebase();
+  const reactionId = `${cleanPostId}_${cleanVisitorId}`;
+  const reactionRef = doc(db, 'eventReactions', reactionId);
+  const snap = await getDocFromServer(reactionRef).catch(() => null);
+  if (snap && snap.exists()) {
+    await updateDoc(reactionRef, {
+      reactionType: cleanType,
+      updatedAt: serverTimestamp(),
+    });
+  } else {
+    await setDoc(reactionRef, {
+      reactionId,
+      postId: cleanPostId,
+      visitorId: cleanVisitorId,
+      reactionType: cleanType,
+      reactionScope: EVENT_REACTION_SCOPE,
+      serverAuth: FIRESTORE_SERVER_AUTH,
+      updatedAt: serverTimestamp(),
+    });
+  }
+  return { ok: true, postId: cleanPostId, reactionType: cleanType };
 }
 
 

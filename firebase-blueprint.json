@@ -981,6 +981,95 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "LiveEvent": {
+      "title": "LiveEvent",
+      "description": "Global real-time admin-hosted event state (single document at liveEvents/current) that online players automatically join.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "enum": ["current"] },
+        "active": { "type": "boolean" },
+        "name": { "type": "string", "maxLength": 40 },
+        "sessionId": { "type": "string", "maxLength": 80 },
+        "startedByVisitorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "startedByName": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "startedAtMs": { "type": "integer", "minimum": 0 },
+        "endedAtMs": { "type": "integer", "minimum": 0 },
+        "eventScope": { "type": "string", "enum": ["public_event"] },
+        "serverAuth": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "eventId",
+        "active",
+        "name",
+        "sessionId",
+        "startedByVisitorId",
+        "startedByName",
+        "startedAtMs",
+        "endedAtMs",
+        "eventScope",
+        "serverAuth",
+        "updatedAt"
+      ]
+    },
+    "EventPost": {
+      "title": "EventPost",
+      "description": "News-style update posted by a verified admin during an active live event session.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventSessionId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorVisitorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "isAdminVerified": { "type": "boolean" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "deleted": { "type": "boolean" },
+        "eventScope": { "type": "string", "enum": ["public_event_post", "deleted_event_post"] },
+        "createdAtMs": { "type": "integer", "minimum": 0 },
+        "serverAuth": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "postId",
+        "eventSessionId",
+        "authorVisitorId",
+        "authorName",
+        "isAdminVerified",
+        "title",
+        "content",
+        "deleted",
+        "eventScope",
+        "createdAtMs",
+        "serverAuth",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EventReaction": {
+      "title": "EventReaction",
+      "description": "Per-player emoji reaction selection on a live event post.",
+      "type": "object",
+      "properties": {
+        "reactionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "postId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "visitorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reactionType": { "type": "string", "enum": ["like", "dislike", "heart", "laugh", "angry", "none"] },
+        "reactionScope": { "type": "string", "enum": ["public_event_reaction"] },
+        "serverAuth": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "reactionId",
+        "postId",
+        "visitorId",
+        "reactionType",
+        "reactionScope",
+        "serverAuth",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1059,6 +1148,18 @@
     "/adminPosts/{postId}": {
       "schema": { "$ref": "#/entities/AdminPost" },
       "description": "Operator-sent gift posts (/post command) readable in the Gift modal with editable 20-char messages."
+    },
+    "/liveEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/LiveEvent" },
+      "description": "Current global live event state hosted by verified admins."
+    },
+    "/eventPosts/{postId}": {
+      "schema": { "$ref": "#/entities/EventPost" },
+      "description": "Verified admin news-style posts scoped to an active live event session."
+    },
+    "/eventReactions/{reactionId}": {
+      "schema": { "$ref": "#/entities/EventReaction" },
+      "description": "Per-player emoji reactions on live event posts."
     }
   }
 }

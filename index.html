@@ -151,6 +151,27 @@
             </svg>
             <span>ニュース</span>
           </button>
+          <button
+            id="open-event-btn"
+            type="button"
+            class="arcade-btn-sm hud-event-btn"
+            aria-label="イベントを開く"
+            title="イベント"
+          >
+            <svg viewBox="0 0 24 24" class="icon-svg-sm" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5.8 11.3 2 22l10.7-3.79" />
+              <path d="M4 3h.01" />
+              <path d="M22 8h.01" />
+              <path d="M15 2h.01" />
+              <path d="M22 20h.01" />
+              <path d="m22 2-2.24.75a2.9 2.9 0 0 0-1.96 3.12v0c.1.86-.57 1.63-1.45 1.63h-.38c-.86 0-1.6.6-1.76 1.44L14 10" />
+              <path d="m22 13-.82-.33c-.86-.34-1.82.2-1.98 1.11v0c-.11.7-.72 1.22-1.43 1.22H17" />
+              <path d="m11 2 .33.82c.34.86-.2 1.82-1.11 1.98v0C9.52 4.9 9 5.52 9 6.23V7" />
+              <path d="M11 13c1.93 1.93 2.83 4.17 2 5-.83.83-3.07-.07-5-2-1.93-1.93-2.83-4.17-2-5 .83-.83 3.07.07 5 2Z" />
+            </svg>
+            <span>イベント</span>
+            <span id="event-live-dot" class="event-live-dot hidden" aria-hidden="true"></span>
+          </button>
         </div>
 
         <button
@@ -227,6 +248,14 @@
           </button>
         </div>
       </header>
+
+      <div id="live-event-banner" class="live-event-banner hidden" role="region" aria-label="開催中のイベント">
+        <button id="live-event-banner-btn" type="button" class="live-event-banner-btn">
+          <span class="live-event-banner-pill">イベント中です！！</span>
+          <span id="live-event-banner-name" class="live-event-banner-name">イベント名</span>
+          <span id="live-event-banner-meta" class="live-event-banner-meta">オンライン参加中</span>
+        </button>
+      </div>
 
       <div id="rename-prompt-bar" class="rename-prompt-bar hidden">
         <button id="rename-prompt-btn" type="button" class="arcade-btn-sm rename-prompt-btn">
@@ -3549,6 +3578,200 @@
 
           <p id="news-feed-feedback" class="survey-feedback hidden" role="status" aria-live="polite"></p>
           <div id="news-posts-list" class="news-posts-list" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live Admin Event Modal -->
+    <div
+      id="event-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="event-modal-title"
+    >
+      <div class="arcade-card event-dialog">
+        <div class="modal-header modal-header-between">
+          <div class="event-modal-title-wrap">
+            <h2 id="event-modal-title" class="modal-title arcade-outline-white">🎉 イベント</h2>
+            <span id="event-status-badge" class="event-status-badge">未開催</span>
+          </div>
+          <button
+            id="event-x-btn"
+            type="button"
+            class="arcade-btn-sm btn-close-x"
+            aria-label="閉じる"
+          >
+            <svg viewBox="0 0 24 24" class="icon-svg" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="event-body">
+          <!-- Inactive State -->
+          <div id="event-inactive-panel" class="event-inactive-panel">
+            <form id="event-start-form" class="event-start-form hidden" novalidate>
+              <div class="news-composer-head">
+                <span class="news-composer-badge">👑 管理者イベント開催</span>
+              </div>
+              <div class="news-field">
+                <div class="field-header">
+                  <label for="event-name-input" class="field-label">イベント名</label>
+                  <span id="event-name-counter" class="field-counter">0 / 40文字</span>
+                </div>
+                <input
+                  id="event-name-input"
+                  type="text"
+                  maxlength="40"
+                  placeholder="例：新春ボール祭り、特別クレート配布会..."
+                  class="arcade-input news-title-input"
+                />
+              </div>
+              <p class="event-helper-text">
+                開始するとオンライン中のプレイヤー全員が自動参加し、画面上部に「イベント中です！！」とイベント名が表示されます。
+              </p>
+              <p id="event-start-feedback" class="survey-feedback hidden" role="status" aria-live="polite"></p>
+              <div class="news-composer-actions">
+                <button id="event-start-btn" type="submit" class="arcade-btn btn-green news-post-btn">
+                  イベントを開始する
+                </button>
+              </div>
+            </form>
+
+            <div id="event-inactive-empty" class="news-empty-card">
+              現在開催中のイベントはありません。<br />
+              管理者がイベントを開くと、オンライン中のプレイヤーは自動で参加できます！
+            </div>
+          </div>
+
+          <!-- Active State -->
+          <div id="event-active-panel" class="event-active-panel hidden">
+            <section class="event-active-hero">
+              <div class="event-active-hero-top">
+                <div class="event-active-hero-info">
+                  <div class="event-active-hero-kicker">イベント中です！！</div>
+                  <h3 id="event-active-name" class="event-active-name">イベント名</h3>
+                  <div id="event-active-meta" class="event-active-meta"></div>
+                </div>
+                <div id="event-end-controls" class="event-end-controls hidden">
+                  <button id="event-end-btn" type="button" class="arcade-btn-sm event-end-btn">
+                    イベント終了
+                  </button>
+                  <div id="event-end-confirm-row" class="event-end-confirm-row hidden">
+                    <span class="event-end-confirm-text">本当に終了しますか？</span>
+                    <button id="event-end-confirm-btn" type="button" class="arcade-btn-sm event-end-confirm-btn">
+                      終了する
+                    </button>
+                    <button id="event-end-cancel-btn" type="button" class="arcade-btn-sm event-end-cancel-btn">
+                      キャンセル
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="event-participants-box">
+                <div class="event-participants-head">
+                  <span class="event-join-pill">参加中（オンライン自動参加）</span>
+                  <span id="event-participants-count" class="event-participants-count">オンライン 0人</span>
+                </div>
+                <div id="event-participants-list" class="event-participants-list"></div>
+              </div>
+            </section>
+
+            <!-- Admin Crate Distribution Panel -->
+            <form id="event-crate-form" class="event-crate-panel hidden" novalidate>
+              <div class="news-composer-head">
+                <span class="news-composer-badge">🎁 管理者クレート配布（オンライン限定）</span>
+              </div>
+              <div class="event-crate-grid">
+                <div class="news-field">
+                  <label for="event-crate-select" class="field-label">配布クレート</label>
+                  <select id="event-crate-select" class="arcade-input event-select">
+                    <option value="admin_kotaro_crate">Adminこたろクレート</option>
+                    <option value="admin_ramo_crate">Adminらもクレート</option>
+                    <option value="admin_dragon_crate">Adminドラゴンクレート（Rioto）</option>
+                  </select>
+                </div>
+                <div class="news-field">
+                  <label for="event-crate-count-input" class="field-label">個数（1〜9999）</label>
+                  <input
+                    id="event-crate-count-input"
+                    type="number"
+                    min="1"
+                    max="9999"
+                    value="1"
+                    class="arcade-input event-count-input"
+                  />
+                </div>
+              </div>
+              <div class="event-crate-grid">
+                <div class="news-field">
+                  <label for="event-crate-target-mode" class="field-label">配布対象</label>
+                  <select id="event-crate-target-mode" class="arcade-input event-select">
+                    <option value="online_all">オンライン全員に送る</option>
+                    <option value="single">特定のプレイヤーに送る</option>
+                  </select>
+                </div>
+                <div id="event-crate-player-wrap" class="news-field hidden">
+                  <label for="event-crate-player-select" class="field-label">対象プレイヤー</label>
+                  <select id="event-crate-player-select" class="arcade-input event-select"></select>
+                </div>
+              </div>
+              <p id="event-crate-feedback" class="survey-feedback hidden" role="status" aria-live="polite"></p>
+              <div class="news-composer-actions">
+                <button id="event-crate-refresh-btn" type="button" class="arcade-btn-sm event-refresh-btn">
+                  参加者更新
+                </button>
+                <button id="event-crate-send-btn" type="submit" class="arcade-btn btn-yellow event-crate-send-btn">
+                  クレートを配布する
+                </button>
+              </div>
+            </form>
+
+            <!-- Admin Event Post Composer -->
+            <form id="event-post-composer" class="news-admin-composer event-post-composer hidden" novalidate>
+              <div class="news-composer-head">
+                <span class="news-composer-badge">📢 イベント書き込み（管理者）</span>
+              </div>
+              <div class="news-field">
+                <div class="field-header">
+                  <label for="event-post-title-input" class="field-label">タイトル</label>
+                  <span id="event-post-title-counter" class="field-counter">0 / 80文字</span>
+                </div>
+                <input
+                  id="event-post-title-input"
+                  type="text"
+                  maxlength="80"
+                  placeholder="イベントのお知らせタイトルを入力..."
+                  class="arcade-input news-title-input"
+                />
+              </div>
+              <div class="news-field">
+                <div class="field-header">
+                  <label for="event-post-content-input" class="field-label">本文</label>
+                  <span id="event-post-content-counter" class="field-counter">0 / 1000文字</span>
+                </div>
+                <textarea
+                  id="event-post-content-input"
+                  rows="3"
+                  maxlength="1000"
+                  placeholder="イベントの進行内容やメッセージを入力..."
+                  class="survey-textarea"
+                ></textarea>
+              </div>
+              <p id="event-post-feedback" class="survey-feedback hidden" role="status" aria-live="polite"></p>
+              <div class="news-composer-actions">
+                <button id="event-post-submit-btn" type="submit" class="arcade-btn btn-green news-post-btn">
+                  イベントに書き込む
+                </button>
+              </div>
+            </form>
+
+            <p id="event-feed-feedback" class="survey-feedback hidden" role="status" aria-live="polite"></p>
+            <div id="event-posts-list" class="news-posts-list" aria-live="polite"></div>
+          </div>
         </div>
       </div>
     </div>
