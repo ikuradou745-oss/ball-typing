@@ -855,6 +855,56 @@ function createGlitchBallSvg() {
   `.trim();
 }
 
+function createDjBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg dj-ball-svg" aria-hidden="true">
+      <defs>
+        <radialGradient id="djCoreGrad" cx="36%" cy="30%" r="68%">
+          <stop offset="0%" stop-color="#fef08a" />
+          <stop offset="35%" stop-color="#f59e0b" />
+          <stop offset="72%" stop-color="#7c3aed" />
+          <stop offset="100%" stop-color="#1e1b4b" />
+        </radialGradient>
+        <linearGradient id="djVisorGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#22d3ee" />
+          <stop offset="50%" stop-color="#f472b6" />
+          <stop offset="100%" stop-color="#facc15" />
+        </linearGradient>
+      </defs>
+      <!-- Outer beat shockwave arcs -->
+      <path d="M6 20 A28 28 0 0 0 6 44" fill="none" stroke="#facc15" stroke-width="2.6" stroke-linecap="round" opacity="0.9" />
+      <path d="M58 20 A28 28 0 0 1 58 44" fill="none" stroke="#22d3ee" stroke-width="2.6" stroke-linecap="round" opacity="0.9" />
+      <!-- Vinyl base disc -->
+      <ellipse cx="32" cy="54" rx="22" ry="5.5" fill="#0f172a" stroke="#000000" stroke-width="2.6" />
+      <ellipse cx="32" cy="53.6" rx="15.5" ry="3.2" fill="none" stroke="#facc15" stroke-width="1.5" stroke-dasharray="5 3" />
+      <!-- Main DJ sphere -->
+      <circle cx="32" cy="33" r="20.5" fill="url(#djCoreGrad)" stroke="#000000" stroke-width="3.6" />
+      <!-- Headphones band & ear cups -->
+      <path d="M12 31 A20 20 0 0 1 52 31" fill="none" stroke="#111827" stroke-width="5.2" stroke-linecap="round" />
+      <path d="M14 29 A18 18 0 0 1 50 29" fill="none" stroke="#facc15" stroke-width="2" stroke-linecap="round" />
+      <rect x="6" y="25" width="8.5" height="16" rx="4" fill="#111827" stroke="#000000" stroke-width="2.4" />
+      <rect x="8.2" y="28.5" width="4" height="9" rx="2" fill="#f472b6" />
+      <rect x="49.5" y="25" width="8.5" height="16" rx="4" fill="#111827" stroke="#000000" stroke-width="2.4" />
+      <rect x="51.8" y="28.5" width="4" height="9" rx="2" fill="#22d3ee" />
+      <!-- Equalizer LED visor -->
+      <rect x="17" y="25" width="30" height="11.5" rx="4.5" fill="#09090b" stroke="#000000" stroke-width="2.2" />
+      <rect x="20.5" y="30" width="3.2" height="4.8" rx="1" fill="#22d3ee" />
+      <rect x="25.2" y="27.2" width="3.2" height="7.6" rx="1" fill="#f472b6" />
+      <rect x="29.9" y="26.4" width="3.2" height="8.4" rx="1" fill="#facc15" />
+      <rect x="34.6" y="28.4" width="3.2" height="6.4" rx="1" fill="#4ade80" />
+      <rect x="39.3" y="29.6" width="3.2" height="5.2" rx="1" fill="#22d3ee" />
+      <!-- Smile groove -->
+      <path d="M24 41.5 Q32 46.5 40 41.5" fill="none" stroke="url(#djVisorGrad)" stroke-width="2.8" stroke-linecap="round" />
+      <!-- Floating note -->
+      <g transform="translate(45, 4)">
+        <path d="M5 10 V2 L12 0 V8" fill="none" stroke="#facc15" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+        <circle cx="3" cy="10.5" r="2.4" fill="#f472b6" stroke="#000000" stroke-width="1" />
+        <circle cx="10" cy="8.5" r="2.4" fill="#22d3ee" stroke="#000000" stroke-width="1" />
+      </g>
+    </svg>
+  `.trim();
+}
+
 function createFrostDjBallSvg() {
   return `
     <svg viewBox="0 0 64 64" class="ball-vector-svg frost-dj-ball-svg" aria-hidden="true">
@@ -1618,6 +1668,20 @@ export const BALL_CATALOG = {
     abilityTitle: '特殊能力（ユニーク・最終セール）',
     ability: '先頭にいる時、2ターンごとに音楽を鳴らし味方全員の攻撃力を+5%（最大+50%）、最大HPを+1.5%（最大+30%）ずつ重ねがけで上げる。死亡時に先頭の敵を3ターン凍らせ、次の味方ボールにフロストDJバフ（3ターンに1度2回連続行動）を付与する。',
     svg: createFrostDjBallSvg(),
+  },
+  dj_ball: {
+    id: 'dj_ball',
+    name: 'DJボール',
+    rarity: 'legend',
+    level: 1,
+    hp: 35,
+    atk: 2.8,
+    attributes: ['5T周期DJ支援', '1T味方ダメ×1.05(最大1.25)', '2T衝撃波(敵攻75%〜50%)', '3T次枠HP+3% / 4-5T休み', '控6T先頭攻1.5倍(2T)'],
+    piercing: false,
+    isPhysical: false,
+    abilityTitle: '特殊能力（レジェンド）',
+    ability: '先頭にいる時、5ターン周期でDJブーストを発動する。1ターン目：味方全体のダメージを1.05倍にする（重ねがけ可・最大1.25倍まで）。2ターン目：衝撃波で敵の攻撃力を75%にする（重ねがけ可・以降-5%ずつ最低50%まで）。3ターン目：先頭の次の味方の最大HPを3%増やす。4・5ターン目：ブースト休み。また先頭以外の時、6ターンに一度、先頭の味方の攻撃力を2ターンの間1.5倍にする。',
+    svg: createDjBallSvg(),
   },
   glitch_ball: {
     id: 'glitch_ball',

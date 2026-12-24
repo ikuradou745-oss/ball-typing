@@ -21,9 +21,13 @@ import {
   toClonedBallId,
 } from '../assets/ballImages.js';
 import {
+  DJ_BALL_BENCH_INTERVAL,
+  DJ_BALL_CYCLE_LEN,
   MAGICIAN_SPELLS,
   MAGICIAN_SPELL_ORDER,
   advanceTreeBallGrowth,
+  applyDjBallBenchBuff,
+  applyDjBallFrontTurnAbility,
   applyGlitchDebuff,
   applyHealToUnit,
   applyOneShotMistake,
@@ -38,6 +42,7 @@ import {
   createEvoTitanMinionUnitsData,
   createGlitchCopyUnitData,
   doesFrontAbilitySkipAttack,
+  getDjBallCyclePhase,
   getEffectiveIncomingDamageMultiplier,
   getEffectiveUnitAtk,
   getNextMagicianSpell,
@@ -47,6 +52,7 @@ import {
   resolveEnemyTargetRarity,
   resolveParryOnDefender,
   roundStat,
+  shouldTriggerDjBallBenchBuff,
   shouldTriggerEvoMinionDoubleHit,
   shouldTriggerEvoTitanMinigun,
   shouldTriggerGlitchAttack,
@@ -520,6 +526,7 @@ test('legend rarity registers iron_ball, yellow_laser_ball, and frost_ball with 
   assert.deepEqual(legends, [
     'blizzard_ball',
     'clock_ball',
+    'dj_ball',
     'fire_ball',
     'frost_ball',
     'glitch_ball',
@@ -801,3 +808,102 @@ test('glitch_ball is command-only legend (HP 40, ATK 3.5), applies glitch debuff
   assert.equal(copy.atk, 2);
   assert.equal(copy.glitchCopied, true);
 });
+
+test('dj_ball is legend (HP 35, ATK 2.8) with 5-turn frontline cycle and 6-turn bench ATK buff', () => {
+  const dj = BALL_CATALOG.dj_ball;
+  assert.ok(dj);
+  assert.equal(dj.name, 'DJボール');
+  assert.equal(dj.rarity, 'legend');
+  assert.equal(dj.hp, 35);
+  assert.equal(dj.atk, 2.8);
+  assert.equal(Boolean(dj.excludeFromVs), false);
+  assert.ok(dj.svg.includes('<svg'));
+
+  const vsLegends = getVsCatalogBallsByRarity('legend').map((b) => b.id);
+  assert.equal(vsLegends.includes('dj_ball'), true);
+
+  assert.equal(DJ_BALL_CYCLE_LEN, 5);
+  assert.equal(DJ_BALL_BENCH_INTERVAL, 6);
+  assert.equal(getDjBallCyclePhase(0), 0);
+  assert.equal(getDjBallCyclePhase(1), 1);
+  assert.equal(getDjBallCyclePhase(2), 2);
+  assert.equal(getDjBallCyclePhase(3), 3);
+  assert.equal(getDjBallCyclePhase(4), 4);
+  assert.equal(getDjBallCyclePhase(5), 5);
+  assert.equal(getDjBallCyclePhase(6), 1);
+
+  const djUnit: any = { uid: 'dj_1', ballId: 'dj_ball', name: 'DJボール', hp: 35, maxHp: 35, atk: 2.8, baseAtk: 2.8, turnCounter: 0, dead: false };
+  const allyNext: any = { uid: 'a_2', ballId: 'sponge_ball', name: 'スポンジボール', hp: 20, maxHp: 20, atk: 4, baseAtk: 4, dead: false };
+  const enemy: any = { uid: 'e_1', ballId: 'sponge_ball', name: '敵', hp: 30, maxHp: 30, atk: 4, baseAtk: 4, dead: false };
+
+  // Turn 1: ally damage 1.05x, stacks +0.05 up to 1.25x cap
+  djUnit.turnCounter = 1;
+  const t1 = applyDjBallFrontTurnAbility(djUnit, [djUnit, allyNext], [enemy]);
+  assert.equal(t1.phase, 1);
+  assert.equal(t1.triggered, true);
+  assert.equal(t1.multiplier, 1.05);
+  assert.equal(getEffectiveUnitAtk(allyNext), 4.2);
+
+  // Stack 5 more times to verify 1.25x cap
+  for (let i = 0; i < 5; i++) {
+    djUnit.turnCounter = 1;
+    applyDjBallFrontTurnAbility(djUnit, [djUnit, allyNext], [enemy]);
+  }
+  assert.equal(allyNext.djBallDmgBonusPct, 0.25);
+  assert.equal(getEffectiveUnitAtk(allyNext), 5); // 4 * 1.25
+
+  // Turn 2: shockwave 75%, stacks -5% down to 50% floor
+  djUnit.turnCounter = 2;
+  const t2 = applyDjBallFrontTurnAbility(djUnit, [djUnit, allyNext], [enemy]);
+  assert.equal(t2.phase, 2);
+  assert.equal(t2.triggered, true);
+  assert.equal(t2.enemyAtkPct, 75);
+  assert.equal(getEffectiveUnitAtk(enemy), 3); // 4 * 0.75
+
+  djUnit.turnCounter = 2;
+  const t2b = applyDjBallFrontTurnAbility(djUnit, [djUnit, allyNext], [enemy]);
+  assert.equal(t2b.enemyAtkPct, 70);
+  assert.equal(getEffectiveUnitAtk(enemy), 2.8);
+
+  for (let i = 0; i < 6; i++) {
+    djUnit.turnCounter = 2;
+    applyDjBallFrontTurnAbility(djUnit, [djUnit, allyNext], [enemy]);
+  }
+  assert.equal(enemy.djBallAtkMult, 0.5);
+  assert.equal(getEffectiveUnitAtk(enemy), 2); // 4 * 0.5
+
+  // Turn 3: next ally +3% max HP (and current HP)
+  djUnit.turnCounter = 3;
+  const t3 = applyDjBallFrontTurnAbility(djUnit, [djUnit, allyNext], [enemy]);
+  assert.equal(t3.phase, 3);
+  assert.equal(t3.triggered, true);
+  assert.equal(allyNext.maxHp, 20.6);
+  assert.equal(allyNext.hp, 20.6);
+
+  // Turns 4 & 5: rest
+  djUnit.turnCounter = 4;
+  const t4 = applyDjBallFrontTurnAbility(djUnit, [djUnit, allyNext], [enemy]);
+  assert.equal(t4.phase, 4);
+  assert.equal(t4.triggered, false);
+  assert.equal(t4.kind, 'rest');
+
+  djUnit.turnCounter = 5;
+  const t5 = applyDjBallFrontTurnAbility(djUnit, [djUnit, allyNext], [enemy]);
+  assert.equal(t5.phase, 5);
+  assert.equal(t5.triggered, false);
+  assert.equal(t5.kind, 'rest');
+
+  // Bench buff every 6 turns: front ally gets 1.5x ATK for 2 turns
+  const benchDj: any = { uid: 'dj_bench', ballId: 'dj_ball', benchTurnCounter: 5, dead: false };
+  const frontAlly: any = { uid: 'front_1', ballId: 'sponge_ball', name: '前衛', hp: 20, maxHp: 20, atk: 4, baseAtk: 4, atkBuffMultiplier: 1, atkBuffTurns: 0, dead: false };
+  assert.equal(shouldTriggerDjBallBenchBuff(benchDj), false);
+  benchDj.benchTurnCounter = 6;
+  assert.equal(shouldTriggerDjBallBenchBuff(benchDj), true);
+  const benchRes = applyDjBallBenchBuff(benchDj, [frontAlly, benchDj]);
+  assert.equal(benchRes.applied, true);
+  assert.equal(benchRes.multiplier, 1.5);
+  assert.equal(benchRes.turns, 2);
+  assert.equal(frontAlly.atkBuffMultiplier, 1.5);
+  assert.equal(frontAlly.atkBuffTurns, 2);
+});
+

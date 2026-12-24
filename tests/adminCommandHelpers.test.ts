@@ -374,31 +374,75 @@ test('parseBanTimeToken parses 1 (1m), 0.5 (30s), 100 (100m), 1D (1 day), and re
   assert.equal(parseBanTimeToken('abc').ok, false);
 });
 
-test('parseAdminCommandScript parses /remove command for cloned balls', () => {
+test('parseAdminCommandScript parses /remove for regular admins with count, all, authentic default, and clone suffix', () => {
   const parsed = parseAdminCommandScript(
     [
       '/start true',
       '/remove @m スポンジボール',
-      '/remove @a マジシャンボール',
-      '/remove @y[name=ユーザーB] 盾ボール',
+      '/remove @a マジシャンボール 5',
+      '/remove @y[name=ユーザーB] 盾ボール all',
+      '/remove @y:たろう スポンジボール 全削除',
+      '/remove @m スポンジボール 2 clone',
+      '/remove @m マジシャンボール 複製',
     ].join('\n'),
-    BALL_CATALOG
+    BALL_CATALOG,
+    { isOperator: false }
   );
 
   assert.equal(parsed.ok, true);
-  assert.equal(parsed.commands.length, 3);
+  assert.equal(parsed.commands.length, 6);
+
   assert.equal(parsed.commands[0].type, 'remove');
   assert.equal(parsed.commands[0].selector.selectorType, 'self');
   assert.equal(parsed.commands[0].ballId, 'sponge_ball');
+  assert.equal(parsed.commands[0].removeCount, 1);
+  assert.equal(parsed.commands[0].removeClone, false);
+  assert.equal(parsed.commands[0].durationSec, 1);
 
-  assert.equal(parsed.commands[1].type, 'remove');
   assert.equal(parsed.commands[1].selector.selectorType, 'all');
   assert.equal(parsed.commands[1].ballId, 'magician_ball');
+  assert.equal(parsed.commands[1].removeCount, 5);
+  assert.equal(parsed.commands[1].removeClone, false);
+  assert.equal(parsed.commands[1].durationSec, 5);
 
-  assert.equal(parsed.commands[2].type, 'remove');
   assert.equal(parsed.commands[2].selector.selectorType, 'player');
   assert.equal(parsed.commands[2].selector.playerName, 'ユーザーB');
   assert.equal(parsed.commands[2].ballId, 'shield_ball');
+  assert.equal(parsed.commands[2].removeCount, 9999);
+  assert.equal(parsed.commands[2].durationSec, 9999);
+
+  assert.equal(parsed.commands[3].selector.playerName, 'たろう');
+  assert.equal(parsed.commands[3].ballId, 'sponge_ball');
+  assert.equal(parsed.commands[3].removeCount, 9999);
+  assert.equal(parsed.commands[3].removeClone, false);
+
+  assert.equal(parsed.commands[4].ballId, 'sponge_ball__clone');
+  assert.equal(parsed.commands[4].removeCount, 2);
+  assert.equal(parsed.commands[4].removeClone, true);
+  assert.equal(parsed.commands[4].durationSec, 2);
+
+  assert.equal(parsed.commands[5].ballId, 'magician_ball__clone');
+  assert.equal(parsed.commands[5].removeCount, 1);
+  assert.equal(parsed.commands[5].removeClone, true);
+  assert.equal(parsed.commands[5].durationSec, 1);
+
+  const removeDoc = buildAdminCommandDoc({
+    commandId: 'cmd_remove_count_1',
+    type: 'remove',
+    selectorType: 'player',
+    targetVisitorId: 'user_b',
+    targetName: 'ユーザーB',
+    ballId: 'sponge_ball',
+    ballName: 'スポンジボール',
+    durationSec: 5,
+    issuerVisitorId: 'admin_1',
+    issuerName: '管理者',
+    serverAuth: 'srv',
+    adminChannel: 'ch',
+  });
+  assert.equal(removeDoc.type, 'remove');
+  assert.equal(removeDoc.ballId, 'sponge_ball');
+  assert.equal(removeDoc.durationSec, 5);
 });
 
 test('parseAdminCommandScript enforces operator permission for /givecoin and /ban and unlocks via /tag add ope', () => {

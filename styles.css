@@ -2539,7 +2539,7 @@ body {
   grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
   gap: 12px;
   align-items: stretch;
-  max-height: 336px;
+  max-height: 440px;
   padding: 4px 8px 8px 4px;
   overflow-x: hidden;
   overflow-y: auto;
@@ -2796,6 +2796,10 @@ body {
 .ball-tag-attr {
   background-color: #cffafe;
   color: #0e7490;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ball-detail-stats-grid {
@@ -13119,6 +13123,20 @@ body {
   font-weight: 900;
 }
 
+.battle-chip-dj {
+  background: linear-gradient(135deg, #f59e0b 0%, #ec4899 55%, #7c3aed 100%);
+  color: #ffffff;
+  border-color: #fef08a;
+  font-weight: 900;
+}
+
+.battle-chip-dj-shockwave {
+  background: linear-gradient(135deg, #0f172a 0%, #be123c 100%);
+  color: #fde047;
+  border-color: #fb7185;
+  font-weight: 900;
+}
+
 
 
 /* Event Effects Panel & Ramo Admin Effect */
@@ -13588,6 +13606,37 @@ body:has(#boost-timer-widget:not(.hidden)) .ramo-admin-effect-fab {
   border-radius: 10px;
   box-shadow: 0 3px 0 #000000;
   font-weight: 900;
+}
+
+.admin-remove-unsynced-panel {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 2.5px dashed #d97706;
+  background: #fffbeb;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-remove-unsynced-note {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #92400e;
+}
+
+.admin-remove-unsynced-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.admin-remove-manual-select {
+  flex: 1 1 220px;
+  min-width: 0;
+  font-weight: 800;
 }
 
 .admin-remove-action-row {

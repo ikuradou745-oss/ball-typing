@@ -1903,6 +1903,27 @@ export async function fetchTradeOnlinePlayers() {
   }
 }
 
+export async function fetchAllTradeDirectoryPlayers() {
+  try {
+    const { db } = await ensureFirebase();
+    const q = query(
+      collection(db, 'tradeProfiles'),
+      where('tradeScope', '==', TRADE_PROFILE_SCOPE),
+      limit(500)
+    );
+    const snap = await getDocs(q);
+    const docs = [];
+    snap.forEach((docSnap) => {
+      const norm = normalizeTradeProfileDoc(docSnap.id, docSnap.data());
+      if (norm && norm.visitorId) docs.push(norm);
+    });
+    return { ok: true, players: docs };
+  } catch (error) {
+    console.warn('Fetch all trade directory players warning:', error?.message || error);
+    return { ok: false, players: [] };
+  }
+}
+
 export async function subscribeTradeOnlinePlayers(onPlayers, onError) {
   const selfClientId = getPartyClientId();
   const selfVisitorId = getOrCreateClientPresenceId();
@@ -5769,7 +5790,7 @@ export async function fetchAllPlayerInventories() {
   try {
     const { db } = await ensureFirebase();
     const snap = await getDocs(
-      query(collection(db, 'playerInventories'), where('inventoryScope', '==', INVENTORY_SCOPE), limit(200))
+      query(collection(db, 'playerInventories'), where('inventoryScope', '==', INVENTORY_SCOPE), limit(500))
     );
     const items = [];
     snap.forEach((d) => {
@@ -5790,7 +5811,7 @@ export async function subscribePlayerInventories(onUpdate, onError) {
   try {
     const { db } = await ensureFirebase();
     unsub = onSnapshot(
-      query(collection(db, 'playerInventories'), where('inventoryScope', '==', INVENTORY_SCOPE), limit(200)),
+      query(collection(db, 'playerInventories'), where('inventoryScope', '==', INVENTORY_SCOPE), limit(500)),
       (snapshot) => {
         if (stopped || typeof onUpdate !== 'function') return;
         const items = [];

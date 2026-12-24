@@ -115,6 +115,7 @@ import {
   toggleEventReaction,
   syncPlayerInventory,
   fetchAllPlayerInventories,
+  fetchAllTradeDirectoryPlayers,
   subscribePlayerInventories,
 } from './firebaseClient.js';
 import {
@@ -291,6 +292,11 @@ import {
   FROST_DJ_DOUBLE_ACT_INTERVAL,
   applyFrostDjDeathEffects,
   applyFrostDjTeamBuff,
+  DJ_BALL_BENCH_INTERVAL,
+  DJ_BALL_CYCLE_LEN,
+  applyDjBallBenchBuff,
+  applyDjBallFrontTurnAbility,
+  shouldTriggerDjBallBenchBuff,
   shouldSkipHoneyTurn,
   shouldTriggerAdminRamoHackerTool,
   shouldTriggerBlackOreChip,
@@ -1512,6 +1518,9 @@ const adminRemoveBallsView = document.getElementById('admin-remove-balls-view');
 const adminRemoveBackBtn = document.getElementById('admin-remove-back-btn');
 const adminRemoveTargetName = document.getElementById('admin-remove-target-name');
 const adminRemoveTargetSummary = document.getElementById('admin-remove-target-summary');
+const adminRemoveUnsyncedPanel = document.getElementById('admin-remove-unsynced-panel');
+const adminRemoveManualBallSelect = document.getElementById('admin-remove-manual-ball-select');
+const adminRemoveManualPickBtn = document.getElementById('admin-remove-manual-pick-btn');
 const adminRemoveBallsGrid = document.getElementById('admin-remove-balls-grid');
 const adminRemoveConfirmPanel = document.getElementById('admin-remove-confirm-panel');
 const adminRemoveSelectedName = document.getElementById('admin-remove-selected-name');
@@ -3123,7 +3132,7 @@ function renderEquipScreen() {
     }
   }
 
-  // Lower: Owned Balls (unique balls placed in Legend slot tier)
+  // Lower: Owned Balls (always sorted strictly by actual rarity highest -> lowest)
   const query = ballSearchQuery.trim().toLowerCase();
   const filteredOwned = profile.ownedBalls
     .filter((ballId) => {
@@ -3135,13 +3144,11 @@ function renderEquipScreen() {
     .sort((idA, idB) => {
       const bA = resolveBallSpec(idA, BALL_CATALOG);
       const bB = resolveBallSpec(idB, BALL_CATALOG);
-      const slotA = bA?.displaySlotRarity || bA?.rarity || 'common';
-      const slotB = bB?.displaySlotRarity || bB?.rarity || 'common';
-      const tierA = RARITY_STYLES[slotA]?.tier ?? 0;
-      const tierB = RARITY_STYLES[slotB]?.tier ?? 0;
+      const tierA = RARITY_STYLES[bA?.rarity || 'common']?.tier ?? 0;
+      const tierB = RARITY_STYLES[bB?.rarity || 'common']?.tier ?? 0;
       if (tierA !== tierB) return tierB - tierA;
-      const baseCmp = (bA?.baseId || idA).localeCompare(bB?.baseId || idB);
-      if (baseCmp !== 0) return baseCmp;
+      const nameCmp = String(bA?.name || idA).localeCompare(String(bB?.name || idB), 'ja');
+      if (nameCmp !== 0) return nameCmp;
       return (bA?.isCloned ? 1 : 0) - (bB?.isCloned ? 1 : 0);
     });
 
@@ -4006,6 +4013,31 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
     if (djAtkPct > 0 || djHpPct > 0) {
       chips.push(
         `<span class="battle-unit-status-chip battle-chip-frost-dj">🎵攻+${djAtkPct}% HP+${djHpPct}%</span>`
+      );
+    }
+    if (baseId === 'dj_ball') {
+      const djCyclePos = ((Number(unit.turnCounter) || 0) % DJ_BALL_CYCLE_LEN) + 1;
+      const nextLabel =
+        djCyclePos === 1
+          ? '次 🎧ダメ×1.05'
+          : djCyclePos === 2
+            ? '次 💥衝撃波'
+            : djCyclePos === 3
+              ? '次 🎵HP+3%'
+              : `次 休み(${djCyclePos}/5)`;
+      const benchStep = (Number(unit.benchTurnCounter) || 0) % DJ_BALL_BENCH_INTERVAL;
+      chips.push(`<span class="battle-unit-status-chip battle-chip-dj">${nextLabel} / 控${benchStep}/${DJ_BALL_BENCH_INTERVAL}</span>`);
+    }
+    const djDmgPct = Math.round((Number(unit.djBallDmgBonusPct) || 0) * 100);
+    if (djDmgPct > 0) {
+      chips.push(
+        `<span class="battle-unit-status-chip battle-chip-dj">🎧ダメ+${djDmgPct}%</span>`
+      );
+    }
+    const djEnemyAtkMult = Number(unit.djBallAtkMult);
+    if (Number.isFinite(djEnemyAtkMult) && djEnemyAtkMult > 0 && djEnemyAtkMult < 1) {
+      chips.push(
+        `<span class="battle-unit-status-chip battle-chip-dj-shockwave">💥敵攻${Math.round(djEnemyAtkMult * 100)}%</span>`
       );
     }
     if ((Number(unit.damageTakenVulnTurns) || 0) > 0) {
@@ -6008,6 +6040,31 @@ async function runBenchElfCampSpawns(team, activeFrontUnit, sessionId) {
   }
 }
 
+async function runBenchDjBallBuffs(team, activeFrontUnit, sessionId) {
+  if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+  const benchDjs = team.filter(
+    (u) => !u.dead && getBaseBallId(u.ballId) === 'dj_ball' && (!activeFrontUnit || u.uid !== activeFrontUnit.uid)
+  );
+  for (const djUnit of benchDjs) {
+    djUnit.benchTurnCounter = (Number(djUnit.benchTurnCounter) || 0) + 1;
+    if (!shouldTriggerDjBallBenchBuff(djUnit)) continue;
+    const res = applyDjBallBenchBuff(djUnit, team);
+    if (!res.applied) continue;
+    renderBattleUnits();
+    playOpenSound(profile.volume);
+    spawnUnitFxOverlay(res.targetUid, 'atk-buff');
+    showUnitImpactAndPopup(djUnit.uid, '🎧 控DJブースト!', 'battle-float-crit', false);
+    showUnitImpactAndPopup(
+      res.targetUid,
+      `攻×${formatStat(res.multiplier)} (${res.turns}T)!`,
+      'battle-float-crit',
+      false
+    );
+    await battleDelay(260);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+  }
+}
+
 function resolvePendingMagicianChoice(spellId) {
   if (magicianChoiceModal) {
     magicianChoiceModal.classList.add('hidden');
@@ -6159,6 +6216,40 @@ async function executeUnitTurn(
       );
       await battleDelay(280);
       if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    }
+  }
+
+  // DJ Ball (Legend): 5-turn frontline cycle (1T ally dmg x1.05 up to x1.25, 2T shockwave enemy atk 75% down to 50%, 3T next ally maxHP +3%, 4-5T rest)
+  if (!isAbilitySealed && baseId === 'dj_ball') {
+    const djRes = applyDjBallFrontTurnAbility(attacker, ownTeam, defenderTeam);
+    if (djRes.kind === 'dmg_buff' && djRes.triggered) {
+      renderBattleUnits();
+      playHealSound(profile.volume);
+      spawnUnitFxOverlay(attacker.uid, 'atk-buff');
+      showUnitImpactAndPopup(attacker.uid, djRes.label, 'battle-float-crit', false);
+      await battleDelay(260);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    } else if (djRes.kind === 'shockwave' && djRes.triggered) {
+      renderBattleUnits();
+      playAttackHitSound(profile.volume, true);
+      const frontTarget = findFrontDefender(defenderTeam);
+      if (frontTarget) {
+        spawnUnitFxOverlay(frontTarget.uid, 'shockwave');
+        showUnitImpactAndPopup(frontTarget.uid, djRes.label, 'battle-float-debuff', true);
+      } else {
+        showUnitImpactAndPopup(attacker.uid, djRes.label, 'battle-float-debuff', false);
+      }
+      await battleDelay(260);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    } else if (djRes.kind === 'hp_boost' && djRes.triggered && djRes.targetUid) {
+      renderBattleUnits();
+      playHealSound(profile.volume);
+      spawnUnitFxOverlay(djRes.targetUid, 'heal');
+      showUnitImpactAndPopup(djRes.targetUid, djRes.label, 'battle-float-heal', false);
+      await battleDelay(260);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    } else if (djRes.kind === 'rest') {
+      showUnitImpactAndPopup(attacker.uid, djRes.label, 'battle-float-miss', false);
     }
   }
 
@@ -7486,6 +7577,8 @@ async function resolveCombatRound(typingMultiplier) {
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
     await runBenchElfCampSpawns(battleState.playerTeam, playerFront, sessionId);
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    await runBenchDjBallBuffs(battleState.playerTeam, playerFront, sessionId);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
   }
   await processSoloEatenTeamTicks(battleState.playerTeam, battleState.enemyTeam, sessionId);
   if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
@@ -7566,6 +7659,8 @@ async function resolveCombatRound(typingMultiplier) {
     await runBenchSantaSupport(battleState.enemyTeam, battleState.playerTeam, activeEnemy, sessionId);
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
     await runBenchElfCampSpawns(battleState.enemyTeam, activeEnemy, sessionId);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    await runBenchDjBallBuffs(battleState.enemyTeam, activeEnemy, sessionId);
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
   }
   await processSoloEatenTeamTicks(battleState.enemyTeam, battleState.playerTeam, sessionId);
@@ -14424,6 +14519,7 @@ function removeBallCountFromLocalPlayer(ballId, ballName, removeCount, issuerNam
 }
 
 let adminRemovePlayers = [];
+let adminRemoveDirectoryTradeProfiles = [];
 let adminRemoveSelectedPlayer = null;
 let adminRemoveSelectedBall = null;
 let adminRemoveSearchQuery = '';
@@ -14444,16 +14540,92 @@ function setAdminRemoveFeedback(msg, isError = false) {
   adminRemoveListFeedback.classList.toggle('is-success', !isError);
 }
 
-function renderAdminRemovePlayersList() {
-  if (!adminRemovePlayersList) return;
-  const selfVisitorId = getSelfVisitorId();
-  const q = adminRemoveSearchQuery.trim().toLowerCase();
-
-  // Merge self latest snapshot immediately so admin can inspect self accurately even before debounce
-  const byId = new Map();
-  for (const p of adminRemovePlayers) {
-    if (p && p.visitorId) byId.set(p.visitorId, p);
+function populateAdminRemoveManualBallSelect() {
+  if (!adminRemoveManualBallSelect) return;
+  const sortedCatalog = Object.values(BALL_CATALOG)
+    .filter((b) => b && b.id && b.name)
+    .sort((a, b) => {
+      const tierA = RARITY_STYLES[a.rarity || 'common']?.tier ?? 0;
+      const tierB = RARITY_STYLES[b.rarity || 'common']?.tier ?? 0;
+      if (tierA !== tierB) return tierB - tierA;
+      return String(a.name).localeCompare(String(b.name), 'ja');
+    });
+  adminRemoveManualBallSelect.innerHTML = '';
+  for (const ball of sortedCatalog) {
+    const rLabel = RARITY_STYLES[ball.rarity || 'common']?.label || ball.rarity || '';
+    const opt = document.createElement('option');
+    opt.value = ball.id;
+    opt.textContent = `[${rLabel}] ${ball.name}`;
+    adminRemoveManualBallSelect.appendChild(opt);
   }
+}
+
+function buildMergedAdminRemovePlayers() {
+  const selfVisitorId = getSelfVisitorId();
+  const byId = new Map();
+
+  const upsertPlayer = (raw, sourceTag) => {
+    const vid = String(raw?.visitorId || '').trim();
+    if (!vid) return;
+    const prev = byId.get(vid);
+    const nextName = String(raw?.username || '').trim().slice(0, 20) || prev?.username || 'プレイヤー';
+    const nextUpdated = Math.max(Number(prev?.updatedAtMs) || 0, Number(raw?.updatedAtMs || raw?.lastSeenAtMs) || 0);
+    const hasIncomingInv = sourceTag === 'inventory' && Array.isArray(raw?.balls);
+    const keepOnline = Boolean(prev?.isOnline || raw?.activeNow || raw?.isOnline);
+
+    if (!prev) {
+      byId.set(vid, {
+        visitorId: vid,
+        username: nextName,
+        balls: hasIncomingInv ? raw.balls : [],
+        totalBalls: hasIncomingInv ? Math.max(0, Number(raw.totalBalls) || 0) : 0,
+        inventorySynced: hasIncomingInv,
+        isOnline: keepOnline,
+        updatedAtMs: nextUpdated,
+      });
+      return;
+    }
+
+    const useIncomingName =
+      Boolean(raw?.username && String(raw.username).trim()) &&
+      (hasIncomingInv || (Number(raw?.updatedAtMs || raw?.lastSeenAtMs) || 0) >= (prev.updatedAtMs || 0));
+    byId.set(vid, {
+      ...prev,
+      username: useIncomingName ? nextName : prev.username,
+      balls: hasIncomingInv ? raw.balls : prev.balls,
+      totalBalls: hasIncomingInv ? Math.max(0, Number(raw.totalBalls) || 0) : prev.totalBalls,
+      inventorySynced: Boolean(prev.inventorySynced || hasIncomingInv),
+      isOnline: keepOnline,
+      updatedAtMs: nextUpdated,
+    });
+  };
+
+  // 1. Synced inventories (authoritative ball lists)
+  for (const p of adminRemovePlayers) {
+    upsertPlayer(p, 'inventory');
+  }
+  // 2. Presence records (all online & recently active players)
+  for (const rec of latestPresenceRecords || []) {
+    upsertPlayer(rec, 'presence');
+  }
+  // 3. Trade directory (online + offline players who opened Trade Plaza)
+  for (const tp of adminRemoveDirectoryTradeProfiles || []) {
+    upsertPlayer(tp, 'trade');
+  }
+  for (const tp of tradeOnlinePlayers || []) {
+    upsertPlayer({ ...tp, isOnline: true }, 'trade');
+  }
+  // 4. Endless leaderboard players
+  for (const es of allEndlessScores || []) {
+    upsertPlayer(es, 'endless');
+  }
+  // 5. Extra known players (parties, etc.)
+  if (typeof collectKnownExtraPlayerRecords === 'function') {
+    for (const ep of collectKnownExtraPlayerRecords() || []) {
+      upsertPlayer(ep, 'extra');
+    }
+  }
+  // 6. Self latest local snapshot
   if (selfVisitorId) {
     const { ballsJson, totalBalls } = serializeCompactInventory(profile);
     let parsedSelf = [];
@@ -14470,17 +14642,27 @@ function renderAdminRemovePlayersList() {
       username: profile.username || 'プレイヤー',
       balls: parsedSelf,
       totalBalls,
+      inventorySynced: true,
+      isOnline: true,
       updatedAtMs: Date.now(),
     });
   }
 
-  const list = Array.from(byId.values())
-    .filter((p) => !q || String(p.username || '').toLowerCase().includes(q))
-    .sort((a, b) => {
-      if (a.visitorId === selfVisitorId && b.visitorId !== selfVisitorId) return -1;
-      if (b.visitorId === selfVisitorId && a.visitorId !== selfVisitorId) return 1;
-      return (b.updatedAtMs || 0) - (a.updatedAtMs || 0);
-    });
+  return Array.from(byId.values()).sort((a, b) => {
+    if (a.visitorId === selfVisitorId && b.visitorId !== selfVisitorId) return -1;
+    if (b.visitorId === selfVisitorId && a.visitorId !== selfVisitorId) return 1;
+    if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
+    if (a.inventorySynced !== b.inventorySynced) return a.inventorySynced ? -1 : 1;
+    return (b.updatedAtMs || 0) - (a.updatedAtMs || 0);
+  });
+}
+
+function renderAdminRemovePlayersList() {
+  if (!adminRemovePlayersList) return;
+  const selfVisitorId = getSelfVisitorId();
+  const q = adminRemoveSearchQuery.trim().toLowerCase();
+  const merged = buildMergedAdminRemovePlayers();
+  const list = merged.filter((p) => !q || String(p.username || '').toLowerCase().includes(q));
 
   adminRemovePlayersList.innerHTML = '';
   if (list.length === 0) {
@@ -14496,13 +14678,18 @@ function renderAdminRemovePlayersList() {
     row.type = 'button';
     row.className = 'admin-remove-player-row';
     const selfLabel = player.visitorId === selfVisitorId ? '（あなた）' : '';
-    const typesCount = Array.isArray(player.balls) ? player.balls.length : 0;
+    const onlineDot = player.isOnline ? '🟢 ' : '';
     const nameSpan = document.createElement('span');
     nameSpan.className = 'admin-remove-player-name';
-    nameSpan.textContent = `${player.username}${selfLabel}`;
+    nameSpan.textContent = `${onlineDot}${player.username}${selfLabel}`;
     const metaSpan = document.createElement('span');
     metaSpan.className = 'admin-remove-player-meta';
-    metaSpan.textContent = `${typesCount}種類 / 合計 ${player.totalBalls}個 ▶`;
+    if (player.inventorySynced) {
+      const typesCount = Array.isArray(player.balls) ? player.balls.length : 0;
+      metaSpan.textContent = `${typesCount}種類 / 合計 ${player.totalBalls}個 ▶`;
+    } else {
+      metaSpan.textContent = player.isOnline ? 'オンライン・未同期（直接指定可）▶' : '未同期（直接指定可）▶';
+    }
     row.appendChild(nameSpan);
     row.appendChild(metaSpan);
     row.addEventListener('click', () => {
@@ -14523,15 +14710,23 @@ function renderAdminRemoveConfirmPanel() {
   }
   const spec = resolveBallSpec(adminRemoveSelectedBall.id, BALL_CATALOG);
   const label = spec ? `${spec.name}${spec.isCloned ? '（複製）' : ''}` : adminRemoveSelectedBall.id;
+  const isManual = Boolean(adminRemoveSelectedBall.isManual);
   if (adminRemoveSelectedName) {
-    adminRemoveSelectedName.textContent = `${label} Lv.${adminRemoveSelectedBall.level}`;
+    adminRemoveSelectedName.textContent = isManual
+      ? `${label}（直接指定）`
+      : `${label} Lv.${adminRemoveSelectedBall.level}`;
   }
   if (adminRemoveSelectedOwned) {
-    adminRemoveSelectedOwned.textContent = `所持数: ×${adminRemoveSelectedBall.count}`;
+    adminRemoveSelectedOwned.textContent = isManual
+      ? '最大 9999個 まで指定可'
+      : `所持数: ×${adminRemoveSelectedBall.count}`;
   }
   if (adminRemoveCountInput) {
-    adminRemoveCountInput.max = String(adminRemoveSelectedBall.count);
-    const cur = Math.max(1, Math.min(adminRemoveSelectedBall.count, Math.floor(Number(adminRemoveCountInput.value) || 1)));
+    adminRemoveCountInput.max = String(isManual ? 9999 : adminRemoveSelectedBall.count);
+    const cur = Math.max(
+      1,
+      Math.min(isManual ? 9999 : adminRemoveSelectedBall.count, Math.floor(Number(adminRemoveCountInput.value) || 1))
+    );
     adminRemoveCountInput.value = String(cur);
   }
   adminRemoveConfirmPanel.classList.remove('hidden');
@@ -14549,74 +14744,100 @@ function renderAdminRemoveBallsView() {
   if (adminRemoveTargetName) {
     adminRemoveTargetName.textContent = adminRemoveSelectedPlayer.username;
   }
+  const isSynced = adminRemoveSelectedPlayer.inventorySynced !== false;
   if (adminRemoveTargetSummary) {
-    adminRemoveTargetSummary.textContent = `${adminRemoveSelectedPlayer.balls.length}種類 / 合計 ${adminRemoveSelectedPlayer.totalBalls}個`;
+    adminRemoveTargetSummary.textContent = isSynced
+      ? `${adminRemoveSelectedPlayer.balls.length}種類 / 合計 ${adminRemoveSelectedPlayer.totalBalls}個`
+      : '所持ボールデータ未同期（ボールを直接指定して削除可能）';
+  }
+  if (adminRemoveUnsyncedPanel) {
+    adminRemoveUnsyncedPanel.classList.toggle('hidden', isSynced);
+    if (!isSynced && adminRemoveManualBallSelect && adminRemoveManualBallSelect.options.length === 0) {
+      populateAdminRemoveManualBallSelect();
+    }
   }
 
   const sortedBalls = [...(adminRemoveSelectedPlayer.balls || [])].sort((a, b) => {
     const specA = resolveBallSpec(a.id, BALL_CATALOG);
     const specB = resolveBallSpec(b.id, BALL_CATALOG);
-    const slotA = specA?.displaySlotRarity || specA?.rarity || 'common';
-    const slotB = specB?.displaySlotRarity || specB?.rarity || 'common';
-    const tierA = RARITY_STYLES[slotA]?.tier ?? 0;
-    const tierB = RARITY_STYLES[slotB]?.tier ?? 0;
+    const tierA = RARITY_STYLES[specA?.rarity || 'common']?.tier ?? 0;
+    const tierB = RARITY_STYLES[specB?.rarity || 'common']?.tier ?? 0;
     if (tierA !== tierB) return tierB - tierA;
-    return String(a.id).localeCompare(String(b.id));
+    const nameCmp = String(specA?.name || a.id).localeCompare(String(specB?.name || b.id), 'ja');
+    if (nameCmp !== 0) return nameCmp;
+    return (specA?.isCloned ? 1 : 0) - (specB?.isCloned ? 1 : 0);
   });
 
   adminRemoveBallsGrid.innerHTML = '';
-  if (sortedBalls.length === 0) {
-    const empty = document.createElement('p');
-    empty.className = 'ball-empty-msg';
-    empty.textContent = 'このプレイヤーはボールを所持していません。';
-    adminRemoveBallsGrid.appendChild(empty);
+  if (!isSynced) {
+    adminRemoveBallsGrid.classList.add('hidden');
   } else {
-    sortedBalls.forEach((entry) => {
-      const spec = resolveBallSpec(entry.id, BALL_CATALOG);
-      if (!spec) return;
-      const displayBall = {
-        ...spec,
-        level: entry.level,
-        ramoMutated: entry.mutatedCount > 0,
-      };
-      const btn = document.createElement('button');
-      const card = createBallCardHTML(displayBall, `${spec.name} ×${entry.count}`, {
-        isCloned: Boolean(spec.isCloned || isClonedBallId(entry.id)),
-        ramoMutated: entry.mutatedCount > 0,
+    adminRemoveBallsGrid.classList.remove('hidden');
+    if (sortedBalls.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'ball-empty-msg';
+      empty.textContent = 'このプレイヤーはボールを所持していません。';
+      adminRemoveBallsGrid.appendChild(empty);
+    } else {
+      sortedBalls.forEach((entry) => {
+        const spec = resolveBallSpec(entry.id, BALL_CATALOG);
+        if (!spec) return;
+        const displayBall = {
+          ...spec,
+          level: entry.level,
+          ramoMutated: entry.mutatedCount > 0,
+        };
+        const btn = document.createElement('button');
+        const card = createBallCardHTML(displayBall, `${spec.name} ×${entry.count}`, {
+          isCloned: Boolean(spec.isCloned || isClonedBallId(entry.id)),
+          ramoMutated: entry.mutatedCount > 0,
+        });
+        btn.type = 'button';
+        const isSelected = adminRemoveSelectedBall && adminRemoveSelectedBall.id === entry.id && !adminRemoveSelectedBall.isManual;
+        btn.className = `ball-card ${getBallCardRarityClass(spec.rarity)} ${entry.mutatedCount > 0 ? 'ramo-mutated-card' : ''} ${isSelected ? 'ball-card-equipped-highlight' : ''}`.trim();
+        btn.style.background = card.bg;
+        btn.innerHTML = card.html;
+        btn.addEventListener('click', () => {
+          playClickSound(profile.volume);
+          adminRemoveSelectedBall = entry;
+          if (adminRemoveCountInput) adminRemoveCountInput.value = '1';
+          renderAdminRemoveBallsView();
+        });
+        adminRemoveBallsGrid.appendChild(btn);
       });
-      btn.type = 'button';
-      const isSelected = adminRemoveSelectedBall && adminRemoveSelectedBall.id === entry.id;
-      btn.className = `ball-card ${getBallCardRarityClass(spec.rarity)} ${entry.mutatedCount > 0 ? 'ramo-mutated-card' : ''} ${isSelected ? 'ball-card-equipped-highlight' : ''}`.trim();
-      btn.style.background = card.bg;
-      btn.innerHTML = card.html;
-      btn.addEventListener('click', () => {
-        playClickSound(profile.volume);
-        adminRemoveSelectedBall = entry;
-        if (adminRemoveCountInput) adminRemoveCountInput.value = '1';
-        renderAdminRemoveBallsView();
-      });
-      adminRemoveBallsGrid.appendChild(btn);
-    });
+    }
   }
   renderAdminRemoveConfirmPanel();
 }
 
 async function refreshAdminRemoveInventories() {
-  const res = await fetchAllPlayerInventories();
-  if (res.ok && Array.isArray(res.players)) {
-    adminRemovePlayers = res.players;
-    if (adminRemoveSelectedPlayer) {
-      const updated = adminRemovePlayers.find((p) => p.visitorId === adminRemoveSelectedPlayer.visitorId);
-      if (updated) {
-        adminRemoveSelectedPlayer = updated;
-        if (adminRemoveSelectedBall) {
-          adminRemoveSelectedBall = updated.balls.find((b) => b.id === adminRemoveSelectedBall.id) || null;
-        }
+  const [invRes, presRes, tradeRes] = await Promise.allSettled([
+    fetchAllPlayerInventories(),
+    fetchPresenceSnapshot(),
+    fetchAllTradeDirectoryPlayers(),
+    refreshEndlessLeaderboardFromServer().catch(() => {}),
+  ]);
+  if (invRes.status === 'fulfilled' && invRes.value?.ok && Array.isArray(invRes.value.players)) {
+    adminRemovePlayers = invRes.value.players;
+  }
+  if (presRes.status === 'fulfilled' && presRes.value && Array.isArray(presRes.value.records)) {
+    applyPresenceSnapshotRecords(presRes.value.records);
+  }
+  if (tradeRes.status === 'fulfilled' && tradeRes.value?.ok && Array.isArray(tradeRes.value.players)) {
+    adminRemoveDirectoryTradeProfiles = tradeRes.value.players;
+  }
+  const merged = buildMergedAdminRemovePlayers();
+  if (adminRemoveSelectedPlayer) {
+    const updated = merged.find((p) => p.visitorId === adminRemoveSelectedPlayer.visitorId);
+    if (updated) {
+      adminRemoveSelectedPlayer = updated;
+      if (adminRemoveSelectedBall && !adminRemoveSelectedBall.isManual) {
+        adminRemoveSelectedBall = updated.balls.find((b) => b.id === adminRemoveSelectedBall.id) || null;
       }
     }
-    renderAdminRemovePlayersList();
-    if (adminRemoveSelectedPlayer) renderAdminRemoveBallsView();
   }
+  renderAdminRemovePlayersList();
+  if (adminRemoveSelectedPlayer) renderAdminRemoveBallsView();
 }
 
 function openAdminRemoveListModal() {
@@ -14626,6 +14847,7 @@ function openAdminRemoveListModal() {
   adminRemoveSelectedBall = null;
   adminRemoveSearchQuery = '';
   if (adminRemovePlayerSearch) adminRemovePlayerSearch.value = '';
+  populateAdminRemoveManualBallSelect();
   setAdminRemoveFeedback('');
   renderAdminRemovePlayersList();
   renderAdminRemoveBallsView();
@@ -14635,7 +14857,8 @@ function openAdminRemoveListModal() {
     subscribePlayerInventories((players) => {
       adminRemovePlayers = players;
       if (adminRemoveSelectedPlayer && adminRemoveSelectedPlayer.visitorId !== getSelfVisitorId()) {
-        const updated = players.find((p) => p.visitorId === adminRemoveSelectedPlayer.visitorId);
+        const merged = buildMergedAdminRemovePlayers();
+        const updated = merged.find((p) => p.visitorId === adminRemoveSelectedPlayer.visitorId);
         if (updated) adminRemoveSelectedPlayer = updated;
       }
       if (adminRemoveListModal && !adminRemoveListModal.classList.contains('hidden')) {
@@ -14660,7 +14883,8 @@ function closeAdminRemoveListModal() {
 
 async function handleExecuteAdminRemoveListDelete() {
   if (!isAdminAuthenticated || !adminRemoveSelectedPlayer || !adminRemoveSelectedBall || isAdminRemoveDeleting) return;
-  const maxOwned = Math.max(1, adminRemoveSelectedBall.count);
+  const isManual = Boolean(adminRemoveSelectedBall.isManual);
+  const maxOwned = isManual ? 9999 : Math.max(1, adminRemoveSelectedBall.count);
   const count = Math.max(1, Math.min(maxOwned, Math.floor(Number(adminRemoveCountInput?.value) || 1)));
   const target = adminRemoveSelectedPlayer;
   const ballEntry = adminRemoveSelectedBall;
@@ -14689,6 +14913,7 @@ async function handleExecuteAdminRemoveListDelete() {
         ...target,
         balls: parsedSelf,
         totalBalls,
+        inventorySynced: true,
       };
       adminRemoveSelectedBall = parsedSelf.find((b) => b.id === ballEntry.id) || null;
     } else {
@@ -14708,19 +14933,21 @@ async function handleExecuteAdminRemoveListDelete() {
         issuerName: profile.username,
       });
       await submitAdminCommandDocs([docDraft]);
-      const nextBalls = target.balls
-        .map((b) =>
-          b.id === ballEntry.id
-            ? { ...b, count: b.count - count, mutatedCount: Math.min(b.mutatedCount || 0, b.count - count) }
-            : b
-        )
-        .filter((b) => b.count > 0);
-      adminRemoveSelectedPlayer = {
-        ...target,
-        balls: nextBalls,
-        totalBalls: nextBalls.reduce((sum, b) => sum + b.count, 0),
-      };
-      adminRemoveSelectedBall = nextBalls.find((b) => b.id === ballEntry.id) || null;
+      if (!isManual) {
+        const nextBalls = target.balls
+          .map((b) =>
+            b.id === ballEntry.id
+              ? { ...b, count: b.count - count, mutatedCount: Math.min(b.mutatedCount || 0, b.count - count) }
+              : b
+          )
+          .filter((b) => b.count > 0);
+        adminRemoveSelectedPlayer = {
+          ...target,
+          balls: nextBalls,
+          totalBalls: nextBalls.reduce((sum, b) => sum + b.count, 0),
+        };
+        adminRemoveSelectedBall = nextBalls.find((b) => b.id === ballEntry.id) || null;
+      }
     }
     playSaveSound(profile.volume);
     setAdminRemoveFeedback(`「${target.username}」の「${ballName}」を ${count}個 削除しました。`, false);
@@ -14761,6 +14988,17 @@ if (adminRemoveBackBtn) {
     renderAdminRemoveBallsView();
   });
 }
+if (adminRemoveManualPickBtn) {
+  adminRemoveManualPickBtn.addEventListener('click', () => {
+    if (!adminRemoveManualBallSelect || !adminRemoveSelectedPlayer) return;
+    const pickedId = String(adminRemoveManualBallSelect.value || '').trim();
+    if (!pickedId) return;
+    playClickSound(profile.volume);
+    adminRemoveSelectedBall = { id: pickedId, count: 9999, level: 1, mutatedCount: 0, isManual: true };
+    if (adminRemoveCountInput) adminRemoveCountInput.value = '1';
+    renderAdminRemoveConfirmPanel();
+  });
+}
 if (adminRemoveDecBtn) {
   adminRemoveDecBtn.addEventListener('click', () => {
     if (!adminRemoveCountInput) return;
@@ -14772,13 +15010,14 @@ if (adminRemoveIncBtn) {
   adminRemoveIncBtn.addEventListener('click', () => {
     if (!adminRemoveCountInput || !adminRemoveSelectedBall) return;
     const cur = Math.floor(Number(adminRemoveCountInput.value) || 1);
-    adminRemoveCountInput.value = String(Math.min(adminRemoveSelectedBall.count, cur + 1));
+    const maxVal = adminRemoveSelectedBall.isManual ? 9999 : adminRemoveSelectedBall.count;
+    adminRemoveCountInput.value = String(Math.min(maxVal, cur + 1));
   });
 }
 if (adminRemoveAllBtn) {
   adminRemoveAllBtn.addEventListener('click', () => {
     if (!adminRemoveCountInput || !adminRemoveSelectedBall) return;
-    adminRemoveCountInput.value = String(adminRemoveSelectedBall.count);
+    adminRemoveCountInput.value = String(adminRemoveSelectedBall.isManual ? 9999 : adminRemoveSelectedBall.count);
   });
 }
 if (adminRemoveCancelBtn) {
@@ -15251,7 +15490,11 @@ async function handleAdminCommandExecute() {
       } else if (d.type === 'giftadmincrate') {
         giftAdminCrateToLocalPlayer(d.ballId, d.ballName, d.durationSec, d.issuerName);
       } else if (d.type === 'remove') {
-        removeClonedBallFromLocalPlayer(d.ballId, d.ballName, d.issuerName);
+        if ((Number(d.durationSec) || 0) >= 1) {
+          removeBallCountFromLocalPlayer(d.ballId, d.ballName, d.durationSec, d.issuerName);
+        } else {
+          removeClonedBallFromLocalPlayer(d.ballId, d.ballName, d.issuerName);
+        }
       } else if (d.type === 'givecoin') {
         grantCoinsToLocalPlayer(d.durationSec || Number(d.titleText), d.issuerName);
       } else if (d.type === 'ban') {
@@ -19088,6 +19331,11 @@ startAdminCommandsSubscription().catch(() => {});
 startAdminPostsSubscription().catch(() => {});
 startLiveEventSubscription().catch(() => {});
 schedulePlayerInventorySync(profile, 800);
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('online', () => {
+    schedulePlayerInventorySync(profile, 250);
+  });
+}
 refreshEndlessLeaderboardFromServer().catch(() => {});
 refreshUnclaimedRaidRewardsFromServer().catch(() => {});
 startPresenceLifecycle();
