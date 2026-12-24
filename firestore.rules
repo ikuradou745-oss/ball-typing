@@ -85,15 +85,24 @@ service cloud.firestore {
         quotaAfter.count <= 3;
     }
 
+    function isVerifiedAdminDoc(visitorId) {
+      return isValidId(visitorId) &&
+        exists(/databases/$(database)/documents/admins/$(visitorId)) &&
+        get(/databases/$(database)/documents/admins/$(visitorId)).data.verified == true &&
+        get(/databases/$(database)/documents/admins/$(visitorId)).data.get('codeVersion', 1) == 2;
+    }
+
     function isValidAdmin(data, visitorId) {
-      return data.keys().hasAll(['visitorId', 'username', 'verified', 'serverAuth', 'verifiedAt', 'updatedAt']) &&
-        data.keys().hasOnly(['visitorId', 'username', 'verified', 'serverAuth', 'verifiedAt', 'updatedAt']) &&
+      return data.keys().hasAll(['visitorId', 'username', 'verified', 'codeVersion', 'serverAuth', 'verifiedAt', 'updatedAt']) &&
+        data.keys().hasOnly(['visitorId', 'username', 'verified', 'codeVersion', 'serverAuth', 'verifiedAt', 'updatedAt']) &&
         isValidId(data.visitorId) &&
         data.visitorId == visitorId &&
         data.username is string &&
         data.username.size() >= 1 &&
         data.username.size() <= 20 &&
         data.verified is bool &&
+        data.codeVersion is int &&
+        data.codeVersion == 2 &&
         isServerAuth(data.serverAuth) &&
         data.verifiedAt is timestamp &&
         data.updatedAt is timestamp &&
@@ -294,11 +303,17 @@ service cloud.firestore {
         data.durationSec is int &&
         data.durationSec >= 0 &&
         data.durationSec <= 100000000 &&
-        (((data.type == 'giveball' || data.type == 'remove') &&
+        (((data.type == 'giveball') &&
           data.ballId.size() >= 1 &&
           data.ballName.size() >= 1 &&
           data.titleText.size() == 0 &&
           data.durationSec == 0) ||
+         ((data.type == 'remove') &&
+          data.ballId.size() >= 1 &&
+          data.ballName.size() >= 1 &&
+          data.titleText.size() == 0 &&
+          data.durationSec >= 0 &&
+          data.durationSec <= 9999) ||
          (data.type == 'giftadmincrate' &&
           data.ballId in ['admin_kotaro_crate', 'admin_ramo_crate', 'admin_dragon_crate'] &&
           data.ballName.size() >= 1 &&
@@ -630,7 +645,7 @@ service cloud.firestore {
 
     function isValidLiveEvent(data, eventId) {
       return data.keys().hasAll(['eventId', 'active', 'name', 'sessionId', 'startedByVisitorId', 'startedByName', 'startedAtMs', 'endedAtMs', 'eventScope', 'serverAuth', 'updatedAt']) &&
-        data.keys().hasOnly(['eventId', 'active', 'name', 'sessionId', 'startedByVisitorId', 'startedByName', 'startedAtMs', 'endedAtMs', 'eventScope', 'serverAuth', 'updatedAt']) &&
+        data.keys().hasOnly(['eventId', 'active', 'name', 'sessionId', 'startedByVisitorId', 'startedByName', 'startedAtMs', 'endedAtMs', 'effectRamoAdmin', 'eventScope', 'serverAuth', 'updatedAt']) &&
         eventId == 'current' &&
         data.eventId == 'current' &&
         data.active is bool &&
@@ -646,10 +661,31 @@ service cloud.firestore {
         data.startedAtMs >= 0 &&
         data.endedAtMs is int &&
         data.endedAtMs >= 0 &&
+        (!('effectRamoAdmin' in data) || data.effectRamoAdmin is bool) &&
         ((data.active == true && data.name.size() >= 1 && isValidId(data.sessionId) && data.startedAtMs >= 1) ||
           data.active == false) &&
         data.eventScope is string &&
         data.eventScope == 'public_event' &&
+        isServerAuth(data.serverAuth) &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidPlayerInventory(data, visitorId) {
+      return data.keys().hasAll(['visitorId', 'username', 'ballsJson', 'totalBalls', 'inventoryScope', 'serverAuth', 'updatedAt']) &&
+        data.keys().hasOnly(['visitorId', 'username', 'ballsJson', 'totalBalls', 'inventoryScope', 'serverAuth', 'updatedAt']) &&
+        isValidId(data.visitorId) &&
+        data.visitorId == visitorId &&
+        data.username is string &&
+        data.username.size() >= 1 &&
+        data.username.size() <= 20 &&
+        data.ballsJson is string &&
+        data.ballsJson.size() <= 8000 &&
+        data.totalBalls is int &&
+        data.totalBalls >= 0 &&
+        data.totalBalls <= 100000000 &&
+        data.inventoryScope is string &&
+        data.inventoryScope == 'public_inventory' &&
         isServerAuth(data.serverAuth) &&
         data.updatedAt is timestamp &&
         data.updatedAt == request.time;
@@ -750,7 +786,7 @@ service cloud.firestore {
         incoming().verifiedAt == request.time;
       allow update: if isValidId(visitorId) &&
         isValidAdmin(incoming(), visitorId) &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['username', 'verified', 'updatedAt']) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['username', 'verified', 'codeVersion', 'updatedAt']) &&
         incoming().visitorId == existing().visitorId &&
         incoming().serverAuth == existing().serverAuth &&
         incoming().verifiedAt == existing().verifiedAt;
@@ -885,8 +921,7 @@ service cloud.firestore {
       allow list: if resource.data.commandScope == 'public_command';
       allow create: if isValidId(commandId) &&
         isValidAdminCommand(incoming(), commandId) &&
-        exists(/databases/$(database)/documents/admins/$(incoming().issuerVisitorId)) &&
-        get(/databases/$(database)/documents/admins/$(incoming().issuerVisitorId)).data.verified == true;
+        isVerifiedAdminDoc(incoming().issuerVisitorId);
       allow update, delete: if false;
     }
 
@@ -911,8 +946,7 @@ service cloud.firestore {
            incoming().boardScope == 'deleted_endless' &&
            incoming().username == existing().username &&
            incoming().bestWave == existing().bestWave &&
-           exists(/databases/$(database)/documents/admins/$(incoming().deletedByAdminId)) &&
-           get(/databases/$(database)/documents/admins/$(incoming().deletedByAdminId)).data.verified == true)
+           isVerifiedAdminDoc(incoming().deletedByAdminId))
         );
       allow delete: if false;
     }
@@ -1140,8 +1174,7 @@ service cloud.firestore {
         incoming().newsScope == 'public_news' &&
         incoming().deleted == false &&
         incoming().createdAt == request.time &&
-        exists(/databases/$(database)/documents/admins/$(incoming().authorVisitorId)) &&
-        get(/databases/$(database)/documents/admins/$(incoming().authorVisitorId)).data.verified == true;
+        isVerifiedAdminDoc(incoming().authorVisitorId);
       allow update: if isValidId(postId) &&
         isValidNewsPost(incoming(), postId) &&
         incoming().postId == existing().postId &&
@@ -1152,8 +1185,7 @@ service cloud.firestore {
         incoming().newsScope == 'deleted_news' &&
         incoming().deleted == true &&
         incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'newsScope', 'updatedAt']) &&
-        exists(/databases/$(database)/documents/admins/$(existing().authorVisitorId)) &&
-        get(/databases/$(database)/documents/admins/$(existing().authorVisitorId)).data.verified == true;
+        isVerifiedAdminDoc(existing().authorVisitorId);
       allow delete: if false;
     }
 
@@ -1184,8 +1216,7 @@ service cloud.firestore {
       allow create: if isValidId(postId) &&
         isValidAdminPost(incoming(), postId) &&
         incoming().createdAt == request.time &&
-        exists(/databases/$(database)/documents/admins/$(incoming().issuerVisitorId)) &&
-        get(/databases/$(database)/documents/admins/$(incoming().issuerVisitorId)).data.verified == true;
+        isVerifiedAdminDoc(incoming().issuerVisitorId);
       allow update: if isValidId(postId) &&
         isValidAdminPost(incoming(), postId) &&
         incoming().postId == existing().postId &&
@@ -1201,8 +1232,7 @@ service cloud.firestore {
         incoming().serverAuth == existing().serverAuth &&
         incoming().createdAt == existing().createdAt &&
         incoming().diff(existing()).affectedKeys().hasOnly(['message', 'updatedAt']) &&
-        exists(/databases/$(database)/documents/admins/$(existing().issuerVisitorId)) &&
-        get(/databases/$(database)/documents/admins/$(existing().issuerVisitorId)).data.verified == true;
+        isVerifiedAdminDoc(existing().issuerVisitorId);
       allow delete: if false;
     }
 
@@ -1214,15 +1244,13 @@ service cloud.firestore {
       allow create: if eventId == 'current' &&
         isValidLiveEvent(incoming(), eventId) &&
         incoming().eventScope == 'public_event' &&
-        exists(/databases/$(database)/documents/admins/$(incoming().startedByVisitorId)) &&
-        get(/databases/$(database)/documents/admins/$(incoming().startedByVisitorId)).data.verified == true;
+        isVerifiedAdminDoc(incoming().startedByVisitorId);
       allow update: if eventId == 'current' &&
         isValidLiveEvent(incoming(), eventId) &&
         incoming().eventId == existing().eventId &&
         incoming().eventScope == existing().eventScope &&
         incoming().serverAuth == existing().serverAuth &&
-        exists(/databases/$(database)/documents/admins/$(incoming().startedByVisitorId)) &&
-        get(/databases/$(database)/documents/admins/$(incoming().startedByVisitorId)).data.verified == true;
+        isVerifiedAdminDoc(incoming().startedByVisitorId);
       allow delete: if false;
     }
 
@@ -1236,8 +1264,7 @@ service cloud.firestore {
         incoming().eventScope == 'public_event_post' &&
         incoming().deleted == false &&
         incoming().createdAt == request.time &&
-        exists(/databases/$(database)/documents/admins/$(incoming().authorVisitorId)) &&
-        get(/databases/$(database)/documents/admins/$(incoming().authorVisitorId)).data.verified == true &&
+        isVerifiedAdminDoc(incoming().authorVisitorId) &&
         exists(/databases/$(database)/documents/liveEvents/current) &&
         get(/databases/$(database)/documents/liveEvents/current).data.active == true &&
         get(/databases/$(database)/documents/liveEvents/current).data.sessionId == incoming().eventSessionId;
@@ -1252,8 +1279,7 @@ service cloud.firestore {
         incoming().eventScope == 'deleted_event_post' &&
         incoming().deleted == true &&
         incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'eventScope', 'updatedAt']) &&
-        exists(/databases/$(database)/documents/admins/$(existing().authorVisitorId)) &&
-        get(/databases/$(database)/documents/admins/$(existing().authorVisitorId)).data.verified == true;
+        isVerifiedAdminDoc(existing().authorVisitorId);
       allow delete: if false;
     }
 
@@ -1273,6 +1299,22 @@ service cloud.firestore {
         incoming().reactionScope == existing().reactionScope &&
         incoming().serverAuth == existing().serverAuth &&
         incoming().diff(existing()).affectedKeys().hasOnly(['reactionType', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Compact player ball inventory snapshots for admin /remove list management
+    match /playerInventories/{visitorId} {
+      allow get: if isValidId(visitorId) &&
+        (resource == null || resource.data.inventoryScope == 'public_inventory');
+      allow list: if resource.data.inventoryScope == 'public_inventory';
+      allow create: if isValidId(visitorId) &&
+        isValidPlayerInventory(incoming(), visitorId);
+      allow update: if isValidId(visitorId) &&
+        isValidPlayerInventory(incoming(), visitorId) &&
+        incoming().visitorId == existing().visitorId &&
+        incoming().inventoryScope == existing().inventoryScope &&
+        incoming().serverAuth == existing().serverAuth &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['username', 'ballsJson', 'totalBalls', 'updatedAt']);
       allow delete: if false;
     }
   }

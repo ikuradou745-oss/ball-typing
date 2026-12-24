@@ -13,21 +13,31 @@ import {
   LIVE_EVENT_DOC_ID,
   LIVE_EVENT_SCOPE,
   aggregateEventReactionsForPosts,
+  applyRamoAdminCoinMultiplier,
+  applyRamoMutationStats,
   buildEventCrateCommandDrafts,
   createInactiveLiveEvent,
   filterAndSortEventPostsForSession,
   formatEventJstTimestamp,
+  hasMutatedBall,
   isEventActive,
+  isRamoAdminEffectActive,
   isValidEventReactionType,
   normalizeEventPostDoc,
   normalizeEventReactionDoc,
   normalizeLiveEventDoc,
+  normalizeMutatedBallCounts,
+  parseCompactInventory,
   resolveOnlineEventParticipants,
   sanitizeEventName,
   sanitizeEventPostBody,
   sanitizeEventPostTitle,
+  serializeCompactInventory,
+  shouldApplyRamoMutation,
   validateCrateDistributionInput,
 } from '../lib/eventHelpers.js';
+import { BALL_CATALOG } from '../assets/ballImages.js';
+import { parseAdminCommandScript } from '../lib/adminCommandHelpers.js';
 
 test('live event normalization and active detection', () => {
   const inactive = createInactiveLiveEvent();
@@ -210,3 +220,103 @@ test('formatEventJstTimestamp formats valid timestamps in JST', () => {
   assert.equal(formatEventJstTimestamp(0), '');
   assert.equal(formatEventJstTimestamp(Date.UTC(2026, 11, 23, 0, 15, 0)), '2026/12/23 09:15 JST');
 });
+
+test('ramoAdmin effect defaults off, stays off when inactive, and turns on when active', () => {
+  const inactive = createInactiveLiveEvent();
+  assert.equal(inactive.effectRamoAdmin, false);
+  assert.equal(isRamoAdminEffectActive(inactive), false);
+
+  const inactiveWithFlag = normalizeLiveEventDoc('current', {
+    active: false,
+    name: 'テスト',
+    sessionId: 'ev_1',
+    effectRamoAdmin: true,
+  });
+  assert.equal(inactiveWithFlag.effectRamoAdmin, false);
+  assert.equal(isRamoAdminEffectActive(inactiveWithFlag), false);
+
+  const activeOff = normalizeLiveEventDoc('current', {
+    active: true,
+    name: 'テスト',
+    sessionId: 'ev_1',
+  });
+  assert.equal(activeOff.effectRamoAdmin, false);
+  assert.equal(isRamoAdminEffectActive(activeOff), false);
+
+  const activeOn = normalizeLiveEventDoc('current', {
+    active: true,
+    name: 'テスト',
+    sessionId: 'ev_1',
+    effectRamoAdmin: true,
+  });
+  assert.equal(activeOn.effectRamoAdmin, true);
+  assert.equal(isRamoAdminEffectActive(activeOn), true);
+});
+
+test('shouldApplyRamoMutation, applyRamoMutationStats, and applyRamoAdminCoinMultiplier behave accurately', () => {
+  const offState = normalizeLiveEventDoc('current', {
+    active: true,
+    name: 'テスト',
+    sessionId: 'ev_1',
+    effectRamoAdmin: false,
+  });
+  const onState = normalizeLiveEventDoc('current', {
+    active: true,
+    name: 'テスト',
+    sessionId: 'ev_1',
+    effectRamoAdmin: true,
+  });
+
+  assert.equal(shouldApplyRamoMutation(offState, () => 0.01), false);
+  assert.equal(shouldApplyRamoMutation(onState, () => 0.0), true);
+  assert.equal(shouldApplyRamoMutation(onState, () => 0.0999), true);
+  assert.equal(shouldApplyRamoMutation(onState, () => 0.1), false);
+  assert.equal(shouldApplyRamoMutation(onState, () => 0.95), false);
+
+  assert.deepEqual(applyRamoMutationStats(40, 2.2), { hp: 60, atk: 3.3 });
+  assert.deepEqual(applyRamoMutationStats(35, 4.1), { hp: 52.5, atk: 6.2 });
+  assert.deepEqual(applyRamoMutationStats(Infinity, 5), { hp: Infinity, atk: 7.5 });
+
+  assert.equal(applyRamoAdminCoinMultiplier(120, offState), 120);
+  assert.equal(applyRamoAdminCoinMultiplier(120, onState), 360);
+  assert.equal(applyRamoAdminCoinMultiplier(0, onState), 0);
+});
+
+test('mutated ball helpers and compact inventory serialization round-trip cleanly', () => {
+  const normalized = normalizeMutatedBallCounts({
+    sponge_ball: 2,
+    zero_ball: 0,
+    neg_ball: -3,
+    float_ball: 1.9,
+  });
+  assert.deepEqual(normalized, { sponge_ball: 2, float_ball: 1 });
+
+  const profile = {
+    ownedBalls: ['sponge_ball', 'shield_ball', 'empty_ball'],
+    ballCounts: { sponge_ball: 3, shield_ball: 2, empty_ball: 0 },
+    ballLevels: { sponge_ball: 5, shield_ball: 1 },
+    mutatedBallCounts: { sponge_ball: 1, shield_ball: 9 },
+  };
+  assert.equal(hasMutatedBall(profile, 'sponge_ball'), true);
+  assert.equal(hasMutatedBall(profile, 'missing_ball'), false);
+
+  const { ballsJson, totalBalls } = serializeCompactInventory(profile);
+  assert.equal(totalBalls, 5);
+  const parsed = parseCompactInventory(ballsJson);
+  assert.deepEqual(parsed, [
+    { id: 'sponge_ball', count: 3, level: 5, mutatedCount: 1 },
+    { id: 'shield_ball', count: 2, level: 1, mutatedCount: 2 },
+  ]);
+  assert.deepEqual(parseCompactInventory('invalid-json'), []);
+});
+
+test('parseAdminCommandScript parses /remove list and BALL_CATALOG has nerfed evo_titan_raid_ball stats', () => {
+  const parsed = parseAdminCommandScript('/start true\n/remove list', BALL_CATALOG);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.commands.length, 1);
+  assert.equal(parsed.commands[0].type, 'remove_list');
+
+  assert.equal(BALL_CATALOG.evo_titan_raid_ball.hp, 35);
+  assert.equal(BALL_CATALOG.evo_titan_raid_ball.atk, 2.2);
+});
+

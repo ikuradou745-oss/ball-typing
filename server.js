@@ -324,7 +324,13 @@ async function loadAdminsMap(forceRefresh = false) {
 
   const localAdmins = readJsonObject(ADMINS_FILE);
   if (!firestoreDb) {
-    return localAdmins;
+    const filtered = {};
+    for (const [vid, entry] of Object.entries(localAdmins || {})) {
+      if (entry && entry.verified === true && Number(entry.codeVersion) === 2) {
+        filtered[vid] = entry;
+      }
+    }
+    return filtered;
   }
 
   try {
@@ -332,17 +338,20 @@ async function loadAdminsMap(forceRefresh = false) {
     const map = {};
     for (const docSnap of docs) {
       const data = docSnap.data || {};
+      const isCurrentVersion = Number(data.codeVersion) === 2;
       map[docSnap.id] = {
-        verified: Boolean(data.verified),
+        verified: Boolean(data.verified) && isCurrentVersion,
+        codeVersion: Number(data.codeVersion) || 1,
         username: typeof data.username === 'string' ? data.username : 'プレイヤー',
         existsInFirestore: true,
       };
     }
     // Merge locally verified entries not yet visible in Firestore (e.g., transient write failure)
     for (const [vid, localEntry] of Object.entries(localAdmins)) {
-      if (!map[vid] && localEntry && localEntry.verified === true) {
+      if (!map[vid] && localEntry && localEntry.verified === true && Number(localEntry.codeVersion) === 2) {
         map[vid] = {
           verified: true,
+          codeVersion: 2,
           username: typeof localEntry.username === 'string' ? localEntry.username : 'プレイヤー',
           existsInFirestore: false,
         };
@@ -354,8 +363,8 @@ async function loadAdminsMap(forceRefresh = false) {
     // Keep local cache synchronized with Firestore source of truth
     const syncedLocal = {};
     for (const [vid, entry] of Object.entries(map)) {
-      if (entry.verified) {
-        syncedLocal[vid] = { verified: true, username: entry.username };
+      if (entry.verified && Number(entry.codeVersion) === 2) {
+        syncedLocal[vid] = { verified: true, codeVersion: 2, username: entry.username };
       }
     }
     writeJsonAtomic(ADMINS_FILE, syncedLocal);
@@ -435,19 +444,26 @@ async function getValidAdminPayloadAsync(req) {
     if (
       payload &&
       payload.role === 'admin' &&
+      Number(payload.ver) === 2 &&
       typeof payload.vid === 'string' &&
       typeof payload.exp === 'number' &&
       payload.exp > Date.now() &&
       admins[payload.vid] &&
-      admins[payload.vid].verified === true
+      admins[payload.vid].verified === true &&
+      Number(admins[payload.vid].codeVersion) === 2
     ) {
       return { payload, token: candidate };
     }
   }
 
   const visitor = getExistingVisitorFromRequest(req);
-  if (visitor && admins[visitor.visitorId] && admins[visitor.visitorId].verified === true) {
-    return { payload: { role: 'admin', vid: visitor.visitorId }, token: null };
+  if (
+    visitor &&
+    admins[visitor.visitorId] &&
+    admins[visitor.visitorId].verified === true &&
+    Number(admins[visitor.visitorId].codeVersion) === 2
+  ) {
+    return { payload: { role: 'admin', ver: 2, vid: visitor.visitorId }, token: null };
   }
   return null;
 }
@@ -479,6 +495,7 @@ app.get('/api/admin/status', async (req, res) => {
       adminMatch.token ||
       signPayload({
         role: 'admin',
+        ver: 2,
         vid: adminMatch.payload.vid,
         exp: Date.now() + ADMIN_SESSION_TTL_MS,
         nonce: crypto.randomBytes(8).toString('hex'),
@@ -492,6 +509,7 @@ app.get('/api/admin/status', async (req, res) => {
           visitorId: adminVid,
           username: admins[adminVid]?.username || 'プレイヤー',
           verified: true,
+          codeVersion: 2,
           serverAuth: FIRESTORE_SERVER_AUTH,
           verifiedAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
@@ -510,6 +528,7 @@ app.get('/api/admin/status', async (req, res) => {
     });
     return;
   }
+  clearCookie(req, res, 'bt_admin');
   res.json({ isAdmin: false, visitorKey: visitor.visitorKey, visitorId: visitor.visitorId });
 });
 
@@ -554,6 +573,7 @@ app.post('/api/admin/verify-code', async (req, res) => {
         await firestoreDb.updateDoc('admins', visitorId, {
           username,
           verified: true,
+          codeVersion: 2,
           updatedAt: serverTimestamp(),
         });
       } else {
@@ -561,6 +581,7 @@ app.post('/api/admin/verify-code', async (req, res) => {
           visitorId,
           username,
           verified: true,
+          codeVersion: 2,
           serverAuth: FIRESTORE_SERVER_AUTH,
           verifiedAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
@@ -575,6 +596,7 @@ app.post('/api/admin/verify-code', async (req, res) => {
   const localAdmins = readJsonObject(ADMINS_FILE);
   localAdmins[visitorId] = {
     verified: true,
+    codeVersion: 2,
     username,
     verifiedAt: new Date(now).toISOString(),
   };
@@ -586,6 +608,7 @@ app.post('/api/admin/verify-code', async (req, res) => {
       ...(existingAdmins && typeof existingAdmins === 'object' ? existingAdmins : {}),
       [visitorId]: {
         verified: true,
+        codeVersion: 2,
         username,
         existsInFirestore: persistedInFirestore,
       },
@@ -594,6 +617,7 @@ app.post('/api/admin/verify-code', async (req, res) => {
 
   const adminKey = signPayload({
     role: 'admin',
+    ver: 2,
     vid: visitorId,
     exp: now + ADMIN_SESSION_TTL_MS,
     nonce: crypto.randomBytes(8).toString('hex'),
@@ -632,6 +656,7 @@ app.post('/api/admin/logout', async (req, res) => {
       try {
         await firestoreDb.updateDoc('admins', vid, {
           verified: false,
+          codeVersion: 2,
           updatedAt: serverTimestamp(),
         });
       } catch (err) {

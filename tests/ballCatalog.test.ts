@@ -696,12 +696,12 @@ test('TITAN_RAID_BOSS_SPEC, Raid Crate balls, and legacy Christmas Raid removals
   assert.equal(t2Skip.incapacitated, true);
   assert.equal(t2Skip.burnDamage, 1);
 
-  // Evo Titan Raid Ball: Unique, HP 45, ATK 3.2, 5T 16x 0.25 minigun, <=25% HP spawns 2 minions
+  // Evo Titan Raid Ball: Unique, HP 35, ATK 2.2, 5T 16x 0.25 minigun, <=25% HP spawns 2 minions
   const evo = BALL_CATALOG.evo_titan_raid_ball;
   assert.ok(evo);
   assert.equal(evo.rarity, 'unique');
-  assert.equal(evo.hp, 45);
-  assert.equal(evo.atk, 3.2);
+  assert.equal(evo.hp, 35);
+  assert.equal(evo.atk, 2.2);
   assert.equal(shouldTriggerEvoTitanMinigun({ ballId: 'evo_titan_raid_ball', turnCounter: 5, dead: false }), true);
   assert.deepEqual(
     getTurnShotCountAndMult({ ballId: 'evo_titan_raid_ball', turnCounter: 5, dead: false }),
@@ -714,10 +714,10 @@ test('TITAN_RAID_BOSS_SPEC, Raid Crate balls, and legacy Christmas Raid removals
     ballId: 'evo_titan_raid_ball',
     rarity: 'unique',
     level: 1,
-    maxHp: 45,
-    hp: 11.25,
-    baseAtk: 3.2,
-    atk: 3.2,
+    maxHp: 35,
+    hp: 8.75,
+    baseAtk: 2.2,
+    atk: 2.2,
     spawnedMinions: false,
   };
   const team = [evoUnit];
@@ -725,8 +725,8 @@ test('TITAN_RAID_BOSS_SPEC, Raid Crate balls, and legacy Christmas Raid removals
   assert.equal(spawnRes.triggered, true);
   assert.equal(team.length, 3);
   const minions = createEvoTitanMinionUnitsData(evoUnit);
-  assert.equal(minions[0].maxHp, roundStat(45 / 6));
-  assert.equal(minions[0].baseAtk, roundStat(3.2 / 3));
+  assert.equal(minions[0].maxHp, roundStat(35 / 6));
+  assert.equal(minions[0].baseAtk, roundStat(2.2 / 3));
   assert.equal(shouldTriggerEvoMinionDoubleHit({ ...minions[0], turnCounter: 2, dead: false }), true);
 
   // Party simulation: Raid Sponge revives at 25% HP and Evo Titan spawns 2 minions when <= 25% HP
@@ -739,10 +739,10 @@ test('TITAN_RAID_BOSS_SPEC, Raid Crate balls, and legacy Christmas Raid removals
   battle.playerTeam[0].hp = 1;
   battle.enemyTeam[0].ballId = 'evo_titan_raid_ball';
   battle.enemyTeam[0].name = evo.name;
-  battle.enemyTeam[0].maxHp = 45;
-  battle.enemyTeam[0].hp = 11.25;
-  battle.enemyTeam[0].baseAtk = 3.2;
-  battle.enemyTeam[0].atk = 3.2;
+  battle.enemyTeam[0].maxHp = 35;
+  battle.enemyTeam[0].hp = 8.75;
+  battle.enemyTeam[0].baseAtk = 2.2;
+  battle.enemyTeam[0].atk = 2.2;
   battle.enemyTeam[0].spawnedMinions = false;
   battle.playerTeam[0].atk = 1;
 

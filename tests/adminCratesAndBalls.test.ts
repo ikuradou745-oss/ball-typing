@@ -107,22 +107,22 @@ test('3 Admin crates, drop rates, creator tags, rarity styles, VS exclusion, and
   assert.equal(BALL_CATALOG.honey_ball.hp, 20);
   assert.equal(BALL_CATALOG.honey_ball.atk, 3.2);
   assert.equal(BALL_CATALOG.black_ore_ball.rarity, 'admin');
-  assert.equal(BALL_CATALOG.black_ore_ball.hp, 45);
-  assert.equal(BALL_CATALOG.black_ore_ball.atk, 4.5);
+  assert.equal(BALL_CATALOG.black_ore_ball.hp, 40);
+  assert.equal(BALL_CATALOG.black_ore_ball.atk, 4.1);
 
   assert.equal(BALL_CATALOG.lamb_meat_ball.rarity, 'super_rare');
   assert.equal(BALL_CATALOG.lamb_meat_ball.hp, 36);
   assert.equal(BALL_CATALOG.lamb_meat_ball.atk, 2.6);
   assert.equal(BALL_CATALOG.admin_ramo_ball.rarity, 'admin');
-  assert.equal(BALL_CATALOG.admin_ramo_ball.hp, 99);
-  assert.equal(BALL_CATALOG.admin_ramo_ball.atk, 6.7);
+  assert.equal(BALL_CATALOG.admin_ramo_ball.hp, 70);
+  assert.equal(BALL_CATALOG.admin_ramo_ball.atk, 4.6);
 
   assert.equal(BALL_CATALOG.moyomoto_cube.rarity, 'super_rare');
   assert.equal(BALL_CATALOG.moyomoto_cube.hp, 35);
   assert.equal(BALL_CATALOG.moyomoto_cube.atk, 0.5);
   assert.equal(BALL_CATALOG.rio_dark_ball.rarity, 'admin');
-  assert.equal(BALL_CATALOG.rio_dark_ball.hp, 50);
-  assert.equal(BALL_CATALOG.rio_dark_ball.atk, 4.5);
+  assert.equal(BALL_CATALOG.rio_dark_ball.hp, 40);
+  assert.equal(BALL_CATALOG.rio_dark_ball.atk, 4.3);
 
   // Excluded from VS pool
   const srVsIds = getVsCatalogBallsByRarity('super_rare').map((b: any) => b.id);
@@ -195,16 +195,16 @@ test('Black Ore Ball pickaxe chips (-25% max 2), chipped SVG, and bench time sto
   const chip1 = applyBlackOrePickaxeChip(ore);
   assert.equal(chip1.chipped, true);
   assert.equal(chip1.chips, 1);
-  assert.equal(ore.maxHp, 33.75);
-  assert.equal(ore.atk, 3.38);
+  assert.equal(ore.maxHp, 30);
+  assert.equal(ore.atk, 3.08);
 
   ore.turnCounter = 14;
   assert.equal(shouldTriggerBlackOreChip(ore), true);
   const chip2 = applyBlackOrePickaxeChip(ore);
   assert.equal(chip2.chipped, true);
   assert.equal(chip2.chips, 2);
-  assert.equal(ore.maxHp, 22.5);
-  assert.equal(ore.atk, 2.25);
+  assert.equal(ore.maxHp, 20);
+  assert.equal(ore.atk, 2.05);
 
   ore.turnCounter = 21;
   assert.equal(shouldTriggerBlackOreChip(ore), false);

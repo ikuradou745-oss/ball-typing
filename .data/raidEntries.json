@@ -12,6 +12,19 @@
     "updatedAtMs": 1797840691609,
     "existsInFirestore": true
   },
+  "2026-12-24-09_0137c3db1907da778ae88019": {
+    "id": "2026-12-24-09_0137c3db1907da778ae88019",
+    "entryId": "2026-12-24-09_0137c3db1907da778ae88019",
+    "hourKey": "2026-12-24-09",
+    "visitorId": "0137c3db1907da778ae88019",
+    "username": "そんんう",
+    "isAdminVerified": false,
+    "damage": 58,
+    "claimed": false,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1798071613279,
+    "existsInFirestore": true
+  },
   "2026-12-20-17_801ebf0c47d97ab8fddc32a5": {
     "id": "2026-12-20-17_801ebf0c47d97ab8fddc32a5",
     "entryId": "2026-12-20-17_801ebf0c47d97ab8fddc32a5",
@@ -38,6 +51,19 @@
     "updatedAtMs": 1797681696261,
     "existsInFirestore": true
   },
+  "2026-12-24-14_4397f32f0ccfbf8b5f1cac80": {
+    "id": "2026-12-24-14_4397f32f0ccfbf8b5f1cac80",
+    "entryId": "2026-12-24-14_4397f32f0ccfbf8b5f1cac80",
+    "hourKey": "2026-12-24-14",
+    "visitorId": "4397f32f0ccfbf8b5f1cac80",
+    "username": "マイアッハーのフレンド",
+    "isAdminVerified": false,
+    "damage": 2375,
+    "claimed": true,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1798089403098,
+    "existsInFirestore": true
+  },
   "2026-12-19-21_d7ba9b2940e2a1d4873058e4": {
     "id": "2026-12-19-21_d7ba9b2940e2a1d4873058e4",
     "entryId": "2026-12-19-21_d7ba9b2940e2a1d4873058e4",
@@ -62,6 +88,45 @@
     "claimed": false,
     "raidScope": "public_raid_entry",
     "updatedAtMs": 1797842075215,
+    "existsInFirestore": true
+  },
+  "2026-12-24-09_8b36bcd573ac123d0d400f62": {
+    "id": "2026-12-24-09_8b36bcd573ac123d0d400f62",
+    "entryId": "2026-12-24-09_8b36bcd573ac123d0d400f62",
+    "hourKey": "2026-12-24-09",
+    "visitorId": "8b36bcd573ac123d0d400f62",
+    "username": "haruki",
+    "isAdminVerified": false,
+    "damage": 12,
+    "claimed": false,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1798071080648,
+    "existsInFirestore": true
+  },
+  "2026-12-24-14_44de98b4f6a2bd2f24378133": {
+    "id": "2026-12-24-14_44de98b4f6a2bd2f24378133",
+    "entryId": "2026-12-24-14_44de98b4f6a2bd2f24378133",
+    "hourKey": "2026-12-24-14",
+    "visitorId": "44de98b4f6a2bd2f24378133",
+    "username": "とある人の親戚",
+    "isAdminVerified": false,
+    "damage": 1190,
+    "claimed": true,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1798089423078,
+    "existsInFirestore": true
+  },
+  "2026-12-24-09_cd49fa01a52d632413345dd6": {
+    "id": "2026-12-24-09_cd49fa01a52d632413345dd6",
+    "entryId": "2026-12-24-09_cd49fa01a52d632413345dd6",
+    "hourKey": "2026-12-24-09",
+    "visitorId": "cd49fa01a52d632413345dd6",
+    "username": "ナイフ",
+    "isAdminVerified": false,
+    "damage": 1668,
+    "claimed": true,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1798072009782,
     "existsInFirestore": true
   },
   "2026-12-19-17_4397f32f0ccfbf8b5f1cac80": {
@@ -166,6 +231,19 @@
     "claimed": true,
     "raidScope": "public_raid_entry",
     "updatedAtMs": 1797924449934,
+    "existsInFirestore": true
+  },
+  "2026-12-24-09_d7ba9b2940e2a1d4873058e4": {
+    "id": "2026-12-24-09_d7ba9b2940e2a1d4873058e4",
+    "entryId": "2026-12-24-09_d7ba9b2940e2a1d4873058e4",
+    "hourKey": "2026-12-24-09",
+    "visitorId": "d7ba9b2940e2a1d4873058e4",
+    "username": "つと",
+    "isAdminVerified": false,
+    "damage": 45,
+    "claimed": true,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1798089018174,
     "existsInFirestore": true
   },
   "2026-12-21-06_4397f32f0ccfbf8b5f1cac80": {
@@ -454,6 +532,19 @@
     "updatedAtMs": 1797630830863,
     "existsInFirestore": true
   },
+  "2026-12-24-14_d7ba9b2940e2a1d4873058e4": {
+    "id": "2026-12-24-14_d7ba9b2940e2a1d4873058e4",
+    "entryId": "2026-12-24-14_d7ba9b2940e2a1d4873058e4",
+    "hourKey": "2026-12-24-14",
+    "visitorId": "d7ba9b2940e2a1d4873058e4",
+    "username": "つと",
+    "isAdminVerified": false,
+    "damage": 59,
+    "claimed": true,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1798089391226,
+    "existsInFirestore": true
+  },
   "2026-12-19-18_4397f32f0ccfbf8b5f1cac80": {
     "id": "2026-12-19-18_4397f32f0ccfbf8b5f1cac80",
     "entryId": "2026-12-19-18_4397f32f0ccfbf8b5f1cac80",
@@ -465,6 +556,32 @@
     "claimed": true,
     "raidScope": "public_raid_entry",
     "updatedAtMs": 1797671550821,
+    "existsInFirestore": true
+  },
+  "2026-12-24-09_44de98b4f6a2bd2f24378133": {
+    "id": "2026-12-24-09_44de98b4f6a2bd2f24378133",
+    "entryId": "2026-12-24-09_44de98b4f6a2bd2f24378133",
+    "hourKey": "2026-12-24-09",
+    "visitorId": "44de98b4f6a2bd2f24378133",
+    "username": "とある人の親戚",
+    "isAdminVerified": false,
+    "damage": 118,
+    "claimed": true,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1798080639329,
+    "existsInFirestore": true
+  },
+  "2026-12-24-14_cd49fa01a52d632413345dd6": {
+    "id": "2026-12-24-14_cd49fa01a52d632413345dd6",
+    "entryId": "2026-12-24-14_cd49fa01a52d632413345dd6",
+    "hourKey": "2026-12-24-14",
+    "visitorId": "cd49fa01a52d632413345dd6",
+    "username": "ナイフ",
+    "isAdminVerified": false,
+    "damage": 1376,
+    "claimed": true,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1798089404626,
     "existsInFirestore": true
   },
   "2026-12-18-21_4397f32f0ccfbf8b5f1cac80": {
@@ -532,6 +649,19 @@
     "updatedAtMs": 1797686245726,
     "existsInFirestore": true
   },
+  "2026-12-24-09_4397f32f0ccfbf8b5f1cac80": {
+    "id": "2026-12-24-09_4397f32f0ccfbf8b5f1cac80",
+    "entryId": "2026-12-24-09_4397f32f0ccfbf8b5f1cac80",
+    "hourKey": "2026-12-24-09",
+    "visitorId": "4397f32f0ccfbf8b5f1cac80",
+    "username": "マイアッハーのフレンド",
+    "isAdminVerified": false,
+    "damage": 3060,
+    "claimed": true,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1798071990834,
+    "existsInFirestore": true
+  },
   "2026-12-18-22_cd49fa01a52d632413345dd6": {
     "id": "2026-12-18-22_cd49fa01a52d632413345dd6",
     "entryId": "2026-12-18-22_cd49fa01a52d632413345dd6",
@@ -556,6 +686,19 @@
     "claimed": true,
     "raidScope": "public_raid_entry",
     "updatedAtMs": 1797675324262,
+    "existsInFirestore": true
+  },
+  "2026-12-24-09_fcd24539875a942bb9d38d31": {
+    "id": "2026-12-24-09_fcd24539875a942bb9d38d31",
+    "entryId": "2026-12-24-09_fcd24539875a942bb9d38d31",
+    "hourKey": "2026-12-24-09",
+    "visitorId": "fcd24539875a942bb9d38d31",
+    "username": "ここｃ",
+    "isAdminVerified": false,
+    "damage": 39,
+    "claimed": false,
+    "raidScope": "public_raid_entry",
+    "updatedAtMs": 1798071732201,
     "existsInFirestore": true
   },
   "2026-12-21-16_c998a707cfd3844b139c0097": {

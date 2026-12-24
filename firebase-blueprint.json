@@ -125,6 +125,10 @@
           "type": "boolean",
           "description": "Whether admin verification is currently active."
         },
+        "codeVersion": {
+          "type": "integer",
+          "description": "Admin code version (2 for admin1212 reset)."
+        },
         "serverAuth": {
           "type": "string",
           "description": "Server-only write gate proof.",
@@ -146,6 +150,7 @@
         "visitorId",
         "username",
         "verified",
+        "codeVersion",
         "serverAuth",
         "verifiedAt",
         "updatedAt"
@@ -396,7 +401,7 @@
         },
         "durationSec": {
           "type": "integer",
-          "description": "Banner display duration (1-15 for /title), crate quantity (1-9999 for /giftadmincrate), coin/ban value, or 0 for /giveball.",
+          "description": "Banner display duration (1-15 for /title), quantity (1-9999 for /giftadmincrate or /remove count, 0 for clone remove), coin/ban value, or 0 for /giveball.",
           "minimum": 0,
           "maximum": 100000000
         },
@@ -995,6 +1000,7 @@
         "startedByName": { "type": "string", "minLength": 1, "maxLength": 20 },
         "startedAtMs": { "type": "integer", "minimum": 0 },
         "endedAtMs": { "type": "integer", "minimum": 0 },
+        "effectRamoAdmin": { "type": "boolean", "description": "Whether the Ramo Admin event effect (3x coins + 10% Ramo Mutation VS spawns) is enabled." },
         "eventScope": { "type": "string", "enum": ["public_event"] },
         "serverAuth": { "type": "string", "minLength": 1, "maxLength": 128 },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -1067,6 +1073,29 @@
         "visitorId",
         "reactionType",
         "reactionScope",
+        "serverAuth",
+        "updatedAt"
+      ]
+    },
+    "PlayerInventory": {
+      "title": "PlayerInventory",
+      "description": "Compact synchronized snapshot of each player's owned balls for admin /remove list inspection.",
+      "type": "object",
+      "properties": {
+        "visitorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "ballsJson": { "type": "string", "maxLength": 8000 },
+        "totalBalls": { "type": "integer", "minimum": 0, "maximum": 100000000 },
+        "inventoryScope": { "type": "string", "enum": ["public_inventory"] },
+        "serverAuth": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "visitorId",
+        "username",
+        "ballsJson",
+        "totalBalls",
+        "inventoryScope",
         "serverAuth",
         "updatedAt"
       ]
@@ -1160,6 +1189,10 @@
     "/eventReactions/{reactionId}": {
       "schema": { "$ref": "#/entities/EventReaction" },
       "description": "Per-player emoji reactions on live event posts."
+    },
+    "/playerInventories/{visitorId}": {
+      "schema": { "$ref": "#/entities/PlayerInventory" },
+      "description": "Compact ball ownership snapshots used by the admin /remove list screen."
     }
   }
 }

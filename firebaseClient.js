@@ -139,6 +139,8 @@ import {
   EVENT_POST_SCOPE,
   EVENT_POST_TITLE_MAX,
   EVENT_REACTION_SCOPE,
+  INVENTORY_MAX_JSON_LEN,
+  INVENTORY_SCOPE,
   LIVE_EVENT_DOC_ID,
   LIVE_EVENT_SCOPE,
   aggregateEventReactionsForPosts,
@@ -148,6 +150,7 @@ import {
   normalizeEventPostDoc,
   normalizeEventReactionDoc,
   normalizeLiveEventDoc,
+  parseCompactInventory,
   sanitizeEventName,
   sanitizeEventPostBody,
   sanitizeEventPostTitle,
@@ -164,7 +167,7 @@ export {
   splitPresenceRecords,
 };
 
-const ADMIN_WEB_KEY_STORAGE = 'ball_typing_admin_key_v1';
+const ADMIN_WEB_KEY_STORAGE = 'ball_typing_admin_key_v2';
 const ADMIN_CHANNEL_STORAGE = 'ball_typing_admin_channel_v1';
 const VISITOR_WEB_KEY_STORAGE = 'ball_typing_visitor_key_v1';
 const PRESENCE_ID_STORAGE = 'ball_typing_presence_id_v1';
@@ -557,6 +560,7 @@ async function syncStaticAdminToFirestore(
         await updateDoc(adminRef, {
           username: cleanName,
           verified: Boolean(verified),
+          codeVersion: 2,
           updatedAt: serverTimestamp(),
         });
         return true;
@@ -584,6 +588,7 @@ async function syncStaticAdminToFirestore(
       await updateDoc(adminRef, {
         username: cleanName,
         verified: Boolean(verified),
+        codeVersion: 2,
         updatedAt: serverTimestamp(),
       });
     } else if (verified) {
@@ -591,6 +596,7 @@ async function syncStaticAdminToFirestore(
         visitorId: cleanId,
         username: cleanName,
         verified: true,
+        codeVersion: 2,
         serverAuth: FIRESTORE_SERVER_AUTH,
         verifiedAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -792,9 +798,11 @@ export async function submitAdminCommandDocs(commandDocs) {
             ? String(rawDoc?.titleText || '').slice(0, 40)
             : '',
       durationSec:
-        type === 'giveball' || type === 'remove'
+        type === 'giveball'
           ? 0
-          : Math.max(0, Math.min(100000000, Math.round(Number(rawDoc?.durationSec) || 0))),
+          : type === 'remove'
+            ? Math.max(0, Math.min(9999, Math.round(Number(rawDoc?.durationSec) || 0)))
+            : Math.max(0, Math.min(100000000, Math.round(Number(rawDoc?.durationSec) || 0))),
       issuerVisitorId,
       issuerName,
       commandScope: ADMIN_COMMAND_SCOPE,
@@ -5396,6 +5404,7 @@ export async function startLiveEvent({ name = '', hostName = '運営者' } = {})
     startedByName: cleanHost,
     startedAtMs: nowMs,
     endedAtMs: 0,
+    effectRamoAdmin: false,
     eventScope: LIVE_EVENT_SCOPE,
     serverAuth: FIRESTORE_SERVER_AUTH,
     updatedAt: serverTimestamp(),
@@ -5433,6 +5442,51 @@ export async function endLiveEvent({ hostName = '運営者' } = {}) {
     startedByName: cleanHost,
     startedAtMs: Math.max(0, Math.floor(Number(prev?.startedAtMs) || 0)),
     endedAtMs: nowMs,
+    effectRamoAdmin: false,
+    eventScope: LIVE_EVENT_SCOPE,
+    serverAuth: FIRESTORE_SERVER_AUTH,
+    updatedAt: serverTimestamp(),
+  };
+  await setDoc(eventRef, payload);
+
+  return {
+    ok: true,
+    event: normalizeLiveEventDoc(LIVE_EVENT_DOC_ID, {
+      ...payload,
+      updatedAtMs: nowMs,
+    }),
+  };
+}
+
+export async function setLiveEventRamoAdminEffect(enabled, { hostName = '運営者' } = {}) {
+  const adminId = getAdminCommandActorId();
+  if (!adminId || !knownAdminAuthenticated) {
+    throw new Error('エフェクトの変更には管理者認証が必要です。');
+  }
+  const cleanHost = sanitizePresenceUsername(hostName || '運営者');
+  const nowMs = getSyncedNowMs();
+  const { db } = await ensureFirebase();
+  await syncStaticAdminToFirestore(adminId, cleanHost, true, { throwOnError: true });
+
+  const eventRef = doc(db, 'liveEvents', LIVE_EVENT_DOC_ID);
+  const existingSnap = await getDocFromServer(eventRef).catch(() => null);
+  if (!existingSnap || !existingSnap.exists()) {
+    throw new Error('現在開催中のイベントがありません。');
+  }
+  const prev = existingSnap.data() || {};
+  if (!prev.active) {
+    throw new Error('イベント開催中のみエフェクトを変更できます。');
+  }
+  const payload = {
+    eventId: LIVE_EVENT_DOC_ID,
+    active: true,
+    name: sanitizeEventName(prev?.name || ''),
+    sessionId: sanitizeEventTokenId(prev?.sessionId || ''),
+    startedByVisitorId: adminId,
+    startedByName: cleanHost,
+    startedAtMs: Math.max(0, Math.floor(Number(prev?.startedAtMs) || 0)),
+    endedAtMs: 0,
+    effectRamoAdmin: Boolean(enabled),
     eventScope: LIVE_EVENT_SCOPE,
     serverAuth: FIRESTORE_SERVER_AUTH,
     updatedAt: serverTimestamp(),
@@ -5646,4 +5700,120 @@ export async function toggleEventReaction({ postId = '', reactionType = 'like', 
   return { ok: true, postId: cleanPostId, reactionType: cleanType };
 }
 
+let knownInventoryExistsInFirestore = new Set();
 
+export async function syncPlayerInventory({ visitorId = '', username = 'プレイヤー', ballsJson = '[]', totalBalls = 0 } = {}) {
+  const cleanId = sanitizeEventTokenId(visitorId) || getOrCreateClientPresenceId();
+  if (!cleanId) return false;
+  const cleanName = sanitizePresenceUsername(username || 'プレイヤー');
+  const safeJson = typeof ballsJson === 'string' && ballsJson.length <= INVENTORY_MAX_JSON_LEN ? ballsJson : '[]';
+  const safeTotal = Math.max(0, Math.min(100000000, Math.floor(Number(totalBalls) || 0)));
+  try {
+    const { db } = await ensureFirebase();
+    const invRef = doc(db, 'playerInventories', cleanId);
+    if (knownInventoryExistsInFirestore.has(cleanId)) {
+      try {
+        await updateDoc(invRef, {
+          username: cleanName,
+          ballsJson: safeJson,
+          totalBalls: safeTotal,
+          updatedAt: serverTimestamp(),
+        });
+        return true;
+      } catch (err) {
+        if (!String(err?.code || '').includes('not-found')) throw err;
+        knownInventoryExistsInFirestore.delete(cleanId);
+      }
+    }
+    const snap = await getDocFromServer(invRef).catch(() => null);
+    if (snap && snap.exists()) {
+      knownInventoryExistsInFirestore.add(cleanId);
+      await updateDoc(invRef, {
+        username: cleanName,
+        ballsJson: safeJson,
+        totalBalls: safeTotal,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(invRef, {
+        visitorId: cleanId,
+        username: cleanName,
+        ballsJson: safeJson,
+        totalBalls: safeTotal,
+        inventoryScope: INVENTORY_SCOPE,
+        serverAuth: FIRESTORE_SERVER_AUTH,
+        updatedAt: serverTimestamp(),
+      });
+      knownInventoryExistsInFirestore.add(cleanId);
+    }
+    return true;
+  } catch (err) {
+    console.warn('Failed to sync player inventory:', err?.message || err);
+    return false;
+  }
+}
+
+function normalizePlayerInventorySnapshotDoc(docId, data = {}) {
+  const visitorId = sanitizeEventTokenId(data.visitorId || docId || '');
+  const username = sanitizePresenceUsername(data.username || 'プレイヤー');
+  const balls = parseCompactInventory(data.ballsJson || '[]');
+  const totalBalls = Math.max(0, Math.floor(Number(data.totalBalls) || 0));
+  const updatedAtMs =
+    data.updatedAt && typeof data.updatedAt.toMillis === 'function'
+      ? data.updatedAt.toMillis()
+      : Number(data.updatedAtMs) || 0;
+  return { visitorId, username, balls, totalBalls, updatedAtMs };
+}
+
+export async function fetchAllPlayerInventories() {
+  try {
+    const { db } = await ensureFirebase();
+    const snap = await getDocs(
+      query(collection(db, 'playerInventories'), where('inventoryScope', '==', INVENTORY_SCOPE), limit(200))
+    );
+    const items = [];
+    snap.forEach((d) => {
+      const norm = normalizePlayerInventorySnapshotDoc(d.id, d.data());
+      if (norm.visitorId) items.push(norm);
+    });
+    items.sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
+    return { ok: true, players: items };
+  } catch (err) {
+    console.warn('Failed to fetch player inventories:', err?.message || err);
+    return { ok: false, players: [] };
+  }
+}
+
+export async function subscribePlayerInventories(onUpdate, onError) {
+  let stopped = false;
+  let unsub = () => {};
+  try {
+    const { db } = await ensureFirebase();
+    unsub = onSnapshot(
+      query(collection(db, 'playerInventories'), where('inventoryScope', '==', INVENTORY_SCOPE), limit(200)),
+      (snapshot) => {
+        if (stopped || typeof onUpdate !== 'function') return;
+        const items = [];
+        snapshot.forEach((d) => {
+          const norm = normalizePlayerInventorySnapshotDoc(d.id, d.data());
+          if (norm.visitorId) items.push(norm);
+        });
+        items.sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
+        onUpdate(items);
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'playerInventories');
+        } catch (wrappedErr) {
+          if (onError) onError(wrappedErr);
+        }
+      }
+    );
+  } catch (err) {
+    if (onError) onError(err);
+  }
+  return () => {
+    stopped = true;
+    try { unsub(); } catch {}
+  };
+}

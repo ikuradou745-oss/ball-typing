@@ -3730,6 +3730,33 @@
               </div>
             </form>
 
+            <!-- Admin Event Effects Panel -->
+            <div id="event-effects-panel" class="event-effects-panel hidden" aria-label="イベントエフェクト設定">
+              <div class="news-composer-head">
+                <span class="news-composer-badge event-effects-badge">✨ エフェクト（管理者）</span>
+              </div>
+              <div class="event-effect-row">
+                <div class="event-effect-info">
+                  <div class="event-effect-name-row">
+                    <span class="event-effect-name">👾 らもAdmin</span>
+                    <span id="event-effect-ramo-status" class="event-effect-status-pill is-off">OFF</span>
+                  </div>
+                  <p class="event-effect-desc">
+                    コイン3倍＆対戦モードで10%の確率で「らも変異」ボールが出現します（獲得後もHP・攻撃力1.5倍＆バグ風見た目）。
+                  </p>
+                </div>
+                <button
+                  id="event-effect-ramo-toggle-btn"
+                  type="button"
+                  class="arcade-btn-sm event-effect-toggle-btn is-off"
+                  aria-pressed="false"
+                >
+                  ONにする
+                </button>
+              </div>
+              <p id="event-effect-feedback" class="survey-feedback hidden" role="status" aria-live="polite"></p>
+            </div>
+
             <!-- Admin Event Post Composer -->
             <form id="event-post-composer" class="news-admin-composer event-post-composer hidden" novalidate>
               <div class="news-composer-head">
@@ -3928,6 +3955,122 @@
           <div id="story-archive-list" class="story-archive-list"></div>
           <div class="trade-modal-footer">
             <button id="story-archive-close-btn" type="button" class="arcade-btn btn-slate trade-footer-btn">閉じる</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating Bottom-Right Active Event Effect Badge (らもAdmin) -->
+    <button
+      id="ramo-admin-effect-fab"
+      type="button"
+      class="ramo-admin-effect-fab hidden"
+      aria-label="らもAdminエフェクト発動中（タップして詳細を見る）"
+      title="らもAdminエフェクト発動中！タップで内容を表示"
+    >
+      <span class="ramo-fab-icon" aria-hidden="true">👾</span>
+      <span class="ramo-fab-text">らもAdmin</span>
+      <span class="ramo-fab-mult">×3</span>
+    </button>
+
+    <!-- Ramo Admin Effect Detail Modal -->
+    <div
+      id="ramo-admin-effect-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ramo-admin-effect-title"
+    >
+      <div class="arcade-card ramo-effect-dialog">
+        <div class="modal-header modal-header-between">
+          <h2 id="ramo-admin-effect-title" class="modal-title arcade-outline-white">👾 らもAdmin エフェクト</h2>
+          <button id="ramo-admin-effect-x-btn" type="button" class="arcade-btn-sm btn-close-x" aria-label="閉じる">✕</button>
+        </div>
+        <div class="ramo-effect-modal-body">
+          <div class="ramo-effect-modal-banner">
+            <span class="ramo-mutated-badge">発動中</span>
+            <span class="ramo-effect-modal-sub">イベント限定ワールドエフェクト</span>
+          </div>
+          <ul class="ramo-effect-detail-list">
+            <li>獲得できるコインが <strong>3倍</strong> になります。</li>
+            <li>対戦モードで敵ボールが <strong>10%</strong> の確率で <strong>「らも変異」</strong>（バグ風の見た目）で出現します。</li>
+            <li>「らも変異」のボールを倒してゲットすると、<strong>変異状態のまま入手</strong>できます。</li>
+            <li>「らも変異」がついたボールは <strong>HP 1.5倍・攻撃力 1.5倍</strong> になります。</li>
+          </ul>
+          <div class="modal-footer modal-footer-center ramo-effect-footer">
+            <button id="ramo-admin-effect-close-btn" type="button" class="arcade-btn-sm ramo-effect-close-btn">閉じる</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Admin /remove list Modal -->
+    <div
+      id="admin-remove-list-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="admin-remove-list-title"
+    >
+      <div class="arcade-card admin-remove-list-dialog">
+        <div class="modal-header modal-header-between">
+          <h2 id="admin-remove-list-title" class="modal-title arcade-outline-white">🗑 プレイヤー所持ボール削除 (/remove list)</h2>
+          <button id="admin-remove-list-x-btn" type="button" class="arcade-btn-sm btn-close-x" aria-label="閉じる">✕</button>
+        </div>
+        <div class="admin-remove-list-body">
+          <p id="admin-remove-list-feedback" class="survey-feedback hidden" role="status" aria-live="polite"></p>
+
+          <!-- Step 1: Player List View -->
+          <div id="admin-remove-players-view" class="admin-remove-view">
+            <div class="admin-remove-toolbar">
+              <input
+                id="admin-remove-player-search"
+                type="search"
+                class="arcade-input admin-remove-search"
+                placeholder="プレイヤー名を検索..."
+                aria-label="プレイヤー名を検索"
+              />
+              <button id="admin-remove-refresh-btn" type="button" class="arcade-btn-sm btn-blue">🔄 更新</button>
+            </div>
+            <div id="admin-remove-players-list" class="admin-remove-players-list" role="list"></div>
+          </div>
+
+          <!-- Step 2: Selected Player's Owned Balls View -->
+          <div id="admin-remove-balls-view" class="admin-remove-view hidden">
+            <div class="admin-remove-player-head">
+              <button id="admin-remove-back-btn" type="button" class="arcade-btn-sm admin-remove-back-btn">← 一覧に戻る</button>
+              <div class="admin-remove-target-meta">
+                <strong id="admin-remove-target-name" class="admin-remove-target-name">プレイヤー</strong>
+                <span id="admin-remove-target-summary" class="admin-remove-target-summary"></span>
+              </div>
+            </div>
+            <div id="admin-remove-balls-grid" class="owned-balls-row admin-remove-balls-grid"></div>
+
+            <!-- Inline Delete Count Selector -->
+            <div id="admin-remove-confirm-panel" class="admin-remove-confirm-panel hidden">
+              <div class="admin-remove-selected-info">
+                <span id="admin-remove-selected-name" class="admin-remove-selected-name"></span>
+                <span id="admin-remove-selected-owned" class="admin-remove-selected-owned"></span>
+              </div>
+              <div class="admin-remove-count-row">
+                <button id="admin-remove-dec-btn" type="button" class="arcade-btn-sm btn-gray" aria-label="個数を減らす">−</button>
+                <input
+                  id="admin-remove-count-input"
+                  type="number"
+                  min="1"
+                  max="9999"
+                  value="1"
+                  class="arcade-input admin-remove-count-input"
+                  aria-label="削除する個数"
+                />
+                <button id="admin-remove-inc-btn" type="button" class="arcade-btn-sm btn-gray" aria-label="個数を増やす">＋</button>
+                <button id="admin-remove-all-btn" type="button" class="arcade-btn-sm admin-remove-all-btn">全削除</button>
+              </div>
+              <div class="admin-remove-action-row">
+                <button id="admin-remove-cancel-btn" type="button" class="arcade-btn-sm btn-gray">キャンセル</button>
+                <button id="admin-remove-exec-btn" type="button" class="arcade-btn btn-red admin-remove-exec-btn">削除を実行する</button>
+              </div>
+            </div>
           </div>
         </div>
       </div>

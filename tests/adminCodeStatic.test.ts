@@ -37,6 +37,8 @@ test('verifyStaticAdminCode handles normalization, valid digests, and invalid in
   assert.equal(verifyStaticAdminCode('x'.repeat(65), sampleDigest), false);
 
   assert.equal(verifyStaticAdminCode('invalid-code', ADMIN_CODE_SHA256_HEX), false);
+  assert.equal(verifyStaticAdminCode('ty1111', ADMIN_CODE_SHA256_HEX), false);
+  assert.equal(verifyStaticAdminCode('admin1212', ADMIN_CODE_SHA256_HEX), true);
   assert.equal(verifyStaticAdminCode('', ADMIN_CODE_SHA256_HEX), false);
   assert.equal(normalizeAdminCodeInput('　ａｂｃ　'), 'abc');
 });
@@ -48,6 +50,7 @@ test('createStaticAdminWebKey and isStaticAdminWebKey bind to visitor presence I
 
   assert.equal(isStaticAdminWebKey(keyA, idA), true);
   assert.equal(isStaticAdminWebKey(keyA, idB), false);
-  assert.equal(isStaticAdminWebKey('static_admin_v1:bad:0000', idA), false);
+  assert.equal(isStaticAdminWebKey('static_admin_v2:bad:0000', idA), false);
+  assert.equal(isStaticAdminWebKey('static_admin_v1:0123456789abcdef01234567:0000', idA), false);
   assert.equal(isStaticAdminWebKey('', idA), false);
 });
