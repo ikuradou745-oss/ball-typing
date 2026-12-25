@@ -29,7 +29,7 @@
   </head>
   <body>
     <div id="screen-scale-viewport" class="screen-scale-viewport">
-      <div id="app-shell" class="app-shell" data-theme="christmas">
+      <div id="app-shell" class="app-shell" data-theme="classic">
         <!-- Christmas Event Background Layer (Hidden in classic theme) -->
         <div id="christmas-bg-layer" class="christmas-bg-layer" aria-hidden="true">
           <div class="christmas-snow-layer">
@@ -284,12 +284,14 @@
           </button>
         </nav>
 
-        <!-- Christmas Event Button -->
-        <div class="home-christmas-cta-wrap">
+        <!-- Christmas Event Button (Event Ended) -->
+        <div class="home-christmas-cta-wrap hidden" aria-hidden="true">
           <button
             id="open-christmas-event-btn"
             type="button"
             class="arcade-btn menu-btn-christmas"
+            tabindex="-1"
+            disabled
           >
             <span aria-hidden="true">🎄</span>
             <span>クリスマスイベント</span>
@@ -937,6 +939,15 @@
               ブースト
             </button>
             <button
+              id="shop-tab-crate"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              class="arcade-btn-sm shop-tab-btn"
+            >
+              クレート
+            </button>
+            <button
               id="shop-tab-ball"
               type="button"
               role="tab"
@@ -962,6 +973,10 @@
             <div id="shop-boost-grid" class="shop-items-grid"></div>
           </section>
 
+          <section id="shop-panel-crate" role="tabpanel" aria-label="クレートショップ" class="shop-panel hidden">
+            <div id="shop-crate-grid" class="shop-items-grid"></div>
+          </section>
+
           <section id="shop-panel-ball" role="tabpanel" aria-label="ボールショップ" class="shop-panel hidden">
             <div class="shop-coming-soon">
               <p class="shop-coming-soon-title">ボールショップは準備中です</p>
@@ -972,7 +987,7 @@
           <section id="shop-panel-item" role="tabpanel" aria-label="アイテムショップ" class="shop-panel hidden">
             <div class="shop-coming-soon">
               <p class="shop-coming-soon-title">アイテムショップは準備中です</p>
-              <p class="shop-coming-soon-desc">現在は「ブースト」タブからコインブーストを購入できます。</p>
+              <p class="shop-coming-soon-desc">現在は「ブースト」「クレート」タブから購入できます。</p>
             </div>
           </section>
         </div>
@@ -3568,6 +3583,10 @@
                 class="survey-textarea"
               ></textarea>
             </div>
+            <label class="news-storage-toggle" for="news-web-only-toggle">
+              <input id="news-web-only-toggle" type="checkbox" />
+              <span>Web保存のみ（Firebaseを節約・このブラウザのみに保存）</span>
+            </label>
             <p id="news-composer-feedback" class="survey-feedback hidden" role="status" aria-live="polite"></p>
             <div class="news-composer-actions">
               <button id="news-post-btn" type="submit" class="arcade-btn btn-green news-post-btn">

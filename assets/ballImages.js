@@ -964,6 +964,125 @@ function createFrostDjBallSvg() {
   `.trim();
 }
 
+function createRadioFanbotBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg fanbot-ball-svg" aria-hidden="true">
+      <defs>
+        <radialGradient id="radioFanbotGrad" cx="38%" cy="30%" r="70%">
+          <stop offset="0%" stop-color="#e0f2fe" />
+          <stop offset="48%" stop-color="#38bdf8" />
+          <stop offset="100%" stop-color="#1e3a8a" />
+        </radialGradient>
+      </defs>
+      <!-- Antenna -->
+      <line x1="38" y1="14" x2="48" y2="4" stroke="#0f172a" stroke-width="4.4" stroke-linecap="round" />
+      <line x1="38" y1="14" x2="48" y2="4" stroke="#facc15" stroke-width="2" stroke-linecap="round" />
+      <circle cx="49" cy="4" r="3.4" fill="#ef4444" stroke="#0f172a" stroke-width="2" />
+      <!-- Signal waves -->
+      <path d="M54 9 A8 8 0 0 1 56 18" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round" />
+      <!-- Main body -->
+      <circle cx="32" cy="34" r="22" fill="url(#radioFanbotGrad)" stroke="#000000" stroke-width="3.6" />
+      <!-- Robot ear knobs -->
+      <rect x="6" y="29" width="6" height="11" rx="2.5" fill="#475569" stroke="#000000" stroke-width="2.2" />
+      <rect x="52" y="29" width="6" height="11" rx="2.5" fill="#475569" stroke="#000000" stroke-width="2.2" />
+      <!-- Visor eyes -->
+      <rect x="16" y="24" width="32" height="12" rx="4" fill="#0f172a" stroke="#000000" stroke-width="2.2" />
+      <circle cx="24.5" cy="30" r="3.4" fill="#38bdf8" />
+      <circle cx="39.5" cy="30" r="3.4" fill="#38bdf8" />
+      <circle cx="25.5" cy="29" r="1.1" fill="#ffffff" />
+      <circle cx="40.5" cy="29" r="1.1" fill="#ffffff" />
+      <!-- Speaker grille mouth -->
+      <rect x="20" y="40" width="24" height="9" rx="3" fill="#1e293b" stroke="#000000" stroke-width="2" />
+      <line x1="25" y1="42" x2="25" y2="47" stroke="#facc15" stroke-width="2" stroke-linecap="round" />
+      <line x1="30" y1="42" x2="30" y2="47" stroke="#facc15" stroke-width="2" stroke-linecap="round" />
+      <line x1="34" y1="42" x2="34" y2="47" stroke="#facc15" stroke-width="2" stroke-linecap="round" />
+      <line x1="39" y1="42" x2="39" y2="47" stroke="#facc15" stroke-width="2" stroke-linecap="round" />
+    </svg>
+  `.trim();
+}
+
+function createAnnouncerFanbotBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg fanbot-ball-svg" aria-hidden="true">
+      <defs>
+        <radialGradient id="announcerFanbotGrad" cx="38%" cy="30%" r="70%">
+          <stop offset="0%" stop-color="#fef9c3" />
+          <stop offset="48%" stop-color="#f59e0b" />
+          <stop offset="100%" stop-color="#7c2d12" />
+        </radialGradient>
+      </defs>
+      <!-- Dual broadcast waves -->
+      <path d="M6 19 A28 28 0 0 0 6 45" fill="none" stroke="#facc15" stroke-width="2.4" stroke-linecap="round" />
+      <path d="M58 19 A28 28 0 0 1 58 45" fill="none" stroke="#facc15" stroke-width="2.4" stroke-linecap="round" />
+      <!-- Top crown antenna -->
+      <polygon points="24,14 27,5 32,11 37,5 40,14" fill="#facc15" stroke="#000000" stroke-width="2.2" stroke-linejoin="round" />
+      <!-- Main body -->
+      <circle cx="32" cy="34" r="21.5" fill="url(#announcerFanbotGrad)" stroke="#000000" stroke-width="3.6" />
+      <!-- Broadcast headset -->
+      <path d="M11 32 A21 21 0 0 1 53 32" fill="none" stroke="#1e293b" stroke-width="4.4" stroke-linecap="round" />
+      <rect x="6" y="27" width="8" height="14" rx="3.5" fill="#1e293b" stroke="#000000" stroke-width="2.2" />
+      <rect x="50" y="27" width="8" height="14" rx="3.5" fill="#1e293b" stroke="#000000" stroke-width="2.2" />
+      <!-- Visor -->
+      <rect x="16" y="24" width="32" height="12.5" rx="4.5" fill="#09090b" stroke="#000000" stroke-width="2.2" />
+      <rect x="20" y="28" width="8" height="4.5" rx="1.5" fill="#fde047" />
+      <rect x="36" y="28" width="8" height="4.5" rx="1.5" fill="#fde047" />
+      <!-- Boom microphone -->
+      <path d="M50 38 Q46 47 36 46" fill="none" stroke="#0f172a" stroke-width="3.4" stroke-linecap="round" />
+      <circle cx="34" cy="46" r="4.2" fill="#ef4444" stroke="#000000" stroke-width="2" />
+      <circle cx="33" cy="45" r="1.2" fill="#fecaca" />
+    </svg>
+  `.trim();
+}
+
+function createDjFanbotBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg fanbot-ball-svg" aria-hidden="true">
+      <defs>
+        <radialGradient id="djFanbotGrad" cx="38%" cy="30%" r="70%">
+          <stop offset="0%" stop-color="#f5d0fe" />
+          <stop offset="40%" stop-color="#a855f7" />
+          <stop offset="76%" stop-color="#2563eb" />
+          <stop offset="100%" stop-color="#09090b" />
+        </radialGradient>
+        <linearGradient id="djFanbotNeon" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#22d3ee" />
+          <stop offset="50%" stop-color="#f472b6" />
+          <stop offset="100%" stop-color="#facc15" />
+        </linearGradient>
+      </defs>
+      <!-- Neon beat arcs -->
+      <path d="M5 17 A30 30 0 0 0 5 47" fill="none" stroke="#22d3ee" stroke-width="2.6" stroke-linecap="round" />
+      <path d="M59 17 A30 30 0 0 1 59 47" fill="none" stroke="#f472b6" stroke-width="2.6" stroke-linecap="round" />
+      <!-- Dual antennae -->
+      <line x1="22" y1="14" x2="16" y2="5" stroke="#000000" stroke-width="4" stroke-linecap="round" />
+      <circle cx="15" cy="5" r="3" fill="#22d3ee" stroke="#000000" stroke-width="1.8" />
+      <line x1="42" y1="14" x2="48" y2="5" stroke="#000000" stroke-width="4" stroke-linecap="round" />
+      <circle cx="49" cy="5" r="3" fill="#f472b6" stroke="#000000" stroke-width="1.8" />
+      <!-- Main body -->
+      <circle cx="32" cy="34" r="21.5" fill="url(#djFanbotGrad)" stroke="#000000" stroke-width="3.6" />
+      <!-- Oversized DJ headphones -->
+      <path d="M11 31 A21 21 0 0 1 53 31" fill="none" stroke="#09090b" stroke-width="5.6" stroke-linecap="round" />
+      <path d="M13 29 A19 19 0 0 1 51 29" fill="none" stroke="url(#djFanbotNeon)" stroke-width="2.2" stroke-linecap="round" />
+      <rect x="4" y="25" width="9.5" height="17" rx="4.2" fill="#09090b" stroke="#000000" stroke-width="2.4" />
+      <rect x="6.5" y="28.5" width="4.4" height="10" rx="2" fill="#22d3ee" />
+      <rect x="50.5" y="25" width="9.5" height="17" rx="4.2" fill="#09090b" stroke="#000000" stroke-width="2.4" />
+      <rect x="53.1" y="28.5" width="4.4" height="10" rx="2" fill="#f472b6" />
+      <!-- LED equalizer visor -->
+      <rect x="16" y="24" width="32" height="13" rx="4.5" fill="#09090b" stroke="url(#djFanbotNeon)" stroke-width="2.2" />
+      <rect x="19.5" y="30" width="3.2" height="5" rx="1" fill="#22d3ee" />
+      <rect x="24.5" y="26.8" width="3.2" height="8.2" rx="1" fill="#f472b6" />
+      <rect x="29.5" y="26" width="3.2" height="9" rx="1" fill="#facc15" />
+      <rect x="34.5" y="27.4" width="3.2" height="7.6" rx="1" fill="#4ade80" />
+      <rect x="39.5" y="29.5" width="3.2" height="5.5" rx="1" fill="#22d3ee" />
+      <!-- Robotic equalizer smile -->
+      <path d="M22 43 Q32 49 42 43" fill="none" stroke="url(#djFanbotNeon)" stroke-width="3" stroke-linecap="round" />
+      <!-- Turntable base -->
+      <ellipse cx="32" cy="56" rx="21" ry="4.6" fill="#09090b" stroke="#000000" stroke-width="2.4" />
+      <ellipse cx="32" cy="55.6" rx="14" ry="2.4" fill="none" stroke="#22d3ee" stroke-width="1.4" stroke-dasharray="5 3" />
+    </svg>
+  `.trim();
+}
+
 export const BALL_CATALOG = {
   sponge_ball: {
     id: 'sponge_ball',
@@ -1683,6 +1802,53 @@ export const BALL_CATALOG = {
     ability: '先頭にいる時、5ターン周期でDJブーストを発動する。1ターン目：味方全体のダメージを1.05倍にする（重ねがけ可・最大1.25倍まで）。2ターン目：衝撃波で敵の攻撃力を75%にする（重ねがけ可・以降-5%ずつ最低50%まで）。3ターン目：先頭の次の味方の最大HPを3%増やす。4・5ターン目：ブースト休み。また先頭以外の時、6ターンに一度、先頭の味方の攻撃力を2ターンの間1.5倍にする。',
     svg: createDjBallSvg(),
   },
+  radio_fanbot_ball: {
+    id: 'radio_fanbot_ball',
+    name: 'ラジオファンボットボール',
+    rarity: 'super_rare',
+    level: 1,
+    hp: 20,
+    atk: 1,
+    attributes: ['ファンボット', '常時 味方攻×1.2'],
+    piercing: false,
+    isPhysical: false,
+    excludeFromVs: true,
+    abilityTitle: '特殊能力（スーパーレア・ファンボット）',
+    ability: '生きている間（先頭でも控えでも）、チームにいるだけで味方全員の攻撃力を1.2倍にする。',
+    svg: createRadioFanbotBallSvg(),
+  },
+  announcer_fanbot_ball: {
+    id: 'announcer_fanbot_ball',
+    name: 'アナウンサーファンボットボール',
+    rarity: 'legend',
+    level: 1,
+    hp: 25,
+    atk: 1.5,
+    attributes: ['ファンボット', '常時 味方攻×1.15', '常時 最大HP×1.15'],
+    piercing: false,
+    isPhysical: false,
+    excludeFromVs: true,
+    abilityTitle: '特殊能力（レジェンド・ファンボット）',
+    ability: '生きている間（先頭でも控えでも）、チームにいるだけで味方全員の攻撃力を1.15倍・最大HPを1.15倍にする。',
+    svg: createAnnouncerFanbotBallSvg(),
+  },
+  dj_fanbot_ball: {
+    id: 'dj_fanbot_ball',
+    name: 'DJファンボットボール',
+    rarity: 'unique',
+    displaySlotRarity: 'legend',
+    level: 1,
+    hp: 40,
+    atk: 2,
+    sizeScale: 1.12,
+    attributes: ['ファンボット', '常時 攻＆HP×1.4', '4T毎 味方攻×1.8'],
+    piercing: false,
+    isPhysical: false,
+    excludeFromVs: true,
+    abilityTitle: '特殊能力（ユニーク・ファンボット）',
+    ability: '生きている間（先頭でも控えでも）、チームにいるだけで味方全員の最大HPと攻撃力を1.4倍にする。さらに先頭・控えを問わず4ターンに一度、味方全員の攻撃力を1.8倍にする。',
+    svg: createDjFanbotBallSvg(),
+  },
   glitch_ball: {
     id: 'glitch_ball',
     name: 'グリッチボール',
@@ -2015,6 +2181,26 @@ const CRATE_SVGS = Object.freeze({
       <polygon points="18,14 23,3 28,14" fill="#EF4444" stroke="#000000" stroke-width="2" stroke-linejoin="round" />
       <polygon points="36,14 41,3 46,14" fill="#2563EB" stroke="#000000" stroke-width="2" stroke-linejoin="round" />
       <circle cx="32" cy="14" r="3.6" fill="#EC4899" stroke="#FFFFFF" stroke-width="1.6" />
+    </svg>
+  `.trim(),
+  fanbot_crate: `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="fanbotCrateBg" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#0EA5E9" />
+          <stop offset="50%" stop-color="#6366F1" />
+          <stop offset="100%" stop-color="#A855F7" />
+        </linearGradient>
+      </defs>
+      <line x1="32" y1="14" x2="32" y2="5" stroke="#000000" stroke-width="4" stroke-linecap="round" />
+      <circle cx="32" cy="5" r="3.2" fill="#FACC15" stroke="#000000" stroke-width="1.8" />
+      <rect x="10" y="20" width="44" height="36" rx="5" fill="url(#fanbotCrateBg)" stroke="#000000" stroke-width="3.2" />
+      <rect x="7" y="14" width="50" height="10" rx="4" fill="#1E293B" stroke="#000000" stroke-width="3" />
+      <rect x="27" y="14" width="10" height="42" fill="#FACC15" stroke="#000000" stroke-width="2" />
+      <rect x="10" y="34" width="44" height="9" fill="#22D3EE" stroke="#000000" stroke-width="2" />
+      <rect x="20" y="28" width="24" height="16" rx="4" fill="#09090B" stroke="#F472B6" stroke-width="2" />
+      <circle cx="27" cy="36" r="2.8" fill="#22D3EE" />
+      <circle cx="37" cy="36" r="2.8" fill="#F472B6" />
     </svg>
   `.trim(),
 });

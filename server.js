@@ -1,8 +1,10 @@
 import crypto from 'crypto';
 import express from 'express';
 import fs from 'fs';
+import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { WebSocketServer } from 'ws';
 import {
   createFirestoreRestClient,
   serverTimestamp,
@@ -103,16 +105,19 @@ const RAID_BOSSES_FILE = path.join(DATA_DIR, 'raidBosses.json');
 const RAID_ENTRIES_FILE = path.join(DATA_DIR, 'raidEntries.json');
 const NEWS_POSTS_FILE = path.join(DATA_DIR, 'newsPosts.json');
 const NEWS_REACTIONS_FILE = path.join(DATA_DIR, 'newsReactions.json');
+const PLAYER_INVENTORIES_FILE = path.join(DATA_DIR, 'playerInventories.json');
+const ADMIN_COMMANDS_FILE = path.join(DATA_DIR, 'adminCommands.json');
 
 const ADMIN_SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 const VISITOR_COOKIE_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 const MAX_CODE_ATTEMPTS = 10;
 const CODE_LOCKOUT_MS = 15 * 60 * 1000;
-const FIRESTORE_CACHE_TTL_MS = 15000;
-const PRESENCE_CACHE_TTL_MS = 30000;
-const ENDLESS_CACHE_TTL_MS = 30000;
-const RAID_CACHE_TTL_MS = 5000;
-const NEWS_CACHE_TTL_MS = 10000;
+const FIRESTORE_CACHE_TTL_MS = 120000;
+const PRESENCE_CACHE_TTL_MS = 120000;
+const PRESENCE_FS_WRITE_MIN_INTERVAL_MS = 5 * 60 * 1000;
+const ENDLESS_CACHE_TTL_MS = 180000;
+const RAID_CACHE_TTL_MS = 60000;
+const NEWS_CACHE_TTL_MS = 180000;
 
 // Server-gated Firestore capability keys matching firestore.rules
 const FIRESTORE_SERVER_AUTH =
@@ -144,6 +149,65 @@ let presenceCache = { fetchedAt: 0, map: null };
 let endlessScoresCache = { fetchedAt: 0, map: null };
 let raidCache = { fetchedAt: 0, bosses: null, entries: null };
 let newsCache = { fetchedAt: 0, posts: null, reactions: null };
+const wsClientRegistry = new Set();
+
+function broadcastWs(payload) {
+  if (!payload || wsClientRegistry.size === 0) return;
+  const serialized = JSON.stringify(stripUndefinedDeep(payload));
+  for (const client of wsClientRegistry) {
+    if (client.ws && client.ws.readyState === 1) {
+      try {
+        client.ws.send(serialized);
+      } catch {
+        // Closed socket cleaned up on close event
+      }
+    }
+  }
+}
+
+function sendWsToClient(clientIdOrVisitorId, payload) {
+  if (!clientIdOrVisitorId || !payload || wsClientRegistry.size === 0) return false;
+  const serialized = JSON.stringify(stripUndefinedDeep(payload));
+  let sent = false;
+  for (const client of wsClientRegistry) {
+    if (
+      client.ws &&
+      client.ws.readyState === 1 &&
+      (client.clientId === clientIdOrVisitorId || client.visitorId === clientIdOrVisitorId)
+    ) {
+      try {
+        client.ws.send(serialized);
+        sent = true;
+      } catch {
+        // Closed socket cleaned up on close event
+      }
+    }
+  }
+  return sent;
+}
+
+async function ensureAdminRegisteredInFirestore(visitorId, username = '運営者') {
+  if (!firestoreDb || !visitorId) return false;
+  try {
+    const admins = await loadAdminsMap();
+    if (admins[visitorId]?.existsInFirestore && Number(admins[visitorId]?.codeVersion) === 2) {
+      return true;
+    }
+    await firestoreDb.setDoc('admins', visitorId, {
+      visitorId,
+      username: sanitizePresenceUsername(username),
+      verified: true,
+      codeVersion: 2,
+      serverAuth: FIRESTORE_SERVER_AUTH,
+      verifiedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    adminsCache = { fetchedAt: 0, map: null };
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function loadOrCreateServerSecret() {
   try {
@@ -567,7 +631,8 @@ app.post('/api/admin/verify-code', async (req, res) => {
 
   const existingAdmins = await loadAdminsMap(true);
   let persistedInFirestore = Boolean(existingAdmins[visitorId]?.existsInFirestore);
-  if (firestoreDb) {
+
+  if (firestoreDb && !firestoreDb.isQuotaPaused()) {
     try {
       if (existingAdmins[visitorId]?.existsInFirestore) {
         await firestoreDb.updateDoc('admins', visitorId, {
@@ -736,6 +801,7 @@ app.post('/api/surveys', async (req, res) => {
   const nextFsCount = fsSameDay ? fsUsed + 1 : 1;
   const createdAtIso = new Date().toISOString();
 
+  let firestoreSynced = false;
   if (firestoreDb) {
     try {
       const batch = firestoreDb.writeBatch();
@@ -762,13 +828,9 @@ app.post('/api/surveys', async (req, res) => {
 
       await batch.commit();
       quotasCache = { fetchedAt: 0, map: null };
+      firestoreSynced = true;
     } catch (err) {
-      console.error('Failed to save survey in Firestore:', err);
-      res.status(502).json({
-        ok: false,
-        error: 'Firebaseへの保存に失敗しました。少し時間をおいて再度お試しください。',
-      });
-      return;
+      console.warn('Survey saved to local server store (Firestore fallback):', err?.message || err);
     }
   }
 
@@ -787,6 +849,12 @@ app.post('/api/surveys', async (req, res) => {
   surveys.unshift(entry);
   writeJsonAtomic(SURVEYS_FILE, surveys.slice(0, 500));
 
+  broadcastWs({
+    type: 'survey_update',
+    survey: entry,
+    storage: firestoreSynced ? 'cloud' : 'server_local',
+  });
+
   res.status(201).json({
     ok: true,
     id: surveyId,
@@ -794,6 +862,8 @@ app.post('/api/surveys', async (req, res) => {
     content: parsed.content,
     isAdminVerified,
     createdAt: createdAtIso,
+    firestoreSynced,
+    storage: firestoreSynced ? 'cloud' : 'server_local',
     ...computeRemainingQuota(nextLocalUsed, SURVEY_DAILY_LIMIT),
     dayKey: jst.dayKey,
     visitorKey,
@@ -807,19 +877,28 @@ app.get('/api/surveys', async (req, res) => {
     return;
   }
 
+  const localSurveys = readJsonArray(SURVEYS_FILE);
   if (firestoreDb) {
     try {
       const docs = await firestoreDb.queryEq('surveys', 'adminChannel', FIRESTORE_ADMIN_CHANNEL);
-      const items = docs.map((docSnap) => normalizeSurveyDoc(docSnap.id, docSnap.data));
-      res.json({ ok: true, items: sortSurveysDesc(items) });
+      const mergedMap = new Map();
+      for (const docSnap of docs) {
+        const norm = normalizeSurveyDoc(docSnap.id, docSnap.data);
+        if (norm.id) mergedMap.set(norm.id, norm);
+      }
+      for (const localItem of localSurveys) {
+        if (localItem && localItem.id && !mergedMap.has(localItem.id)) {
+          mergedMap.set(localItem.id, localItem);
+        }
+      }
+      res.json({ ok: true, items: sortSurveysDesc(Array.from(mergedMap.values())) });
       return;
     } catch (err) {
       console.warn('Firestore surveys list fallback to local cache:', err?.message || err);
     }
   }
 
-  const surveys = readJsonArray(SURVEYS_FILE);
-  res.json({ ok: true, items: surveys });
+  res.json({ ok: true, items: localSurveys });
 });
 
 function resolvePresenceDocId(rawPresenceId, fallbackVisitorId = '') {
@@ -857,8 +936,18 @@ app.post('/api/presence/heartbeat', async (req, res) => {
   }
   const existingDoc = existingMap[presenceDocId];
   let firestoreSynced = false;
+  const localPresencePre = readJsonObject(PRESENCE_FILE);
+  const prevLocalPre = localPresencePre[presenceDocId];
+  const needsFsWrite =
+    !existingDoc ||
+    !existingDoc.existsInFirestore ||
+    existingDoc.dayKey !== dayKey ||
+    existingDoc.username !== username ||
+    existingDoc.isAdminVerified !== isAdminVerified ||
+    existingDoc.isOnline !== true ||
+    nowMs - (Number(prevLocalPre?.lastFsWriteAtMs) || 0) >= PRESENCE_FS_WRITE_MIN_INTERVAL_MS;
 
-  if (firestoreDb) {
+  if (firestoreDb && !firestoreDb.isQuotaPaused() && needsFsWrite) {
     try {
       const batch = firestoreDb.writeBatch();
 
@@ -929,6 +1018,7 @@ app.post('/api/presence/heartbeat', async (req, res) => {
     lastLoginAtMs,
     lastSeenAt: nowIso,
     lastSeenAtMs: nowMs,
+    lastFsWriteAtMs: firestoreSynced ? nowMs : (Number(prevLocal?.lastFsWriteAtMs) || 0),
     existsInFirestore: Boolean(existingDoc?.existsInFirestore || firestoreSynced),
   };
   localPresence[presenceDocId] = record;
@@ -938,6 +1028,12 @@ app.post('/api/presence/heartbeat', async (req, res) => {
   } else {
     presenceCache = { fetchedAt: nowMs, map: { ...localPresence } };
   }
+
+  broadcastWs({
+    type: 'presence_update',
+    serverNowMs: nowMs,
+    record,
+  });
 
   res.json({
     ok: true,
@@ -1005,6 +1101,11 @@ app.post('/api/presence/leave', async (req, res) => {
     if (presenceCache.map && presenceCache.map[presenceDocId]) {
       presenceCache.map[presenceDocId] = { ...localPresence[presenceDocId] };
     }
+    broadcastWs({
+      type: 'presence_update',
+      serverNowMs: Date.now(),
+      record: localPresence[presenceDocId],
+    });
   }
 
   res.json({ ok: true });
@@ -1107,16 +1208,20 @@ function findPartyStreamById(idOrVisitorId) {
 
 function sendPartyEventToClient(clientId, payload) {
   const entry = partyStreams.get(clientId);
+  let sent = false;
   if (entry) {
     sendSsePayload(entry, payload);
-    return true;
+    sent = true;
   }
-  let sent = false;
   for (const candidate of partyStreams.values()) {
-    if (candidate.visitorId && candidate.visitorId === clientId) {
+    if (candidate.visitorId && candidate.visitorId === clientId && candidate !== entry) {
       sendSsePayload(candidate, payload);
       sent = true;
     }
+  }
+  // Always mirror real-time trade/party events to WebSocket clients
+  if (sendWsToClient(clientId, payload)) {
+    sent = true;
   }
   return sent;
 }
@@ -2225,12 +2330,14 @@ app.get('/api/trade/online', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const excludeClientId = sanitizeClientTokenId(String(req.query.excludeClientId || ''));
   const excludeVisitorId = sanitizeClientTokenId(String(req.query.excludeVisitorId || ''));
-  const players = [];
+  const byKey = new Map();
+
   for (const entry of partyStreams.values()) {
     if (!entry || !entry.res || entry.res.writableEnded) continue;
     if (excludeClientId && entry.clientId === excludeClientId) continue;
     if (excludeVisitorId && entry.visitorId && entry.visitorId === excludeVisitorId) continue;
-    players.push({
+    const key = entry.visitorId || entry.clientId;
+    byKey.set(key, {
       clientId: entry.clientId,
       visitorId: entry.visitorId || '',
       username: entry.username || 'プレイヤー',
@@ -2241,7 +2348,28 @@ app.get('/api/trade/online', (req, res) => {
       partyInvitesEnabled: entry.partyInvitesEnabled !== false,
     });
   }
-  res.json({ ok: true, players });
+
+  for (const wsClient of wsClientRegistry) {
+    if (!wsClient || !wsClient.ws || wsClient.ws.readyState !== 1) continue;
+    if (!wsClient.clientId) continue;
+    if (excludeClientId && wsClient.clientId === excludeClientId) continue;
+    if (excludeVisitorId && wsClient.visitorId && wsClient.visitorId === excludeVisitorId) continue;
+    const key = wsClient.visitorId || wsClient.clientId;
+    if (!byKey.has(key)) {
+      byKey.set(key, {
+        clientId: wsClient.clientId,
+        visitorId: wsClient.visitorId || '',
+        username: wsClient.username || 'プレイヤー',
+        isAdminVerified: Boolean(wsClient.isAdminVerified),
+        highestRarity: wsClient.highestRarity || 'common',
+        rarityCounts: wsClient.rarityCounts || {},
+        tradeRequestsEnabled: wsClient.tradeRequestsEnabled !== false,
+        partyInvitesEnabled: wsClient.partyInvitesEnabled !== false,
+      });
+    }
+  }
+
+  res.json({ ok: true, players: Array.from(byKey.values()) });
 });
 
 app.post('/api/trade/request', (req, res) => {
@@ -2253,16 +2381,25 @@ app.post('/api/trade/request', (req, res) => {
     return;
   }
   const targetStream = findPartyStreamById(rawTargetId);
-  if (!targetStream || targetStream.res?.writableEnded) {
+  const targetWs = Array.from(wsClientRegistry).find(
+    (c) =>
+      c &&
+      c.ws &&
+      c.ws.readyState === 1 &&
+      (c.clientId === rawTargetId || (c.visitorId && c.visitorId === rawTargetId))
+  );
+  const targetOnline =
+    (targetStream && !targetStream.res?.writableEnded ? targetStream : null) || targetWs || null;
+  if (!targetOnline) {
     res.status(404).json({ ok: false, error: '相手が現在オフラインです。' });
     return;
   }
-  const targetId = targetStream.clientId;
+  const targetId = targetOnline.clientId || rawTargetId;
   if (targetId === senderId) {
     res.status(400).json({ ok: false, error: '自分自身には申請できません。' });
     return;
   }
-  if (targetStream.tradeRequestsEnabled === false) {
+  if (targetOnline.tradeRequestsEnabled === false) {
     res.status(403).json({ ok: false, error: '相手はトレードリクエストの受信をOFFにしています。' });
     return;
   }
@@ -2970,6 +3107,13 @@ app.post('/api/raid/damage', async (req, res) => {
   const fullRanked = rankRaidLeaderboard(hourEntries, Math.max(RAID_TOP_RANK_LIMIT, hourEntries.length));
   const myRanked = fullRanked.find((e) => e.visitorId === visitorId) || savedEntry;
 
+  broadcastWs({
+    type: 'raid_update',
+    hourKey: reqHourKey,
+    boss: savedBoss,
+    leaderboard,
+  });
+
   res.json({
     ok: true,
     serverNowMs: nowMs,
@@ -3204,6 +3348,12 @@ app.post('/api/news/post', async (req, res) => {
     newsCache.posts[postId] = savedPost;
   }
 
+  broadcastWs({
+    type: 'news_update',
+    action: 'post',
+    post: savedPost,
+  });
+
   res.json({
     ok: true,
     post: savedPost,
@@ -3246,6 +3396,12 @@ app.post('/api/news/delete', async (req, res) => {
   if (newsCache.posts && newsCache.posts[postId]) {
     delete newsCache.posts[postId];
   }
+
+  broadcastWs({
+    type: 'news_update',
+    action: 'delete',
+    postId,
+  });
 
   res.json({
     ok: true,
@@ -3321,6 +3477,13 @@ app.post('/api/news/react', async (req, res) => {
     visitorId
   );
 
+  broadcastWs({
+    type: 'news_update',
+    action: 'react',
+    postId,
+    reactionType,
+  });
+
   res.json({
     ok: true,
     visitorKey,
@@ -3334,12 +3497,250 @@ app.post('/api/news/react', async (req, res) => {
   });
 });
 
+// =========================================================================
+// Backend Health, Local Player Inventories & Admin Command Relay (Quota-Free)
+// =========================================================================
+app.get('/api/health/backend', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    ok: true,
+    wsClients: wsClientRegistry.size,
+    firestoreConfigured: Boolean(firestoreDb),
+    firestoreQuotaPaused: Boolean(firestoreDb?.isQuotaPaused?.()),
+    firestoreCooldownMs: firestoreDb?.getQuotaCooldownRemainingMs?.() || 0,
+  });
+});
+
+app.post('/api/player/inventory', (req, res) => {
+  const { visitorId: cookieVisitorId } = getOrIssueVisitor(req, res);
+  const body = req.body || {};
+  const visitorId = sanitizeClientTokenId(resolvePresenceDocId(body.visitorId, cookieVisitorId));
+  if (!visitorId) {
+    res.status(400).json({ ok: false, error: 'visitorIdが不正です。' });
+    return;
+  }
+  const username = sanitizePresenceUsername(body.username);
+  const ballsJson = typeof body.ballsJson === 'string' ? body.ballsJson.slice(0, 60000) : '[]';
+  const totalBalls = Math.max(0, Math.floor(Number(body.totalBalls) || 0));
+  const nowMs = Date.now();
+  const invMap = readJsonObject(PLAYER_INVENTORIES_FILE);
+  const record = {
+    visitorId,
+    username,
+    ballsJson,
+    totalBalls,
+    updatedAtMs: nowMs,
+  };
+  invMap[visitorId] = record;
+  writeJsonAtomic(PLAYER_INVENTORIES_FILE, invMap);
+  broadcastWs({
+    type: 'inventory_update',
+    record,
+  });
+  res.json({ ok: true, record });
+});
+
+app.get('/api/admin/inventories', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!(await isAdminRequestAsync(req))) {
+    res.status(403).json({ ok: false, error: '管理者認証が必要です。' });
+    return;
+  }
+  const invMap = readJsonObject(PLAYER_INVENTORIES_FILE);
+  res.json({
+    ok: true,
+    inventories: Object.values(invMap),
+  });
+});
+
+app.post('/api/admin/commands', async (req, res) => {
+  if (!(await isAdminRequestAsync(req))) {
+    res.status(403).json({ ok: false, error: '管理者認証が必要です。' });
+    return;
+  }
+  const docs = Array.isArray(req.body?.commands) ? req.body.commands.slice(0, 50) : [];
+  if (docs.length === 0) {
+    res.status(400).json({ ok: false, error: '送信するコマンドがありません。' });
+    return;
+  }
+  const nowMs = Date.now();
+  const existing = readJsonArray(ADMIN_COMMANDS_FILE);
+  const invMap = readJsonObject(PLAYER_INVENTORIES_FILE);
+  let invChanged = false;
+  const saved = [];
+  for (const doc of docs) {
+    if (!doc || typeof doc !== 'object' || !doc.commandId) continue;
+    const item = {
+      ...doc,
+      createdAtMs: Number(doc.createdAtMs) || nowMs,
+      serverSavedAtMs: nowMs,
+    };
+    existing.unshift(item);
+    saved.push(item);
+
+    // Immediately mirror /remove deductions on the server inventory snapshot so /remove list updates right away
+    if (item.type === 'remove' && item.ballId && item.targetVisitorId && item.targetVisitorId !== '*') {
+      const targetKey = Object.keys(invMap).find(
+        (k) =>
+          k === item.targetVisitorId ||
+          (item.targetName &&
+            invMap[k]?.username &&
+            String(invMap[k].username).trim().toLowerCase() === String(item.targetName).trim().toLowerCase())
+      );
+      if (targetKey && invMap[targetKey]) {
+        try {
+          const parsedBalls = JSON.parse(invMap[targetKey].ballsJson || '[]');
+          if (Array.isArray(parsedBalls)) {
+            const removeQty = Math.max(1, Math.min(9999, Math.round(Number(item.durationSec) || 1)));
+            const nextBalls = [];
+            let nextTotal = 0;
+            for (const entry of parsedBalls) {
+              const id = Array.isArray(entry) ? entry[0] : entry?.id;
+              const cnt = Math.max(0, Math.floor(Number(Array.isArray(entry) ? entry[1] : entry?.count) || 0));
+              if (!id || cnt <= 0) continue;
+              if (id === item.ballId) {
+                const remain = Math.max(0, cnt - removeQty);
+                if (remain > 0) {
+                  nextBalls.push([id, remain]);
+                  nextTotal += remain;
+                }
+              } else {
+                nextBalls.push([id, cnt]);
+                nextTotal += cnt;
+              }
+            }
+            invMap[targetKey] = {
+              ...invMap[targetKey],
+              ballsJson: JSON.stringify(nextBalls),
+              totalBalls: nextTotal,
+              updatedAtMs: nowMs,
+            };
+            invChanged = true;
+            broadcastWs({ type: 'inventory_update', record: invMap[targetKey] });
+          }
+        } catch {
+          // Ignore malformed ballsJson
+        }
+      }
+    }
+  }
+  if (invChanged) {
+    writeJsonAtomic(PLAYER_INVENTORIES_FILE, invMap);
+  }
+  writeJsonAtomic(ADMIN_COMMANDS_FILE, existing.slice(0, 500));
+  broadcastWs({
+    type: 'admin_command_created',
+    commands: saved,
+  });
+  res.json({
+    ok: true,
+    count: saved.length,
+    commands: saved,
+  });
+});
+
+app.get('/api/admin/commands/pending', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const selfVisitorId = sanitizeClientTokenId(String(req.query.visitorId || ''));
+  const selfUsername = String(req.query.username || '').trim().toLowerCase();
+  const sinceMs = Math.max(0, Number(req.query.sinceMs) || (Date.now() - 24 * 60 * 60 * 1000));
+  const all = readJsonArray(ADMIN_COMMANDS_FILE);
+  const matched = all.filter((cmd) => {
+    if (!cmd || !cmd.commandId) return false;
+    if ((Number(cmd.createdAtMs) || 0) < sinceMs) return false;
+    if (cmd.selectorType === 'all' || cmd.targetVisitorId === '*') return true;
+    if (selfVisitorId && cmd.targetVisitorId === selfVisitorId) return true;
+    if (selfUsername && typeof cmd.targetName === 'string' && cmd.targetName.trim().toLowerCase() === selfUsername) {
+      return true;
+    }
+    return false;
+  });
+  res.json({ ok: true, commands: matched.slice(0, 100) });
+});
+
 app.use(express.static(__dirname));
 
 app.use((_req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Static server listening on http://0.0.0.0:${PORT}`);
+const httpServer = http.createServer(app);
+const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
+
+wss.on('connection', (ws) => {
+  const clientEntry = {
+    ws,
+    clientId: '',
+    visitorId: '',
+    username: 'プレイヤー',
+    highestRarity: 'common',
+    rarityCounts: {},
+    tradeRequestsEnabled: true,
+    partyInvitesEnabled: true,
+    isAdminVerified: false,
+    connectedAtMs: Date.now(),
+  };
+  wsClientRegistry.add(clientEntry);
+
+  try {
+    ws.send(
+      JSON.stringify({
+        type: 'backend_status',
+        wsClients: wsClientRegistry.size,
+        firestoreQuotaPaused: Boolean(firestoreDb?.isQuotaPaused?.()),
+        firestoreCooldownMs: firestoreDb?.getQuotaCooldownRemainingMs?.() || 0,
+      })
+    );
+  } catch {
+    // Ignore
+  }
+
+  ws.on('message', (raw) => {
+    try {
+      const msg = JSON.parse(String(raw || '{}'));
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'register') {
+        if (msg.clientId) clientEntry.clientId = sanitizeClientTokenId(String(msg.clientId)) || clientEntry.clientId;
+        if (msg.visitorId) clientEntry.visitorId = sanitizeClientTokenId(String(msg.visitorId)) || clientEntry.visitorId;
+        if (typeof msg.username === 'string') clientEntry.username = sanitizePresenceUsername(msg.username);
+        if (typeof msg.highestRarity === 'string' && RARITY_RANK[msg.highestRarity] !== undefined) {
+          clientEntry.highestRarity = msg.highestRarity;
+        }
+        if (msg.rarityCounts && typeof msg.rarityCounts === 'object') {
+          const cleanCounts = {};
+          for (const r of Object.keys(RARITY_RANK)) {
+            cleanCounts[r] = Math.max(0, Math.floor(Number(msg.rarityCounts[r]) || 0));
+          }
+          clientEntry.rarityCounts = cleanCounts;
+        }
+        if (typeof msg.tradeRequestsEnabled === 'boolean') {
+          clientEntry.tradeRequestsEnabled = msg.tradeRequestsEnabled;
+        }
+        if (typeof msg.partyInvitesEnabled === 'boolean') {
+          clientEntry.partyInvitesEnabled = msg.partyInvitesEnabled;
+        }
+        if (typeof msg.isAdminVerified === 'boolean') {
+          clientEntry.isAdminVerified = msg.isAdminVerified;
+        }
+        broadcastWs({ type: 'trade_online_dirty', ts: Date.now() });
+      } else if (msg.type === 'ping') {
+        ws.send(JSON.stringify({ type: 'pong', ts: Date.now() }));
+      }
+    } catch {
+      // Ignore malformed frame
+    }
+  });
+
+  ws.on('close', () => {
+    wsClientRegistry.delete(clientEntry);
+    broadcastWs({ type: 'trade_online_dirty', ts: Date.now() });
+  });
+
+  ws.on('error', () => {
+    wsClientRegistry.delete(clientEntry);
+  });
+});
+
+httpServer.listen(PORT, '0.0.0.0', () => {
+  console.log(`Server listening on http://0.0.0.0:${PORT} (HTTP + WebSocket /ws)`);
 });

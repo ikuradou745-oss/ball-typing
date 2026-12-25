@@ -305,6 +305,7 @@ test('super_rare rarity follows rare in yellow-green and registers red_laser_bal
     'magician_ball',
     'moyomoto_cube',
     'one_shot_ball',
+    'radio_fanbot_ball',
     'raid_laser_ball',
     'raid_magician_ball',
     'raid_sponge_ball',
@@ -524,6 +525,7 @@ test('legend rarity registers iron_ball, yellow_laser_ball, and frost_ball with 
 
   const legends = getCatalogBallsByRarity('legend').map((b) => b.id).sort();
   assert.deepEqual(legends, [
+    'announcer_fanbot_ball',
     'blizzard_ball',
     'clock_ball',
     'dj_ball',

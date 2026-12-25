@@ -165,6 +165,10 @@ import {
   splitChristmasNameChars,
   XMAS_EASY_CLEAR_PRESENTS,
   XMAS_EASY_ENEMY_BALL_IDS,
+  FANBOT_CRATE_DROPS,
+  FANBOT_CRATE_ID,
+  FANBOT_CRATE_PRICE,
+  purchaseFanbotCrate,
   XMAS_NORMAL_CLEAR_PRESENTS,
   XMAS_HARD_CLEAR_PRESENTS,
   XMAS_HARD_ENEMIES,
@@ -310,6 +314,11 @@ import {
   syncPresentStackAfterDamage,
   tickEatenUnitsInTeam,
   wasFrontUnitAtDefeat,
+  FANBOT_DJ_BOOST_INTERVAL,
+  FANBOT_DJ_BOOST_MULT,
+  applyFanbotDjTeamBoost,
+  shouldTriggerFanbotDjBoost,
+  syncFanbotTeamAuras,
 } from './lib/ballCombatHelpers.js';
 import {
   MAX_MARKET_LISTINGS_PER_PLAYER,
@@ -635,7 +644,16 @@ function normalizeParsedProfile(raw) {
   const partyInvitesEnabled = parsed.partyInvitesEnabled !== false;
   const tradeRequestsEnabled = parsed.tradeRequestsEnabled !== false;
   const screenScale = clampScreenScale(parsed.screenScale);
-  const bgTheme = normalizeBgTheme(parsed.bgTheme);
+  const christmasEndedKey = 'ball_typing_xmas_ended_classic_v1';
+  let bgTheme = normalizeBgTheme(parsed.bgTheme);
+  try {
+    if (!localStorage.getItem(christmasEndedKey)) {
+      bgTheme = 'classic';
+      localStorage.setItem(christmasEndedKey, '1');
+    }
+  } catch {
+    bgTheme = 'classic';
+  }
   const boostInventory = normalizeBoostInventory(parsed.boostInventory);
   const activeCoinBoost = normalizeActiveCoinBoost(parsed.activeCoinBoost);
   const activePresentBoost = normalizeActivePresentBoost(parsed.activePresentBoost);
@@ -1456,6 +1474,7 @@ const newsTitleInput = document.getElementById('news-title-input');
 const newsTitleCounter = document.getElementById('news-title-counter');
 const newsContentInput = document.getElementById('news-content-input');
 const newsContentCounter = document.getElementById('news-content-counter');
+const newsWebOnlyToggle = document.getElementById('news-web-only-toggle');
 const newsComposerFeedback = document.getElementById('news-composer-feedback');
 const newsPostBtn = document.getElementById('news-post-btn');
 const newsFeedFeedback = document.getElementById('news-feed-feedback');
@@ -1612,12 +1631,15 @@ const boostTimerClock = document.getElementById('boost-timer-clock');
 const boostTimerState = document.getElementById('boost-timer-state');
 
 const shopTabBoostBtn = document.getElementById('shop-tab-boost');
+const shopTabCrateBtn = document.getElementById('shop-tab-crate');
 const shopTabBallBtn = document.getElementById('shop-tab-ball');
 const shopTabItemBtn = document.getElementById('shop-tab-item');
 const shopPanelBoost = document.getElementById('shop-panel-boost');
+const shopPanelCrate = document.getElementById('shop-panel-crate');
 const shopPanelBall = document.getElementById('shop-panel-ball');
 const shopPanelItem = document.getElementById('shop-panel-item');
 const shopBoostGrid = document.getElementById('shop-boost-grid');
+const shopCrateGrid = document.getElementById('shop-crate-grid');
 const shopStatusMsg = document.getElementById('shop-status-msg');
 
 const battleResultModal = document.getElementById('battle-result-modal');
@@ -2658,12 +2680,17 @@ function renderChristmasShopScreen() {
 function renderShopScreen() {
   if (!shopScreenEl) return;
   const isBoost = shopTab === 'boost';
+  const isCrate = shopTab === 'crate';
   const isBall = shopTab === 'ball';
   const isItem = shopTab === 'item';
 
   if (shopTabBoostBtn) {
     shopTabBoostBtn.setAttribute('aria-selected', String(isBoost));
     shopTabBoostBtn.classList.toggle('shop-tab-btn-active', isBoost);
+  }
+  if (shopTabCrateBtn) {
+    shopTabCrateBtn.setAttribute('aria-selected', String(isCrate));
+    shopTabCrateBtn.classList.toggle('shop-tab-btn-active', isCrate);
   }
   if (shopTabBallBtn) {
     shopTabBallBtn.setAttribute('aria-selected', String(isBall));
@@ -2675,8 +2702,72 @@ function renderShopScreen() {
   }
 
   if (shopPanelBoost) shopPanelBoost.classList.toggle('hidden', !isBoost);
+  if (shopPanelCrate) shopPanelCrate.classList.toggle('hidden', !isCrate);
   if (shopPanelBall) shopPanelBall.classList.toggle('hidden', !isBall);
   if (shopPanelItem) shopPanelItem.classList.toggle('hidden', !isItem);
+
+  if (shopCrateGrid) {
+    const ownedCrates = normalizeCrates(profile.crates);
+    const fanbotSpec = getCrateSpec(FANBOT_CRATE_ID);
+    const ownedFanbot = ownedCrates[FANBOT_CRATE_ID] || 0;
+    shopCrateGrid.innerHTML = '';
+
+    const card = document.createElement('div');
+    card.className = 'shop-item-card shop-item-card-crate';
+    const dropChips = FANBOT_CRATE_DROPS.map((drop) => {
+      const ball = BALL_CATALOG[drop.ballId];
+      const name = ball ? ball.name : drop.ballId;
+      return `<span class="shop-item-badge">${name} ${drop.label}</span>`;
+    }).join('');
+
+    card.innerHTML = `
+      <div class="shop-item-head">
+        <div class="shop-item-title-group">
+          <span class="shop-crate-svg-thumb" aria-hidden="true">${getCrateSvg(FANBOT_CRATE_ID)}</span>
+          <div>
+            <h2 class="shop-item-name">${fanbotSpec.name}</h2>
+            <div class="shop-item-badges shop-crate-drop-badges">
+              ${dropChips}
+            </div>
+          </div>
+        </div>
+        <span class="shop-item-owned">所持: ${ownedFanbot}個</span>
+      </div>
+      <p class="shop-item-desc">${fanbotSpec.description}（装備 → アイテム/ブースト で開封できます）</p>
+      <div class="shop-item-footer">
+        <span class="shop-item-price">${FANBOT_CRATE_PRICE.toLocaleString()} 🪙</span>
+        <div class="shop-crate-buy-actions">
+          <button type="button" class="arcade-btn-sm btn-green shop-buy-crate-btn" data-qty="1">1個購入</button>
+          <button type="button" class="arcade-btn-sm btn-yellow shop-buy-crate-btn" data-qty="10">10個購入</button>
+        </div>
+      </div>
+    `;
+
+    card.querySelectorAll('.shop-buy-crate-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const qty = Math.max(1, Number(btn.getAttribute('data-qty')) || 1);
+        const result = purchaseFanbotCrate(profile, qty);
+        if (!result.ok) {
+          playErrorSound(profile.volume);
+          triggerShake(card);
+          showShopFeedback(result.message);
+          return;
+        }
+        profile = {
+          ...profile,
+          coins: result.coins,
+          crates: result.crates,
+        };
+        saveProfile(profile);
+        renderHud();
+        renderShopScreen();
+        playSaveSound(profile.volume);
+        showShopFeedback(`${result.message}（装備 → アイテム/ブースト で開封できます）`);
+      });
+    });
+
+    shopCrateGrid.appendChild(card);
+  }
 
   if (shopBoostGrid) {
     const inventory = normalizeBoostInventory(profile.boostInventory);
@@ -3320,6 +3411,10 @@ function createUnitInstance(ball, uid) {
     frostDjHpBonusPct: 0,
     frostDjBaseMaxHp: ball.hp,
     frostDjBuffActive: false,
+    fanbotAtkMult: 1,
+    fanbotAppliedHpMult: 1,
+    fanbotTurnCounter: 0,
+    fanbotDjBoostTurns: 0,
     oneShotPerfectCount: 0,
     sizeScale: Number(ball.sizeScale) || 1,
     isMinion: Boolean(ball.isMinion || ball.isElfMinion || getBaseBallId(ball.id) === 'elf_minion'),
@@ -3605,6 +3700,8 @@ function initBattleState(mode = 'vs', startWave = 1) {
   for (const campUnit of initialEnemyCamps) {
     spawnOrStackElfForCamp(campUnit, enemyTeam);
   }
+  syncFanbotTeamAuras(playerTeam);
+  syncFanbotTeamAuras(enemyTeam);
 
   battleState = {
     sessionId: battleSessionCounter,
@@ -4032,6 +4129,29 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
     if (djDmgPct > 0) {
       chips.push(
         `<span class="battle-unit-status-chip battle-chip-dj">🎧ダメ+${djDmgPct}%</span>`
+      );
+    }
+    if (baseId === 'dj_fanbot_ball') {
+      const fbStep = (Number(unit.fanbotTurnCounter) || 0) % FANBOT_DJ_BOOST_INTERVAL;
+      chips.push(
+        fbStep === FANBOT_DJ_BOOST_INTERVAL - 1
+          ? '<span class="battle-unit-status-chip battle-chip-dj">次 📻全体攻×1.8!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-dj">📻 ${fbStep}/${FANBOT_DJ_BOOST_INTERVAL}</span>`
+      );
+    }
+    const fanbotAuraAtk = Math.max(1, Number(unit.fanbotAtkMult) || 1);
+    const fanbotAuraHp = Math.max(1, Number(unit.fanbotAppliedHpMult) || 1);
+    if (fanbotAuraAtk > 1.001 || fanbotAuraHp > 1.001) {
+      const parts = [];
+      if (fanbotAuraAtk > 1.001) parts.push(`攻×${formatStat(fanbotAuraAtk)}`);
+      if (fanbotAuraHp > 1.001) parts.push(`HP×${formatStat(fanbotAuraHp)}`);
+      chips.push(
+        `<span class="battle-unit-status-chip battle-chip-atk-buff">📻${parts.join(' ')}</span>`
+      );
+    }
+    if ((Number(unit.fanbotDjBoostTurns) || 0) > 0) {
+      chips.push(
+        `<span class="battle-unit-status-chip battle-chip-atk-buff">🎧攻×${FANBOT_DJ_BOOST_MULT}</span>`
       );
     }
     const djEnemyAtkMult = Number(unit.djBallAtkMult);
@@ -5606,6 +5726,13 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
   if (unit.isWall || unit.isPresentStack) return;
 
   const baseId = getBaseBallId(unit.ballId);
+  if (
+    baseId === 'radio_fanbot_ball' ||
+    baseId === 'announcer_fanbot_ball' ||
+    baseId === 'dj_fanbot_ball'
+  ) {
+    syncFanbotTeamAuras(ownTeam);
+  }
 
   // Elf Camp Ball: when defeated, all elves spawned by it immediately die too
   if (baseId === 'elf_camp_ball') {
@@ -6060,6 +6187,28 @@ async function runBenchDjBallBuffs(team, activeFrontUnit, sessionId) {
       'battle-float-crit',
       false
     );
+    await battleDelay(260);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+  }
+}
+
+async function runFanbotDjTeamBoosts(team, sessionId) {
+  if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+  const djFanbots = team.filter((u) => u && !u.dead && getBaseBallId(u.ballId) === 'dj_fanbot_ball');
+  for (const unit of djFanbots) {
+    unit.fanbotTurnCounter = (Number(unit.fanbotTurnCounter) || 0) + 1;
+    if (!shouldTriggerFanbotDjBoost(unit)) continue;
+    const res = applyFanbotDjTeamBoost(unit, team);
+    if (!res.applied) continue;
+    renderBattleUnits();
+    playOpenSound(profile.volume);
+    showUnitImpactAndPopup(unit.uid, `📻 DJファンボット 攻×${res.multiplier}!`, 'battle-float-crit', false);
+    for (const targetUid of res.targetUids) {
+      spawnUnitFxOverlay(targetUid, 'atk-buff');
+      if (targetUid !== unit.uid) {
+        showUnitImpactAndPopup(targetUid, `攻×${res.multiplier}!`, 'battle-float-crit', false);
+      }
+    }
     await battleDelay(260);
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
   }
@@ -6677,6 +6826,9 @@ async function executeUnitTurn(
       attacker.atkBuffTurns -= 1;
       if (attacker.atkBuffTurns === 0) attacker.atkBuffMultiplier = 1;
     }
+    if ((attacker.fanbotDjBoostTurns || 0) > 0) {
+      attacker.fanbotDjBoostTurns -= 1;
+    }
     consumePresentAtkBuff(attacker);
     const attEl = battleScreenEl.querySelector(`.battle-unit[data-uid="${attacker.uid}"]`);
     if (attEl) {
@@ -6706,6 +6858,9 @@ async function executeUnitTurn(
     const turnAtkBuffMult = hadAtkBuff ? Number(attacker.atkBuffMultiplier) || AXE_BUFF_MULTIPLIER : 1;
     const hadPresentAtkBuff = Boolean(attacker.presentAtkBuff);
     const turnPresentAtkMult = hadPresentAtkBuff ? PRESENT_ATK_BUFF_MULTIPLIER : 1;
+    const turnFanbotAtkMult =
+      Math.max(1, Number(attacker.fanbotAtkMult) || 1) *
+      ((Number(attacker.fanbotDjBoostTurns) || 0) > 0 ? FANBOT_DJ_BOOST_MULT : 1);
 
     if (hadAtkDebuff) {
       attacker.atkDebuffTurns -= 1;
@@ -6714,6 +6869,9 @@ async function executeUnitTurn(
     if (hadAtkBuff) {
       attacker.atkBuffTurns -= 1;
       if (attacker.atkBuffTurns === 0) attacker.atkBuffMultiplier = 1;
+    }
+    if ((attacker.fanbotDjBoostTurns || 0) > 0) {
+      attacker.fanbotDjBoostTurns -= 1;
     }
     if (hadPresentAtkBuff) {
       consumePresentAtkBuff(attacker);
@@ -6742,6 +6900,7 @@ async function executeUnitTurn(
         turnAtkDebuffMult *
         turnAtkBuffMult *
         turnPresentAtkMult *
+        turnFanbotAtkMult *
         BLIZZARD_AOE_MULTIPLIER *
         getEffectiveIncomingDamageMultiplier(target);
       let wasHalved = false;
@@ -6806,6 +6965,9 @@ async function executeUnitTurn(
     const turnAtkBuffMult = hadAtkBuff ? Number(attacker.atkBuffMultiplier) || AXE_BUFF_MULTIPLIER : 1;
     const hadPresentAtkBuff = Boolean(attacker.presentAtkBuff);
     const turnPresentAtkMult = hadPresentAtkBuff ? PRESENT_ATK_BUFF_MULTIPLIER : 1;
+    const turnFanbotAtkMult =
+      Math.max(1, Number(attacker.fanbotAtkMult) || 1) *
+      ((Number(attacker.fanbotDjBoostTurns) || 0) > 0 ? FANBOT_DJ_BOOST_MULT : 1);
 
     if (hadAtkDebuff) {
       attacker.atkDebuffTurns -= 1;
@@ -6814,6 +6976,9 @@ async function executeUnitTurn(
     if (hadAtkBuff) {
       attacker.atkBuffTurns -= 1;
       if (attacker.atkBuffTurns === 0) attacker.atkBuffMultiplier = 1;
+    }
+    if ((attacker.fanbotDjBoostTurns || 0) > 0) {
+      attacker.fanbotDjBoostTurns -= 1;
     }
     if (hadPresentAtkBuff) {
       consumePresentAtkBuff(attacker);
@@ -6852,6 +7017,7 @@ async function executeUnitTurn(
               turnAtkDebuffMult *
               turnAtkBuffMult *
               turnPresentAtkMult *
+              turnFanbotAtkMult *
               getEffectiveIncomingDamageMultiplier(target);
         let dmg = rawDmg;
         let wasHalved = false;
@@ -6958,6 +7124,9 @@ async function executeUnitTurn(
   const turnAtkBuffMult = hadAtkBuff ? Number(attacker.atkBuffMultiplier) || AXE_BUFF_MULTIPLIER : 1;
   const hadPresentAtkBuff = Boolean(attacker.presentAtkBuff);
   const turnPresentAtkMult = hadPresentAtkBuff ? PRESENT_ATK_BUFF_MULTIPLIER : 1;
+  const turnFanbotAtkMult =
+    Math.max(1, Number(attacker.fanbotAtkMult) || 1) *
+    ((Number(attacker.fanbotDjBoostTurns) || 0) > 0 ? FANBOT_DJ_BOOST_MULT : 1);
 
   let isLaserShot = false;
   if (!isAbilitySealed && baseId === 'laser_ball' && attacker.laserCharged) {
@@ -7005,6 +7174,9 @@ async function executeUnitTurn(
     if (attacker.atkBuffTurns === 0) {
       attacker.atkBuffMultiplier = 1;
     }
+  }
+  if ((attacker.fanbotDjBoostTurns || 0) > 0) {
+    attacker.fanbotDjBoostTurns -= 1;
   }
   if (hadPresentAtkBuff) {
     consumePresentAtkBuff(attacker);
@@ -7109,6 +7281,7 @@ async function executeUnitTurn(
             turnAtkDebuffMult *
             turnAtkBuffMult *
             turnPresentAtkMult *
+            turnFanbotAtkMult *
             laserMult *
             titanRaidMult *
             turnShotMult *
@@ -7518,6 +7691,8 @@ async function advanceSoloEndlessWave(sessionId) {
   for (const campUnit of battleState.enemyTeam.filter((u) => u && !u.dead && getBaseBallId(u.ballId) === 'elf_camp_ball')) {
     spawnOrStackElfForCamp(campUnit, battleState.enemyTeam);
   }
+  syncFanbotTeamAuras(battleState.playerTeam);
+  syncFanbotTeamAuras(battleState.enemyTeam);
   battleState.turn = 'player';
   battleState.blizzardActionMode = 'attack';
   battleState.currentWord = pickNextWord(battleState.currentWord?.romaji || null);
@@ -7578,6 +7753,8 @@ async function resolveCombatRound(typingMultiplier) {
     await runBenchElfCampSpawns(battleState.playerTeam, playerFront, sessionId);
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
     await runBenchDjBallBuffs(battleState.playerTeam, playerFront, sessionId);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    await runFanbotDjTeamBoosts(battleState.playerTeam, sessionId);
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
   }
   await processSoloEatenTeamTicks(battleState.playerTeam, battleState.enemyTeam, sessionId);
@@ -7661,6 +7838,8 @@ async function resolveCombatRound(typingMultiplier) {
     await runBenchElfCampSpawns(battleState.enemyTeam, activeEnemy, sessionId);
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
     await runBenchDjBallBuffs(battleState.enemyTeam, activeEnemy, sessionId);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    await runFanbotDjTeamBoosts(battleState.enemyTeam, sessionId);
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
   }
   await processSoloEatenTeamTicks(battleState.enemyTeam, battleState.playerTeam, sessionId);
@@ -12446,6 +12625,16 @@ if (shopTabBoostBtn) {
   });
 }
 
+if (shopTabCrateBtn) {
+  shopTabCrateBtn.addEventListener('click', () => {
+    if (shopTab === 'crate') return;
+    playClickSound(profile.volume);
+    shopTab = 'crate';
+    showShopFeedback('');
+    renderShopScreen();
+  });
+}
+
 if (shopTabBallBtn) {
   shopTabBallBtn.addEventListener('click', () => {
     if (shopTab === 'ball') return;
@@ -15989,6 +16178,12 @@ function renderNewsFeed() {
       timeSpan.textContent = timeText;
       meta.appendChild(timeSpan);
     }
+    if (post.storageMode === 'web') {
+      const webBadge = document.createElement('span');
+      webBadge.className = 'news-storage-badge';
+      webBadge.textContent = 'Web保存';
+      meta.appendChild(webBadge);
+    }
     card.appendChild(meta);
 
     const bodyEl = document.createElement('p');
@@ -16194,10 +16389,12 @@ if (newsAdminComposer) {
     setNewsComposerFeedback('');
     updateNewsComposerCounters();
     try {
+      const storageMode = newsWebOnlyToggle?.checked ? 'web' : 'auto';
       const res = await createNewsPost({
         title,
         content,
         authorName: profile.username || '運営者',
+        storageMode,
       });
       if (newsTitleInput) newsTitleInput.value = '';
       if (newsContentInput) newsContentInput.value = '';
@@ -16212,7 +16409,12 @@ if (newsAdminComposer) {
         renderNewsFeed();
       }
       playSaveSound(profile.volume);
-      setNewsComposerFeedback('ニュースを投稿しました！', false);
+      setNewsComposerFeedback(
+        res?.storageMode === 'web'
+          ? 'ニュースをWeb（このブラウザ）に保存しました！'
+          : 'ニュースを投稿しました！',
+        false
+      );
     } catch (err) {
       playErrorSound(profile.volume);
       setNewsComposerFeedback(err instanceof Error ? err.message : 'ニュースの投稿に失敗しました。', true);

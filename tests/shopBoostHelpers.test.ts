@@ -139,13 +139,13 @@ test('applyCoinBoostMultiplier multiplies coins by 1.5x or 2x and formatBoostRem
   });
 });
 
-test('normalizeBgTheme preserves christmas default and classic theme choice', () => {
+test('normalizeBgTheme defaults to classic and preserves explicit christmas theme choice', () => {
   assert.deepEqual(BG_THEMES, ['christmas', 'classic']);
-  assert.equal(DEFAULT_BG_THEME, 'christmas');
-  assert.equal(normalizeBgTheme(undefined), 'christmas');
-  assert.equal(normalizeBgTheme('christmas'), 'christmas');
+  assert.equal(DEFAULT_BG_THEME, 'classic');
+  assert.equal(normalizeBgTheme(undefined), 'classic');
   assert.equal(normalizeBgTheme('classic'), 'classic');
-  assert.equal(normalizeBgTheme('unknown'), 'christmas');
+  assert.equal(normalizeBgTheme('christmas'), 'christmas');
+  assert.equal(normalizeBgTheme('unknown'), 'classic');
 });
 
 test('sanitizeOperatorClonedBalls removes cloned balls only for non-operators and restores fallback ball', () => {

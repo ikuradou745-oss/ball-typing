@@ -1,4 +1,10 @@
 import './lib/consoleGuard.js';
+import {
+  connectWsClient,
+  isWsConnected,
+  onWsEvent,
+  registerWsClient,
+} from './lib/wsClient.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import {
   collection,
@@ -229,7 +235,56 @@ let knownAdminAuthenticated = false;
 let knownAdminVisitorId = '';
 const knownAdminExistsInFirestore = new Set();
 let detectedBackendMode = isKnownStaticOrigin() ? 'static' : 'unknown'; // 'unknown' | 'server' | 'static'
+let backendProbePromise = null;
+let clientFirestoreQuotaPausedUntilMs = 0;
 let staticAttemptState = { count: 0, lockUntil: 0 };
+
+function markClientFirestoreQuotaPaused(cooldownMs = 10 * 60 * 1000) {
+  const safeMs = Math.max(60_000, Math.min(30 * 60 * 1000, Number(cooldownMs) || 10 * 60 * 1000));
+  clientFirestoreQuotaPausedUntilMs = Math.max(clientFirestoreQuotaPausedUntilMs, Date.now() + safeMs);
+}
+
+function isClientFirestorePaused() {
+  return Date.now() < clientFirestoreQuotaPausedUntilMs;
+}
+
+function isQuotaExhaustedError(error) {
+  const msg = String(error?.code || error?.message || error || '').toLowerCase();
+  return msg.includes('resource-exhausted') || msg.includes('quota') || msg.includes('429');
+}
+
+async function ensureBackendModeProbed() {
+  if (detectedBackendMode !== 'unknown') return detectedBackendMode;
+  if (!backendProbePromise) {
+    backendProbePromise = (async () => {
+      try {
+        const resp = await fetch('/api/health/backend', { cache: 'no-store' });
+        const contentType = (resp.headers?.get('content-type') || '').toLowerCase();
+        if (!contentType.includes('application/json') || !resp.ok) {
+          detectedBackendMode = 'static';
+          return detectedBackendMode;
+        }
+        const data = await resp.json().catch(() => null);
+        if (!data || typeof data !== 'object' || !data.ok) {
+          detectedBackendMode = 'static';
+          return detectedBackendMode;
+        }
+        detectedBackendMode = 'server';
+        if (data.firestoreQuotaPaused) {
+          markClientFirestoreQuotaPaused(data.firestoreCooldownMs || 10 * 60 * 1000);
+        }
+        connectWsClient();
+        return detectedBackendMode;
+      } catch {
+        if (detectedBackendMode === 'unknown') {
+          detectedBackendMode = 'static';
+        }
+        return detectedBackendMode;
+      }
+    })();
+  }
+  return backendProbePromise;
+}
 
 function extractVisitorIdFromToken(token) {
   if (typeof token !== 'string' || !token.includes('.')) return '';
@@ -462,6 +517,7 @@ async function fetchBackendJson(url, options = {}) {
       return { backendAvailable: false, ok: false, status: resp.status, data: null };
     }
     detectedBackendMode = 'server';
+    connectWsClient();
     return { backendAvailable: true, ok: resp.ok, status: resp.status, data };
   } catch {
     if (detectedBackendMode === 'unknown') {
@@ -472,6 +528,9 @@ async function fetchBackendJson(url, options = {}) {
 }
 
 export function handleFirestoreError(error, operationType, path) {
+  if (isQuotaExhaustedError(error)) {
+    markClientFirestoreQuotaPaused();
+  }
   const errInfo = {
     error: error instanceof Error ? error.message : String(error),
     operationType,
@@ -492,9 +551,15 @@ export function handleFirestoreError(error, operationType, path) {
 async function testConnection(db) {
   if (connectionTested) return;
   connectionTested = true;
+  await ensureBackendModeProbed();
+  if (detectedBackendMode === 'server' || isClientFirestorePaused()) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
+    if (isQuotaExhaustedError(error)) {
+      markClientFirestoreQuotaPaused();
+      return;
+    }
     if (error instanceof Error && error.message.includes('the client is offline')) {
       console.error('Please check your Firebase configuration.');
     }
@@ -759,9 +824,10 @@ export async function submitAdminCommandDocs(commandDocs) {
   const list = Array.isArray(commandDocs) ? commandDocs : [];
   if (list.length === 0) return [];
   const resolvedChannel = readStorageKey(ADMIN_CHANNEL_STORAGE) || FIRESTORE_ADMIN_CHANNEL;
-  const { db } = await ensureFirebase();
-  const writtenIds = [];
+  const writtenIds = new Set();
+  const normalizedPayloads = [];
   const allowedTypes = new Set(['giveball', 'title', 'remove', 'givecoin', 'ban', 'giftadmincrate']);
+
   for (const rawDoc of list) {
     const cleanId = sanitizeCommandTokenId(rawDoc?.commandId);
     const type = allowedTypes.has(String(rawDoc?.type || '')) ? String(rawDoc.type) : '';
@@ -777,7 +843,7 @@ export async function submitAdminCommandDocs(commandDocs) {
     const targetName =
       String(rawDoc?.targetName || (selectorType === 'all' ? '全員' : 'プレイヤー')).trim().slice(0, 20) || 'プレイヤー';
     const issuerName = String(rawDoc?.issuerName || '管理者').trim().slice(0, 20) || '管理者';
-    const payload = {
+    normalizedPayloads.push({
       commandId: cleanId,
       type,
       selectorType,
@@ -808,29 +874,129 @@ export async function submitAdminCommandDocs(commandDocs) {
       commandScope: ADMIN_COMMAND_SCOPE,
       adminChannel: resolvedChannel,
       serverAuth: FIRESTORE_SERVER_AUTH,
-      createdAt: serverTimestamp(),
-    };
-    try {
-      await setDoc(doc(db, 'adminCommands', cleanId), payload);
-      writtenIds.push(cleanId);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, `adminCommands/${cleanId}`);
+      createdAtMs: Number(rawDoc?.createdAtMs) || getSyncedNowMs(),
+    });
+  }
+
+  if (normalizedPayloads.length === 0) return [];
+
+  // Primary quota-free server + WebSocket relay (also immediately deducts /remove from server inventory snapshot)
+  if (detectedBackendMode !== 'static') {
+    const serverRes = await fetchBackendJson('/api/admin/commands', {
+      method: 'POST',
+      headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+      credentials: 'same-origin',
+      body: JSON.stringify({ commands: normalizedPayloads }),
+    });
+    if (serverRes.backendAvailable && serverRes.ok && serverRes.data?.ok) {
+      for (const p of normalizedPayloads) {
+        writtenIds.add(p.commandId);
+      }
     }
   }
-  return writtenIds;
+
+  // Best-effort Firestore mirror (for GitHub Pages / cross-origin clients)
+  try {
+    const { db } = await ensureFirebase();
+    for (const basePayload of normalizedPayloads) {
+      const payload = { ...basePayload, createdAt: serverTimestamp() };
+      delete payload.createdAtMs;
+      try {
+        await setDoc(doc(db, 'adminCommands', basePayload.commandId), payload);
+        writtenIds.add(basePayload.commandId);
+      } catch (error) {
+        console.warn('Firestore adminCommand mirror skipped:', error?.message || error);
+      }
+    }
+  } catch (err) {
+    console.warn('Firestore unavailable for adminCommands mirror:', err?.message || err);
+  }
+
+  return Array.from(writtenIds);
 }
 
 export async function subscribeAdminCommands(onCommands, onError) {
   let stopped = false;
   let unsub = null;
+  let unsubWs = () => {};
+  let unsubWsOpen = () => {};
   let pollTimer = null;
-  const emitSnapshot = (snapshot) => {
-    const items = [];
-    snapshot.forEach((docSnap) => {
-      items.push(normalizeAdminCommandDoc(docSnap.id, docSnap.data()));
-    });
+  const mergedById = new Map();
+
+  const emitMerged = () => {
+    if (stopped || typeof onCommands !== 'function') return;
+    const items = Array.from(mergedById.values());
     items.sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0));
     onCommands(items);
+  };
+
+  const fetchServerPending = async () => {
+    if (stopped || detectedBackendMode === 'static') return;
+    const selfId = getAdminCommandActorId() || getOrCreateClientPresenceId();
+    const selfName = knownPresenceUsernameFallback();
+    const params = new URLSearchParams();
+    if (selfId) params.set('visitorId', selfId);
+    if (selfName) params.set('username', selfName);
+    params.set('sinceMs', String(Math.max(0, getSyncedNowMs() - 24 * 60 * 60 * 1000)));
+    const res = await fetchBackendJson(`/api/admin/commands/pending?${params.toString()}`, {
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: buildAuthHeaders(),
+    });
+    if (res.backendAvailable && res.ok && Array.isArray(res.data?.commands)) {
+      let changed = false;
+      for (const raw of res.data.commands) {
+        const norm = normalizeAdminCommandDoc(raw.commandId, raw);
+        if (norm.commandId) {
+          mergedById.set(norm.commandId, norm);
+          changed = true;
+        }
+      }
+      if (changed) emitMerged();
+    }
+  };
+
+  if (detectedBackendMode !== 'static') {
+    connectWsClient();
+    fetchServerPending().catch(() => {});
+    unsubWs = onWsEvent('admin_command_created', (msg) => {
+      if (stopped || !Array.isArray(msg?.commands)) return;
+      let changed = false;
+      for (const raw of msg.commands) {
+        const norm = normalizeAdminCommandDoc(raw?.commandId, raw);
+        if (norm.commandId) {
+          mergedById.set(norm.commandId, norm);
+          changed = true;
+        }
+      }
+      if (changed) emitMerged();
+    });
+    unsubWsOpen = onWsEvent('ws_open', () => {
+      fetchServerPending().catch(() => {});
+    });
+  }
+
+  // On server mode, avoid hammering Firestore onSnapshot for adminCommands (WS + server relay already handles it)
+  if (detectedBackendMode === 'server') {
+    pollTimer = setInterval(() => {
+      if (!stopped && !isWsConnected()) {
+        fetchServerPending().catch(() => {});
+      }
+    }, 30000);
+    return () => {
+      stopped = true;
+      if (pollTimer) clearInterval(pollTimer);
+      try { unsubWs(); } catch {}
+      try { unsubWsOpen(); } catch {}
+    };
+  }
+
+  const emitSnapshot = (snapshot) => {
+    snapshot.forEach((docSnap) => {
+      const norm = normalizeAdminCommandDoc(docSnap.id, docSnap.data());
+      if (norm.commandId) mergedById.set(norm.commandId, norm);
+    });
+    emitMerged();
   };
   try {
     const { db } = await ensureFirebase();
@@ -842,13 +1008,17 @@ export async function subscribeAdminCommands(onCommands, onError) {
       if (stopped || pollTimer) return;
       pollTimer = setInterval(async () => {
         if (stopped) return;
+        if (detectedBackendMode !== 'static') {
+          await fetchServerPending().catch(() => {});
+          return;
+        }
         try {
           const snap = await getDocs(commandsQuery);
           emitSnapshot(snap);
         } catch {
           // Retry on next interval
         }
-      }, 10000);
+      }, 15000);
     };
     unsub = onSnapshot(
       commandsQuery,
@@ -860,23 +1030,26 @@ export async function subscribeAdminCommands(onCommands, onError) {
         emitSnapshot(snapshot);
       },
       (error) => {
-        console.error('[adminCommands] listener error, enabling fallback poll:', error);
+        console.warn('[adminCommands] listener fallback:', error?.message || error);
         startPollFallback();
-        try {
-          handleFirestoreError(error, OperationType.LIST, 'adminCommands');
-        } catch (wrappedErr) {
-          if (onError) onError(wrappedErr);
-        }
+        if (onError) onError(error);
       }
     );
     return () => {
       stopped = true;
       if (pollTimer) clearInterval(pollTimer);
       if (typeof unsub === 'function') unsub();
+      try { unsubWs(); } catch {}
+      try { unsubWsOpen(); } catch {}
     };
   } catch (err) {
     if (onError) onError(err);
-    return () => {};
+    return () => {
+      stopped = true;
+      if (pollTimer) clearInterval(pollTimer);
+      try { unsubWs(); } catch {}
+      try { unsubWsOpen(); } catch {}
+    };
   }
 }
 
@@ -927,6 +1100,10 @@ export async function submitAdminPostDocs(posts) {
 }
 
 export async function subscribeAdminPosts(onPosts, onError) {
+  await ensureBackendModeProbed();
+  if (detectedBackendMode === 'server' && isClientFirestorePaused()) {
+    return () => {};
+  }
   let stopped = false;
   let unsub = null;
   let pollTimer = null;
@@ -1225,6 +1402,31 @@ async function resolveAdminChannel() {
 }
 
 export async function subscribeAdminSurveys(onUpdate, onError) {
+  if (detectedBackendMode === 'server') {
+    let stopped = false;
+    const refresh = async () => {
+      if (stopped) return;
+      try {
+        const items = await fetchAdminSurveys();
+        if (!stopped && typeof onUpdate === 'function') onUpdate(items);
+      } catch (err) {
+        if (onError) onError(err);
+      }
+    };
+    refresh();
+    const unsubWs = onWsEvent('survey_update', () => {
+      refresh();
+    });
+    const timer = setInterval(() => {
+      if (!stopped && !isWsConnected()) refresh();
+    }, 30000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      try { unsubWs(); } catch {}
+    };
+  }
+
   const adminChannel = await resolveAdminChannel();
   try {
     const { db } = await ensureFirebase();
@@ -1249,7 +1451,7 @@ export async function subscribeAdminSurveys(onUpdate, onError) {
         }
       }
     );
-  } catch (err) {
+  } catch {
     const fallbackItems = await fetchAdminSurveys();
     onUpdate(fallbackItems);
     return () => {};
@@ -1257,6 +1459,17 @@ export async function subscribeAdminSurveys(onUpdate, onError) {
 }
 
 export async function fetchAdminSurveys() {
+  if (detectedBackendMode !== 'static') {
+    const res = await fetchBackendJson('/api/surveys', {
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: buildAuthHeaders(),
+    });
+    if (res.backendAvailable && res.ok && Array.isArray(res.data?.items)) {
+      return sortSurveysDesc(res.data.items);
+    }
+  }
+
   let adminChannel = readStorageKey(ADMIN_CHANNEL_STORAGE);
   if (!adminChannel && isStaticAdminClientActive()) {
     adminChannel = FIRESTORE_ADMIN_CHANNEL;
@@ -1523,15 +1736,9 @@ async function performPresenceHeartbeat(username) {
         knownPresenceIsAdminVerified = Boolean(data.record.isAdminVerified);
         upsertSelfRecordInPresenceCache(data.record);
       }
-      if (data.firestoreSynced) {
-        lastPresenceWriteAtMs = getSyncedNowMs();
-        lastWrittenPresenceSignature = writeSignature;
-        return data;
-      }
-      const directData = await directWritePresenceFallback(presenceId, cleanName, true);
       lastPresenceWriteAtMs = getSyncedNowMs();
       lastWrittenPresenceSignature = writeSignature;
-      return directData || data;
+      return data;
     }
   }
   const directData = await directWritePresenceFallback(presenceId, cleanName, true);
@@ -1682,6 +1889,48 @@ export async function fetchPresenceSnapshot() {
 }
 
 export async function subscribePresence(onRecords, onError) {
+  if (detectedBackendMode === 'server') {
+    let stopped = false;
+    const recordsMap = new Map();
+    const emit = () => {
+      if (stopped || typeof onRecords !== 'function') return;
+      const list = Array.from(recordsMap.values());
+      writeCachedPresenceRecords(list);
+      onRecords(list);
+    };
+    const refresh = async () => {
+      if (stopped) return;
+      const snap = await fetchPresenceSnapshot();
+      if (!stopped && Array.isArray(snap?.records)) {
+        recordsMap.clear();
+        for (const r of snap.records) {
+          if (r && r.visitorId) recordsMap.set(r.visitorId, r);
+        }
+        emit();
+      }
+    };
+    connectWsClient();
+    refresh();
+    const unsubWs = onWsEvent('presence_update', (msg) => {
+      if (stopped || !msg?.record?.visitorId) return;
+      if (msg.serverNowMs) updateServerClockOffset(msg.serverNowMs);
+      recordsMap.set(msg.record.visitorId, msg.record);
+      emit();
+    });
+    const unsubOpen = onWsEvent('ws_open', () => {
+      refresh();
+    });
+    const timer = setInterval(() => {
+      if (!stopped && !isWsConnected()) refresh();
+    }, 30000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      try { unsubWs(); } catch {}
+      try { unsubOpen(); } catch {}
+    };
+  }
+
   try {
     const { db } = await ensureFirebase();
     const presenceId = getOrCreateClientPresenceId();
@@ -1813,6 +2062,16 @@ export async function syncTradeClientMeta({
 
   const mode = await ensurePartyBackendMode();
   if (mode === 'server') {
+    registerWsClient({
+      clientId,
+      visitorId,
+      username: cleanName,
+      isAdminVerified: isVerified,
+      highestRarity: cleanHighest,
+      rarityCounts: cleanCounts,
+      tradeRequestsEnabled: Boolean(tradeRequestsEnabled),
+      partyInvitesEnabled: Boolean(partyInvitesEnabled),
+    });
     callPartyApi('/api/trade/meta', 'POST', {
       visitorId,
       username: cleanName,
@@ -1927,6 +2186,29 @@ export async function fetchAllTradeDirectoryPlayers() {
 export async function subscribeTradeOnlinePlayers(onPlayers, onError) {
   const selfClientId = getPartyClientId();
   const selfVisitorId = getOrCreateClientPresenceId();
+  await ensureBackendModeProbed();
+  if (detectedBackendMode === 'server') {
+    let stopped = false;
+    const poll = async () => {
+      if (stopped) return;
+      try {
+        const res = await fetchBackendJson('/api/trade/online', { cache: 'no-store' });
+        if (!stopped && res.backendAvailable && res.ok && Array.isArray(res.data?.players)) {
+          if (typeof onPlayers === 'function') onPlayers(res.data.players);
+        }
+      } catch {
+        // Ignore transient poll error
+      }
+    };
+    poll();
+    const unsubWs = onWsEvent('presence_update', () => { poll(); });
+    const timer = setInterval(poll, 12000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      if (typeof unsubWs === 'function') unsubWs();
+    };
+  }
   try {
     const { db } = await ensureFirebase();
     const q = query(
@@ -2053,6 +2335,10 @@ export async function subscribeTradeLifecycle(handlers = {}) {
 
   const selfVisitorId = getOrCreateClientPresenceId();
   if (!selfVisitorId) return () => {};
+  await ensureBackendModeProbed();
+  if (detectedBackendMode === 'server' && isClientFirestorePaused()) {
+    return () => {};
+  }
 
   try {
     const { db } = await ensureFirebase();
@@ -2525,6 +2811,14 @@ export async function fetchMarketListings() {
 }
 
 export async function subscribeMarketListings(onListings, onError) {
+  await ensureBackendModeProbed();
+  if (detectedBackendMode === 'server' && isClientFirestorePaused()) {
+    const cached = readCachedMarketListings();
+    if (typeof onListings === 'function') {
+      onListings(cached);
+    }
+    return () => {};
+  }
   try {
     const { db } = await ensureFirebase();
     const q = query(
@@ -4304,6 +4598,11 @@ export async function subscribePartyInvites(targetVisitorId, onInvites, onError)
   if (!cleanTargetId) {
     return () => {};
   }
+  await ensureBackendModeProbed();
+  if (detectedBackendMode === 'server') {
+    // Party invites on server mode are delivered via SSE/WebSocket without burning Firestore quota
+    return () => {};
+  }
   try {
     const { db } = await ensureFirebase();
     const invitesQuery = query(
@@ -4456,9 +4755,7 @@ export async function submitEndlessScore({ weekId, bestWave, username, visitorId
         updateServerClockOffset(res.data.serverNowMs);
       }
       serverHandledFirestore = Boolean(res.data.firestoreSynced);
-      if (serverHandledFirestore) {
-        return res.data;
-      }
+      return res.data;
     }
   }
 
@@ -4540,7 +4837,7 @@ export async function removeEndlessLeaderboardEntry({ scoreId = '', weekId = '',
     }
   }
 
-  if (!serverOk || !serverSynced) {
+  if (!serverOk) {
     if (!adminId) {
       throw new Error('管理者IDが確認できませんでした。');
     }
@@ -4551,6 +4848,20 @@ export async function removeEndlessLeaderboardEntry({ scoreId = '', weekId = '',
       deletedByAdminId: adminId,
       updatedAt: serverTimestamp(),
     });
+  } else if (!serverSynced) {
+    try {
+      const { db } = await ensureFirebase();
+      if (adminId) {
+        await syncStaticAdminToFirestore(adminId, knownPresenceUsernameFallback(), true);
+        await updateDoc(doc(db, 'endlessScores', resolvedScoreId), {
+          boardScope: 'deleted_endless',
+          deletedByAdminId: adminId,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch {
+      // Server deletion already succeeded
+    }
   }
 
   removeFromCachedEndlessScores(resolvedScoreId);
@@ -4776,11 +5087,33 @@ export async function subscribeRaidHour({ hourKey = '', visitorId = '' } = {}, o
         }
       }
     };
+    connectWsClient();
     refresh();
-    pollTimer = setInterval(refresh, 4000);
+    const unsubWs = onWsEvent('raid_update', (msg) => {
+      if (stopped || !msg || msg.hourKey !== cleanHourKey || !msg.boss) return;
+      latestBoss = msg.boss;
+      const lb = Array.isArray(msg.leaderboard) ? msg.leaderboard : [];
+      const myEntry = cleanVisitorId ? lb.find((e) => e.visitorId === cleanVisitorId) || null : null;
+      if (typeof onState === 'function') {
+        onState({
+          hourKey: cleanHourKey,
+          boss: msg.boss,
+          leaderboard: lb,
+          myEntry,
+        });
+      }
+    });
+    const unsubOpen = onWsEvent('ws_open', () => {
+      refresh();
+    });
+    pollTimer = setInterval(() => {
+      if (!stopped && !isWsConnected()) refresh();
+    }, 15000);
     return () => {
       stopped = true;
       if (pollTimer) clearInterval(pollTimer);
+      try { unsubWs(); } catch {}
+      try { unsubOpen(); } catch {}
     };
   }
 
@@ -4873,7 +5206,7 @@ export async function submitRaidBossDamage({ hourKey = '', damageDelta = 0, user
       if (res.data.serverNowMs) {
         updateServerClockOffset(res.data.serverNowMs);
       }
-      if (res.ok && res.data.ok && res.data.firestoreSynced) {
+      if (res.ok && res.data.ok) {
         return res.data;
       }
       if (res.data.hourRotated) {
@@ -5002,7 +5335,7 @@ export async function claimRaidHourReward({ hourKey = '', visitorId = '' } = {})
       credentials: 'same-origin',
       body: JSON.stringify({ hourKey: cleanHourKey, visitorId: cleanVisitorId }),
     });
-    if (res.backendAvailable && res.ok && res.data && res.data.ok && res.data.firestoreSynced) {
+    if (res.backendAvailable && res.ok && res.data && res.data.ok) {
       return res.data;
     }
     if (res.backendAvailable && !res.ok) {
@@ -5039,8 +5372,74 @@ export async function claimRaidHourReward({ hourKey = '', visitorId = '' } = {})
 }
 
 // =========================================================================
-// News Announcements & Emoji Reactions (Dual Mode: Express + Firestore)
+// News Announcements & Emoji Reactions (Web localStorage + Express/WS + Firestore)
 // =========================================================================
+const WEB_NEWS_POSTS_KEY = 'ball_typing_web_news_posts_v1';
+const WEB_NEWS_REACTIONS_KEY = 'ball_typing_web_news_reactions_v1';
+
+function readWebNewsPosts() {
+  try {
+    const raw = localStorage.getItem(WEB_NEWS_POSTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((p) => p && p.postId && !p.deleted) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeWebNewsPosts(posts) {
+  try {
+    const clean = (Array.isArray(posts) ? posts : []).filter((p) => p && p.postId && !p.deleted).slice(0, 100);
+    localStorage.setItem(WEB_NEWS_POSTS_KEY, JSON.stringify(clean));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function readWebNewsReactions() {
+  try {
+    const raw = localStorage.getItem(WEB_NEWS_REACTIONS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeWebNewsReactions(map) {
+  try {
+    localStorage.setItem(WEB_NEWS_REACTIONS_KEY, JSON.stringify(map && typeof map === 'object' ? map : {}));
+  } catch {
+    // Ignore
+  }
+}
+
+function mergeNewsPostsWithWebLocal(remotePosts = [], cleanVisitorId = '', remoteSummary = {}) {
+  const byId = new Map();
+  for (const p of Array.isArray(remotePosts) ? remotePosts : []) {
+    if (p && p.postId && !p.deleted) byId.set(p.postId, p);
+  }
+  const webPosts = readWebNewsPosts();
+  for (const wp of webPosts) {
+    if (wp && wp.postId && !wp.deleted && !byId.has(wp.postId)) {
+      byId.set(wp.postId, wp);
+    }
+  }
+  const sorted = sortNewsPostsDesc(Array.from(byId.values()));
+  const summary = { ...(remoteSummary && typeof remoteSummary === 'object' ? remoteSummary : {}) };
+  const webReacts = readWebNewsReactions();
+  for (const post of sorted) {
+    if (!summary[post.postId]) {
+      const localList = Object.values(webReacts).filter((r) => r && r.postId === post.postId);
+      const agg = aggregateNewsReactionsForPosts([post], localList, cleanVisitorId);
+      summary[post.postId] = agg[post.postId];
+    }
+  }
+  return { posts: sorted, reactionSummary: summary };
+}
+
 export async function fetchNewsFeed(visitorId = '') {
   const cleanVisitorId = sanitizeNewsTokenId(visitorId) || getOrCreateClientPresenceId();
 
@@ -5053,7 +5452,12 @@ export async function fetchNewsFeed(visitorId = '') {
       headers: buildAuthHeaders(),
     });
     if (res.backendAvailable && res.ok && res.data && Array.isArray(res.data.posts)) {
-      return res.data;
+      const merged = mergeNewsPostsWithWebLocal(res.data.posts, cleanVisitorId, res.data.reactionSummary);
+      return {
+        ...res.data,
+        posts: merged.posts,
+        reactionSummary: merged.reactionSummary,
+      };
     }
   }
 
@@ -5069,17 +5473,19 @@ export async function fetchNewsFeed(visitorId = '') {
 
     const rawReactions = [];
     reactionsSnap.forEach((d) => rawReactions.push(normalizeNewsReactionDoc(d.id, d.data())));
-    const reactionSummary = aggregateNewsReactionsForPosts(sortedPosts, rawReactions, cleanVisitorId);
+    const remoteSummary = aggregateNewsReactionsForPosts(sortedPosts, rawReactions, cleanVisitorId);
+    const merged = mergeNewsPostsWithWebLocal(sortedPosts, cleanVisitorId, remoteSummary);
 
     return {
       ok: true,
       serverNowMs: getSyncedNowMs(),
-      posts: sortedPosts,
-      reactionSummary,
+      posts: merged.posts,
+      reactionSummary: merged.reactionSummary,
     };
   } catch (err) {
-    console.warn('Failed to fetch news feed:', err?.message || err);
-    return { ok: false, posts: [], reactionSummary: {} };
+    console.warn('Failed to fetch remote news feed, using web-saved news:', err?.message || err);
+    const merged = mergeNewsPostsWithWebLocal([], cleanVisitorId, {});
+    return { ok: true, fromWebCache: true, posts: merged.posts, reactionSummary: merged.reactionSummary };
   }
 }
 
@@ -5094,11 +5500,9 @@ export async function subscribeNewsFeed(visitorId = '', onUpdate, onError) {
   const emit = () => {
     if (stopped || typeof onUpdate !== 'function') return;
     const sortedPosts = sortNewsPostsDesc(latestPosts);
-    const reactionSummary = aggregateNewsReactionsForPosts(sortedPosts, latestReactions, cleanVisitorId);
-    onUpdate({
-      posts: sortedPosts,
-      reactionSummary,
-    });
+    const remoteSummary = aggregateNewsReactionsForPosts(sortedPosts, latestReactions, cleanVisitorId);
+    const merged = mergeNewsPostsWithWebLocal(sortedPosts, cleanVisitorId, remoteSummary);
+    onUpdate(merged);
   };
 
   if (detectedBackendMode === 'server') {
@@ -5112,11 +5516,22 @@ export async function subscribeNewsFeed(visitorId = '', onUpdate, onError) {
         });
       }
     };
+    connectWsClient();
     refresh();
-    const timer = setInterval(refresh, 10000);
+    const unsubWs = onWsEvent('news_update', () => {
+      refresh();
+    });
+    const unsubOpen = onWsEvent('ws_open', () => {
+      refresh();
+    });
+    const timer = setInterval(() => {
+      if (!stopped && !isWsConnected()) refresh();
+    }, 30000);
     return () => {
       stopped = true;
       clearInterval(timer);
+      try { unsubWs(); } catch {}
+      try { unsubOpen(); } catch {}
     };
   }
 
@@ -5131,11 +5546,8 @@ export async function subscribeNewsFeed(visitorId = '', onUpdate, onError) {
         emit();
       },
       (error) => {
-        try {
-          handleFirestoreError(error, OperationType.LIST, 'newsPosts');
-        } catch (wrappedErr) {
-          if (onError) onError(wrappedErr);
-        }
+        emit();
+        if (onError) onError(error);
       }
     );
 
@@ -5148,14 +5560,11 @@ export async function subscribeNewsFeed(visitorId = '', onUpdate, onError) {
         emit();
       },
       (error) => {
-        try {
-          handleFirestoreError(error, OperationType.LIST, 'newsReactions');
-        } catch (wrappedErr) {
-          if (onError) onError(wrappedErr);
-        }
+        if (onError) onError(error);
       }
     );
   } catch (err) {
+    emit();
     if (onError) onError(err);
   }
 
@@ -5166,7 +5575,7 @@ export async function subscribeNewsFeed(visitorId = '', onUpdate, onError) {
   };
 }
 
-export async function createNewsPost({ title = '', content = '', authorName = '運営者' } = {}) {
+export async function createNewsPost({ title = '', content = '', authorName = '運営者', storageMode = 'auto' } = {}) {
   const cleanTitle = sanitizeNewsTitle(title);
   const cleanContent = sanitizeNewsBody(content);
   if (!cleanTitle || cleanTitle.length > NEWS_TITLE_MAX) {
@@ -5174,6 +5583,36 @@ export async function createNewsPost({ title = '', content = '', authorName = '�
   }
   if (!cleanContent || cleanContent.length > NEWS_BODY_MAX) {
     throw new Error(`本文を1〜${NEWS_BODY_MAX}文字で入力してください。`);
+  }
+
+  const adminId = getAdminCommandActorId();
+  if (!adminId || !knownAdminAuthenticated) {
+    throw new Error('ニュース投稿には管理者認証が必要です。');
+  }
+
+  const nowMs = getSyncedNowMs();
+  const cleanAuthor = sanitizePresenceUsername(authorName || '運営者');
+
+  if (storageMode === 'web') {
+    const postId = `webnews_${nowMs}_${generateRandomHexId24().slice(0, 8)}`;
+    const localPost = {
+      ...normalizeNewsPostDoc(postId, {
+        postId,
+        authorVisitorId: adminId,
+        authorName: cleanAuthor,
+        isAdminVerified: true,
+        title: cleanTitle,
+        content: cleanContent,
+        deleted: false,
+        newsScope: NEWS_SCOPE,
+        createdAtMs: nowMs,
+        updatedAtMs: nowMs,
+      }),
+      storageMode: 'web',
+    };
+    const nextWeb = [localPost, ...readWebNewsPosts().filter((p) => p.postId !== postId)];
+    writeWebNewsPosts(nextWeb);
+    return { ok: true, post: localPost, webOnly: true, firestoreSynced: false };
   }
 
   if (detectedBackendMode !== 'static') {
@@ -5184,7 +5623,7 @@ export async function createNewsPost({ title = '', content = '', authorName = '�
       body: JSON.stringify({
         title: cleanTitle,
         content: cleanContent,
-        authorName,
+        authorName: cleanAuthor,
       }),
     });
     if (res.backendAvailable) {
@@ -5192,40 +5631,15 @@ export async function createNewsPost({ title = '', content = '', authorName = '�
       if (!res.ok || !data.ok) {
         throw new Error(data.error || 'ニュースの投稿に失敗しました。');
       }
-      if (data.firestoreSynced) {
-        return data;
-      }
+      return data;
     }
   }
 
-  const adminId = getAdminCommandActorId();
-  if (!adminId || !knownAdminAuthenticated) {
-    throw new Error('ニュース投稿には管理者認証が必要です。');
-  }
-
-  const nowMs = getSyncedNowMs();
   const postId = `news_${nowMs}_${generateRandomHexId24().slice(0, 8)}`;
-  const cleanAuthor = sanitizePresenceUsername(authorName || '運営者');
-  const { db } = await ensureFirebase();
-  await syncStaticAdminToFirestore(adminId, cleanAuthor, true);
-  await setDoc(doc(db, 'newsPosts', postId), {
-    postId,
-    authorVisitorId: adminId,
-    authorName: cleanAuthor,
-    isAdminVerified: true,
-    title: cleanTitle,
-    content: cleanContent,
-    deleted: false,
-    newsScope: NEWS_SCOPE,
-    createdAtMs: nowMs,
-    serverAuth: FIRESTORE_SERVER_AUTH,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-
-  return {
-    ok: true,
-    post: normalizeNewsPostDoc(postId, {
+  try {
+    const { db } = await ensureFirebase();
+    await syncStaticAdminToFirestore(adminId, cleanAuthor, true);
+    await setDoc(doc(db, 'newsPosts', postId), {
       postId,
       authorVisitorId: adminId,
       authorName: cleanAuthor,
@@ -5235,16 +5649,61 @@ export async function createNewsPost({ title = '', content = '', authorName = '�
       deleted: false,
       newsScope: NEWS_SCOPE,
       createdAtMs: nowMs,
-      updatedAtMs: nowMs,
-    }),
-    firestoreSynced: true,
-  };
+      serverAuth: FIRESTORE_SERVER_AUTH,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return {
+      ok: true,
+      post: normalizeNewsPostDoc(postId, {
+        postId,
+        authorVisitorId: adminId,
+        authorName: cleanAuthor,
+        isAdminVerified: true,
+        title: cleanTitle,
+        content: cleanContent,
+        deleted: false,
+        newsScope: NEWS_SCOPE,
+        createdAtMs: nowMs,
+        updatedAtMs: nowMs,
+      }),
+      firestoreSynced: true,
+    };
+  } catch (err) {
+    console.warn('Firestore news post failed, falling back to Web save:', err?.message || err);
+    const localPost = {
+      ...normalizeNewsPostDoc(postId, {
+        postId,
+        authorVisitorId: adminId,
+        authorName: cleanAuthor,
+        isAdminVerified: true,
+        title: cleanTitle,
+        content: cleanContent,
+        deleted: false,
+        newsScope: NEWS_SCOPE,
+        createdAtMs: nowMs,
+        updatedAtMs: nowMs,
+      }),
+      storageMode: 'web',
+    };
+    writeWebNewsPosts([localPost, ...readWebNewsPosts()]);
+    return { ok: true, post: localPost, webFallback: true, firestoreSynced: false };
+  }
 }
 
 export async function deleteNewsPost(postId) {
   const cleanPostId = sanitizeNewsTokenId(postId);
   if (!cleanPostId) {
     throw new Error('ニュースIDが不正です。');
+  }
+
+  // Always remove from Web-saved local news if present
+  const webPosts = readWebNewsPosts();
+  if (webPosts.some((p) => p.postId === cleanPostId)) {
+    writeWebNewsPosts(webPosts.filter((p) => p.postId !== cleanPostId));
+    if (cleanPostId.startsWith('webnews_')) {
+      return { ok: true, postId: cleanPostId, webOnly: true, firestoreSynced: false };
+    }
   }
 
   if (detectedBackendMode !== 'static') {
@@ -5259,9 +5718,7 @@ export async function deleteNewsPost(postId) {
       if (!res.ok || !data.ok) {
         throw new Error(data.error || 'ニュースの削除に失敗しました。');
       }
-      if (data.firestoreSynced) {
-        return data;
-      }
+      return data;
     }
   }
 
@@ -5288,6 +5745,14 @@ export async function toggleNewsReaction({ postId = '', reactionType = 'like', v
     throw new Error('リアクション指定が不正です。');
   }
 
+  if (cleanPostId.startsWith('webnews_')) {
+    const map = readWebNewsReactions();
+    const rid = `${cleanPostId}_${cleanVisitorId}`;
+    map[rid] = { reactionId: rid, postId: cleanPostId, visitorId: cleanVisitorId, reactionType: cleanType };
+    writeWebNewsReactions(map);
+    return { ok: true, postId: cleanPostId, reactionType: cleanType, webOnly: true, firestoreSynced: false };
+  }
+
   if (detectedBackendMode !== 'static') {
     const res = await fetchBackendJson('/api/news/react', {
       method: 'POST',
@@ -5299,32 +5764,40 @@ export async function toggleNewsReaction({ postId = '', reactionType = 'like', v
         visitorId: cleanVisitorId,
       }),
     });
-    if (res.backendAvailable && res.ok && res.data && res.data.ok && res.data.firestoreSynced) {
+    if (res.backendAvailable && res.ok && res.data && res.data.ok) {
       return res.data;
     }
   }
 
-  const { db } = await ensureFirebase();
-  const reactionId = `${cleanPostId}_${cleanVisitorId}`;
-  const reactionRef = doc(db, 'newsReactions', reactionId);
-  const snap = await getDocFromServer(reactionRef).catch(() => null);
-  if (snap && snap.exists()) {
-    await updateDoc(reactionRef, {
-      reactionType: cleanType,
-      updatedAt: serverTimestamp(),
-    });
-  } else {
-    await setDoc(reactionRef, {
-      reactionId,
-      postId: cleanPostId,
-      visitorId: cleanVisitorId,
-      reactionType: cleanType,
-      reactionScope: 'public_news_reaction',
-      serverAuth: FIRESTORE_SERVER_AUTH,
-      updatedAt: serverTimestamp(),
-    });
+  try {
+    const { db } = await ensureFirebase();
+    const reactionId = `${cleanPostId}_${cleanVisitorId}`;
+    const reactionRef = doc(db, 'newsReactions', reactionId);
+    const snap = await getDocFromServer(reactionRef).catch(() => null);
+    if (snap && snap.exists()) {
+      await updateDoc(reactionRef, {
+        reactionType: cleanType,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(reactionRef, {
+        reactionId,
+        postId: cleanPostId,
+        visitorId: cleanVisitorId,
+        reactionType: cleanType,
+        reactionScope: 'public_news_reaction',
+        serverAuth: FIRESTORE_SERVER_AUTH,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return { ok: true, postId: cleanPostId, reactionType: cleanType, firestoreSynced: true };
+  } catch {
+    const map = readWebNewsReactions();
+    const rid = `${cleanPostId}_${cleanVisitorId}`;
+    map[rid] = { reactionId: rid, postId: cleanPostId, visitorId: cleanVisitorId, reactionType: cleanType };
+    writeWebNewsReactions(map);
+    return { ok: true, postId: cleanPostId, reactionType: cleanType, webFallback: true, firestoreSynced: false };
   }
-  return { ok: true, postId: cleanPostId, reactionType: cleanType, firestoreSynced: true };
 }
 
 // ============================================================
@@ -5332,6 +5805,10 @@ export async function toggleNewsReaction({ postId = '', reactionType = 'like', v
 // ============================================================
 
 export async function fetchLiveEventState() {
+  await ensureBackendModeProbed();
+  if (isClientFirestorePaused()) {
+    return null;
+  }
   try {
     const { db } = await ensureFirebase();
     const snap = await getDocFromServer(doc(db, 'liveEvents', LIVE_EVENT_DOC_ID));
@@ -5340,27 +5817,35 @@ export async function fetchLiveEventState() {
     }
     return normalizeLiveEventDoc(snap.id, snap.data());
   } catch (err) {
-    console.warn('Failed to fetch live event state:', err?.message || err);
+    if (isQuotaExhaustedError(err)) {
+      markClientFirestoreQuotaPaused();
+    } else {
+      console.warn('Failed to fetch live event state:', err?.message || err);
+    }
     return null;
   }
 }
 
 export async function subscribeLiveEvent(onEvent, onError) {
+  await ensureBackendModeProbed();
+  if (isClientFirestorePaused()) {
+    return () => {};
+  }
   let unsub = () => {};
   let fallbackTimer = null;
   let stopped = false;
 
   const startFallbackPolling = () => {
-    if (stopped || fallbackTimer) return;
+    if (stopped || fallbackTimer || isClientFirestorePaused()) return;
     const poll = async () => {
-      if (stopped) return;
+      if (stopped || isClientFirestorePaused()) return;
       const state = await fetchLiveEventState();
       if (!stopped && state && typeof onEvent === 'function') {
         onEvent(state);
       }
     };
     poll();
-    fallbackTimer = setInterval(poll, 5000);
+    fallbackTimer = setInterval(poll, 15000);
   };
 
   try {
@@ -5729,6 +6214,30 @@ export async function syncPlayerInventory({ visitorId = '', username = 'プレ�
   const cleanName = sanitizePresenceUsername(username || 'プレイヤー');
   const safeJson = typeof ballsJson === 'string' && ballsJson.length <= INVENTORY_MAX_JSON_LEN ? ballsJson : '[]';
   const safeTotal = Math.max(0, Math.min(100000000, Math.floor(Number(totalBalls) || 0)));
+
+  let serverOk = false;
+  if (detectedBackendMode !== 'static') {
+    const res = await fetchBackendJson('/api/player/inventory', {
+      method: 'POST',
+      headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        visitorId: cleanId,
+        username: cleanName,
+        ballsJson: safeJson,
+        totalBalls: safeTotal,
+      }),
+    });
+    if (res.backendAvailable && res.ok && res.data?.ok) {
+      serverOk = true;
+    }
+  }
+
+  // On dynamic server mode, skip redundant Firestore write to conserve daily quota
+  if (serverOk && detectedBackendMode === 'server') {
+    return true;
+  }
+
   try {
     const { db } = await ensureFirebase();
     const invRef = doc(db, 'playerInventories', cleanId);
@@ -5769,8 +6278,8 @@ export async function syncPlayerInventory({ visitorId = '', username = 'プレ�
     }
     return true;
   } catch (err) {
-    console.warn('Failed to sync player inventory:', err?.message || err);
-    return false;
+    console.warn('Failed to sync player inventory to Firestore:', err?.message || err);
+    return serverOk;
   }
 }
 
@@ -5787,49 +6296,104 @@ function normalizePlayerInventorySnapshotDoc(docId, data = {}) {
 }
 
 export async function fetchAllPlayerInventories() {
+  const merged = new Map();
+  let gotAny = false;
+
+  // Quota-free server snapshot first
+  if (detectedBackendMode !== 'static') {
+    const res = await fetchBackendJson('/api/admin/inventories', {
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: buildAuthHeaders(),
+    });
+    if (res.backendAvailable && res.ok && Array.isArray(res.data?.inventories)) {
+      gotAny = true;
+      for (const raw of res.data.inventories) {
+        const norm = normalizePlayerInventorySnapshotDoc(raw.visitorId, raw);
+        if (norm.visitorId) merged.set(norm.visitorId, norm);
+      }
+    }
+  }
+
+  // Merge Firestore snapshot when available (preferring newer updatedAtMs)
   try {
     const { db } = await ensureFirebase();
     const snap = await getDocs(
       query(collection(db, 'playerInventories'), where('inventoryScope', '==', INVENTORY_SCOPE), limit(500))
     );
-    const items = [];
+    gotAny = true;
     snap.forEach((d) => {
       const norm = normalizePlayerInventorySnapshotDoc(d.id, d.data());
-      if (norm.visitorId) items.push(norm);
+      if (!norm.visitorId) return;
+      const prev = merged.get(norm.visitorId);
+      if (!prev || (norm.updatedAtMs || 0) >= (prev.updatedAtMs || 0)) {
+        merged.set(norm.visitorId, norm);
+      }
     });
-    items.sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
-    return { ok: true, players: items };
   } catch (err) {
-    console.warn('Failed to fetch player inventories:', err?.message || err);
-    return { ok: false, players: [] };
+    console.warn('Firestore player inventories fetch skipped:', err?.message || err);
   }
+
+  const items = Array.from(merged.values()).sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
+  return { ok: gotAny, players: items };
 }
 
 export async function subscribePlayerInventories(onUpdate, onError) {
   let stopped = false;
   let unsub = () => {};
+  const merged = new Map();
+  const emit = () => {
+    if (stopped || typeof onUpdate !== 'function') return;
+    const items = Array.from(merged.values()).sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
+    onUpdate(items);
+  };
+
+  if (detectedBackendMode !== 'static') {
+    connectWsClient();
+    fetchAllPlayerInventories().then((res) => {
+      if (stopped || !Array.isArray(res?.players)) return;
+      for (const p of res.players) {
+        if (p?.visitorId) merged.set(p.visitorId, p);
+      }
+      emit();
+    }).catch(() => {});
+    const unsubWs = onWsEvent('inventory_update', (msg) => {
+      if (stopped || !msg?.record?.visitorId) return;
+      const norm = normalizePlayerInventorySnapshotDoc(msg.record.visitorId, msg.record);
+      if (norm.visitorId) {
+        merged.set(norm.visitorId, norm);
+        emit();
+      }
+    });
+    if (detectedBackendMode === 'server') {
+      return () => {
+        stopped = true;
+        try { unsubWs(); } catch {}
+      };
+    }
+    unsub = unsubWs;
+  }
+
   try {
     const { db } = await ensureFirebase();
-    unsub = onSnapshot(
+    const fsUnsub = onSnapshot(
       query(collection(db, 'playerInventories'), where('inventoryScope', '==', INVENTORY_SCOPE), limit(500)),
       (snapshot) => {
-        if (stopped || typeof onUpdate !== 'function') return;
-        const items = [];
         snapshot.forEach((d) => {
           const norm = normalizePlayerInventorySnapshotDoc(d.id, d.data());
-          if (norm.visitorId) items.push(norm);
+          if (norm.visitorId) merged.set(norm.visitorId, norm);
         });
-        items.sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
-        onUpdate(items);
+        emit();
       },
       (error) => {
-        try {
-          handleFirestoreError(error, OperationType.LIST, 'playerInventories');
-        } catch (wrappedErr) {
-          if (onError) onError(wrappedErr);
-        }
+        if (onError) onError(error);
       }
     );
+    const prevUnsub = unsub;
+    unsub = () => {
+      try { prevUnsub(); } catch {}
+      try { fsUnsub(); } catch {}
+    };
   } catch (err) {
     if (onError) onError(err);
   }
