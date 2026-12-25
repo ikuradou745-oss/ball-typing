@@ -66,6 +66,17 @@ test('purchaseFanbotCrate deducts coins and openFanbotCrates grants Fanbot balls
   assert.deepEqual(opened.pulledBallIds, ['dj_fanbot_ball']);
   assert.equal(opened.nextProfile.ballCounts.dj_fanbot_ball, 1);
   assert.equal(opened.remainingCrates, 1);
+
+  const bulkPoor = purchaseFanbotCrate({ coins: 999999, crates: {} }, 100);
+  assert.equal(bulkPoor.ok, false);
+  assert.equal(bulkPoor.reason, 'insufficient_coins');
+
+  const bulk100 = purchaseFanbotCrate({ coins: 1200000, crates: { [FANBOT_CRATE_ID]: 3 } }, 100);
+  assert.equal(bulk100.ok, true);
+  assert.equal(bulk100.coins, 200000);
+  assert.equal(bulk100.crates[FANBOT_CRATE_ID], 103);
+  assert.equal(bulk100.count, 100);
+  assert.equal(bulk100.cost, 1000000);
 });
 
 test('Fanbot balls have exact catalog stats and rarities', () => {

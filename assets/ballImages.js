@@ -2235,30 +2235,24 @@ export function createBlackOreBallSvg(chips = 0) {
   const c = Math.max(0, Math.min(2, Math.floor(Number(chips) || 0)));
   const bodyPath =
     c === 0
-      ? '<circle cx="32" cy="32" r="27" fill="url(#blackOreBody)" stroke="#000000" stroke-width="4" />'
+      ? '<circle cx="32" cy="32" r="27" fill="#111022" stroke="#000000" stroke-width="4" /><path d="M12 18 A24 24 0 0 1 48 14 A26 24 0 0 0 12 18 Z" fill="#1E1B4B" opacity="0.85" /><path d="M11 40 A25 25 0 0 0 53 40 A26 20 0 0 1 11 40 Z" fill="#3F0A2B" opacity="0.72" />'
       : c === 1
-        ? '<path d="M32 5 A27 27 0 1 0 54 47 L42 40 L46 28 L35 20 L38 6 Z" fill="url(#blackOreBody)" stroke="#000000" stroke-width="4" stroke-linejoin="round" />'
-        : '<path d="M32 5 A27 27 0 0 0 32 59 L32 46 L26 39 L34 31 L27 22 L32 14 Z" fill="url(#blackOreBody)" stroke="#000000" stroke-width="4" stroke-linejoin="round" />';
+        ? '<path d="M32 5 A27 27 0 1 0 54 47 L42 40 L46 28 L35 20 L38 6 Z" fill="#111022" stroke="#000000" stroke-width="4" stroke-linejoin="round" /><path d="M12 42 A24 24 0 0 0 47 50 L36 42 L12 42 Z" fill="#3F0A2B" opacity="0.65" />'
+        : '<path d="M32 5 A27 27 0 0 0 32 59 L32 46 L26 39 L34 31 L27 22 L32 14 Z" fill="#111022" stroke="#000000" stroke-width="4" stroke-linejoin="round" /><path d="M12 40 A24 24 0 0 0 31 56 L31 45 L12 40 Z" fill="#3F0A2B" opacity="0.65" />';
   const extraCrack =
     c > 0
       ? `<path d="${c === 1 ? 'M35 20 L28 29 L33 38' : 'M26 39 L18 44'}" fill="none" stroke="#EC4899" stroke-width="2.4" stroke-linecap="round" />`
       : '';
   return `
     <svg viewBox="0 0 64 64" class="ball-vector-svg black-ore-svg" aria-hidden="true">
-      <defs>
-        <linearGradient id="blackOreBody" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#1E1B4B" />
-          <stop offset="50%" stop-color="#09090B" />
-          <stop offset="100%" stop-color="#3F0A2B" />
-        </linearGradient>
-      </defs>
+      <circle cx="32" cy="32" r="29" fill="#09090B" opacity="0.22" />
       ${bodyPath}
-      <path d="M13 24 L24 18 L28 30 L17 36 Z" fill="#EF4444" opacity="0.88" stroke="#000000" stroke-width="1.6" />
-      <path d="M17 41 L26 39 L29 50 L20 52 Z" fill="#2563EB" opacity="0.92" stroke="#000000" stroke-width="1.6" />
-      ${c < 2 ? '<path d="M37 16 L47 21 L44 33 L35 28 Z" fill="#EC4899" opacity="0.9" stroke="#000000" stroke-width="1.6" />' : ''}
-      ${c === 0 ? '<path d="M38 38 L50 35 L46 49 L35 47 Z" fill="#38BDF8" opacity="0.88" stroke="#000000" stroke-width="1.6" />' : ''}
+      <path d="M13 24 L24 18 L28 30 L17 36 Z" fill="#EF4444" opacity="0.9" stroke="#000000" stroke-width="1.6" />
+      <path d="M17 41 L26 39 L29 50 L20 52 Z" fill="#2563EB" opacity="0.94" stroke="#000000" stroke-width="1.6" />
+      ${c < 2 ? '<path d="M37 16 L47 21 L44 33 L35 28 Z" fill="#EC4899" opacity="0.92" stroke="#000000" stroke-width="1.6" />' : ''}
+      ${c === 0 ? '<path d="M38 38 L50 35 L46 49 L35 47 Z" fill="#38BDF8" opacity="0.9" stroke="#000000" stroke-width="1.6" />' : ''}
       ${extraCrack}
-      <ellipse cx="21" cy="14" rx="5.8" ry="2.6" transform="rotate(-24 21 14)" fill="#F9A8D4" opacity="0.6" />
+      <ellipse cx="21" cy="14" rx="5.8" ry="2.6" transform="rotate(-24 21 14)" fill="#F9A8D4" opacity="0.65" />
     </svg>
   `.trim();
 }
@@ -2281,16 +2275,12 @@ function createLambMeatBallSvg() {
 function createAdminRamoBallSvg() {
   return `
     <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
-      <defs>
-        <linearGradient id="adminRamoBody" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#EF4444" />
-          <stop offset="50%" stop-color="#2563EB" />
-          <stop offset="100%" stop-color="#EC4899" />
-        </linearGradient>
-      </defs>
-      <circle cx="32" cy="32" r="27" fill="url(#adminRamoBody)" stroke="#000000" stroke-width="4" />
-      <rect x="7" y="19" width="22" height="5" fill="#F43F5E" opacity="0.85" />
-      <rect x="35" y="42" width="21" height="5" fill="#38BDF8" opacity="0.85" />
+      <circle cx="32" cy="32" r="27" fill="#2563EB" stroke="#000000" stroke-width="4" />
+      <path d="M12 14 A25 25 0 0 1 45 9 L11 43 A25 25 0 0 1 12 14 Z" fill="#EF4444" opacity="0.92" />
+      <path d="M52 21 A25 25 0 0 1 19 54 L53 20 Z" fill="#EC4899" opacity="0.92" />
+      <circle cx="32" cy="32" r="25.2" fill="none" stroke="#000000" stroke-width="2.2" opacity="0.45" />
+      <rect x="7" y="19" width="22" height="5" fill="#F43F5E" opacity="0.88" />
+      <rect x="35" y="42" width="21" height="5" fill="#38BDF8" opacity="0.88" />
       <rect x="13" y="25" width="38" height="14" rx="5" fill="#09090B" stroke="#F472B6" stroke-width="2.4" />
       <rect x="19" y="29" width="8" height="5" rx="1" fill="#22D3EE" />
       <rect x="37" y="29" width="8" height="5" rx="1" fill="#F43F5E" />
@@ -2313,33 +2303,9 @@ function createMoyomotoCubeSvg() {
 function createRioDarkBallSvg() {
   return `
     <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
-      <defs>
-        <radialGradient id="rioDragonCoreOrb" cx="40%" cy="35%" r="60%">
-          <stop offset="0%" stop-color="#FFFFFF" />
-          <stop offset="22%" stop-color="#7DD3FC" />
-          <stop offset="56%" stop-color="#EC4899" />
-          <stop offset="86%" stop-color="#2563EB" />
-          <stop offset="100%" stop-color="#09090B" />
-        </radialGradient>
-        <radialGradient id="rioDragonCavity" cx="50%" cy="50%" r="55%">
-          <stop offset="0%" stop-color="#1E1B4B" stop-opacity="0.92" />
-          <stop offset="100%" stop-color="#000000" stop-opacity="1" />
-        </radialGradient>
-        <linearGradient id="rioDragonBody" x1="12%" y1="8%" x2="88%" y2="92%">
-          <stop offset="0%" stop-color="#27272A" />
-          <stop offset="45%" stop-color="#09090B" />
-          <stop offset="100%" stop-color="#000000" />
-        </linearGradient>
-        <linearGradient id="rioDragonWing" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#18181B" />
-          <stop offset="65%" stop-color="#09090B" />
-          <stop offset="100%" stop-color="#000000" />
-        </linearGradient>
-      </defs>
-
       <!-- Back wing (swept up-right, behind body) -->
-      <path d="M36 26 Q47 9 61 6 Q55 15 58 21 Q50 20 51 27 Q44 25 40 31 Z" fill="url(#rioDragonWing)" stroke="#3F3F46" stroke-width="1.5" stroke-linejoin="round" />
-      <path d="M40 25 L56 9 M42 27 L55 19" stroke="#EC4899" stroke-width="1.05" opacity="0.65" stroke-linecap="round" />
+      <path d="M36 26 Q47 9 61 6 Q55 15 58 21 Q50 20 51 27 Q44 25 40 31 Z" fill="#09090B" stroke="#3F3F46" stroke-width="1.5" stroke-linejoin="round" />
+      <path d="M40 25 L56 9 M42 27 L55 19" stroke="#EC4899" stroke-width="1.05" opacity="0.72" stroke-linecap="round" />
 
       <!-- Dorsal spikes anchored directly onto the curved neck and back -->
       <polygon points="27,18 32,9 34,20" fill="#09090B" stroke="#52525B" stroke-width="1.1" stroke-linejoin="round" />
@@ -2349,20 +2315,25 @@ function createRioDarkBallSvg() {
 
       <!-- Curled tail wrapping down-right under the torso -->
       <path d="M44 46 Q57 52 58 42 Q59 36 53 35" fill="none" stroke="#09090B" stroke-width="5.2" stroke-linecap="round" />
-      <path d="M44 46 Q57 52 58 42 Q59 36 53 35" fill="none" stroke="#3F3F46" stroke-width="1.2" stroke-linecap="round" opacity="0.7" />
+      <path d="M44 46 Q57 52 58 42 Q59 36 53 35" fill="none" stroke="#3F3F46" stroke-width="1.2" stroke-linecap="round" opacity="0.75" />
       <polygon points="53,35 49,31 54,32 58,34 55,39" fill="#EC4899" stroke="#09090B" stroke-width="1.1" stroke-linejoin="round" />
 
       <!-- Dragon outer body & arched back (left-facing torso wrapping around the ball) -->
-      <path d="M22 23 C31 15 47 21 49 36 C50 51 39 58 26 57 C14 56 9 45 11 33 C12 28 16 25 22 23 Z" fill="url(#rioDragonBody)" stroke="#3F3F46" stroke-width="2" stroke-linejoin="round" />
+      <path d="M22 23 C31 15 47 21 49 36 C50 51 39 58 26 57 C14 56 9 45 11 33 C12 28 16 25 22 23 Z" fill="#09090B" stroke="#3F3F46" stroke-width="2" stroke-linejoin="round" />
+      <path d="M20 24 C29 17 42 21 45 31 C38 25 27 23 18 28 Z" fill="#27272A" opacity="0.7" />
 
       <!-- Hollow belly cavity inside the dragon so the ball sits clearly inside -->
-      <ellipse cx="29.5" cy="39" rx="15.8" ry="14.8" fill="url(#rioDragonCavity)" stroke="#52525B" stroke-width="1.4" />
+      <ellipse cx="29.5" cy="39" rx="15.8" ry="14.8" fill="#020617" stroke="#52525B" stroke-width="1.4" />
+      <ellipse cx="29.5" cy="39" rx="13.8" ry="12.8" fill="#1E1B4B" opacity="0.82" />
 
-      <!-- Glowing spherical ball nested INSIDE the black dragon -->
-      <circle cx="29.5" cy="39" r="12.4" fill="url(#rioDragonCoreOrb)" stroke="#38BDF8" stroke-width="1.8" />
+      <!-- Glowing spherical ball nested INSIDE the black dragon (self-contained fills) -->
+      <circle cx="29.5" cy="39" r="12.4" fill="#1D4ED8" stroke="#38BDF8" stroke-width="1.8" />
+      <circle cx="29" cy="38.2" r="9.6" fill="#EC4899" opacity="0.82" />
+      <circle cx="27.2" cy="36.2" r="6.4" fill="#7DD3FC" opacity="0.78" />
+      <circle cx="26.1" cy="35" r="3.4" fill="#FFFFFF" opacity="0.86" />
       <!-- Inner glass highlight to make it unmistakably a ball -->
-      <ellipse cx="25.2" cy="33.8" rx="4.2" ry="2.2" transform="rotate(-28 25.2 33.8)" fill="#FFFFFF" opacity="0.85" />
-      <circle cx="21.8" cy="37.8" r="1.2" fill="#FFFFFF" opacity="0.65" />
+      <ellipse cx="25.2" cy="33.8" rx="4.2" ry="2.2" transform="rotate(-28 25.2 33.8)" fill="#FFFFFF" opacity="0.88" />
+      <circle cx="21.8" cy="37.8" r="1.2" fill="#FFFFFF" opacity="0.7" />
 
       <!-- Dragon ribcage bars & gripping claws overlapping the ball edges (shows ball is INSIDE the dragon) -->
       <path d="M14.2 33.5 Q18.4 35.5 20.6 39.2" fill="none" stroke="#09090B" stroke-width="3.6" stroke-linecap="round" />
@@ -2398,7 +2369,7 @@ function createRioDarkBallSvg() {
       <circle cx="8.2" cy="17.6" r="0.9" fill="#71717A" />
       <!-- Fierce glowing eye looking LEFT -->
       <polygon points="15.5,15.2 21,14 20.2,17.3 16.5,17" fill="#EF4444" stroke="#000000" stroke-width="0.6" />
-      <circle cx="17.4" cy="15.9" r="0.9" fill="#FEF08A" />
+      <circle cx="17.6" cy="15.9" r="0.95" fill="#FEF08A" />
     </svg>
   `.trim();
 }

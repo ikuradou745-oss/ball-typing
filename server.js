@@ -25,6 +25,11 @@ import {
   splitPresenceRecords,
 } from './lib/presenceHelpers.js';
 import { verifyAdminCodeDigest } from './lib/adminAuthHelpers.js';
+import {
+  buildProfileBackupPayload,
+  sanitizeWebKey,
+  shouldReplaceBackup,
+} from './lib/webKeyBackupHelpers.js';
 import { BALL_CATALOG } from './assets/ballImages.js';
 import {
   PARTY_BANNED_LIMIT,
@@ -106,6 +111,7 @@ const RAID_ENTRIES_FILE = path.join(DATA_DIR, 'raidEntries.json');
 const NEWS_POSTS_FILE = path.join(DATA_DIR, 'newsPosts.json');
 const NEWS_REACTIONS_FILE = path.join(DATA_DIR, 'newsReactions.json');
 const PLAYER_INVENTORIES_FILE = path.join(DATA_DIR, 'playerInventories.json');
+const PLAYER_BACKUPS_FILE = path.join(DATA_DIR, 'playerBackups.json');
 const ADMIN_COMMANDS_FILE = path.join(DATA_DIR, 'adminCommands.json');
 
 const ADMIN_SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000;
@@ -3551,6 +3557,75 @@ app.get('/api/admin/inventories', async (req, res) => {
     ok: true,
     inventories: Object.values(invMap),
   });
+});
+
+app.post('/api/profile/backup', (req, res) => {
+  const { visitorId: cookieVisitorId } = getOrIssueVisitor(req, res);
+  const body = req.body || {};
+  const webKey = sanitizeWebKey(body.webKey || cookieVisitorId);
+  if (!webKey) {
+    res.status(400).json({ ok: false, error: 'Webキーが不正です。' });
+    return;
+  }
+  const safeProfile = buildProfileBackupPayload(body.profile);
+  if (!safeProfile) {
+    res.status(400).json({ ok: false, error: '保存するデータが大きすぎるか不正です。' });
+    return;
+  }
+  const backupsMap = readJsonObject(PLAYER_BACKUPS_FILE);
+  const existing = backupsMap[webKey]?.profile || null;
+  if (!body.force && !shouldReplaceBackup(existing, safeProfile)) {
+    res.json({ ok: true, skipped: true, webKey, updatedAtMs: backupsMap[webKey]?.updatedAtMs || 0 });
+    return;
+  }
+  const nowMs = Date.now();
+  backupsMap[webKey] = {
+    webKey,
+    profile: safeProfile,
+    username: sanitizePresenceUsername(safeProfile.username),
+    updatedAtMs: nowMs,
+  };
+  writeJsonAtomic(PLAYER_BACKUPS_FILE, backupsMap);
+  res.json({ ok: true, skipped: false, webKey, updatedAtMs: nowMs });
+});
+
+app.get('/api/profile/backup/:webKey', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const webKey = sanitizeWebKey(req.params?.webKey || '');
+  if (!webKey) {
+    res.status(400).json({ ok: false, found: false, error: 'Webキーが不正です。' });
+    return;
+  }
+  const backupsMap = readJsonObject(PLAYER_BACKUPS_FILE);
+  const backup = backupsMap[webKey];
+  if (backup && backup.profile && typeof backup.profile === 'object') {
+    res.json({
+      ok: true,
+      found: true,
+      partial: false,
+      webKey,
+      updatedAtMs: Number(backup.updatedAtMs) || 0,
+      profile: backup.profile,
+    });
+    return;
+  }
+  // Fallback: check playerInventories.json so players who lost data earlier can recover their balls
+  const invMap = readJsonObject(PLAYER_INVENTORIES_FILE);
+  const invKey = Object.keys(invMap).find(
+    (k) => k === webKey || sanitizeWebKey(invMap[k]?.visitorId || '') === webKey
+  );
+  if (invKey && invMap[invKey]) {
+    res.json({
+      ok: true,
+      found: true,
+      partial: true,
+      webKey,
+      updatedAtMs: Number(invMap[invKey].updatedAtMs) || 0,
+      inventoryRecord: invMap[invKey],
+    });
+    return;
+  }
+  res.json({ ok: true, found: false, partial: false, webKey });
 });
 
 app.post('/api/admin/commands', async (req, res) => {

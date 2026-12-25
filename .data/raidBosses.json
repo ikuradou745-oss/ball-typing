@@ -23,6 +23,18 @@
     "updatedAtMs": 1797842075215,
     "existsInFirestore": true
   },
+  "2026-12-25-08": {
+    "hourKey": "2026-12-25-08",
+    "bossId": "titan_raid_ball",
+    "maxHp": 5000,
+    "hp": 3977,
+    "status": "active",
+    "totalDamageDealt": 1023,
+    "clearedAtMs": 0,
+    "raidScope": "public_raid",
+    "updatedAtMs": 1798158452065,
+    "existsInFirestore": true
+  },
   "2026-12-21-07": {
     "hourKey": "2026-12-21-07",
     "bossId": "titan_raid_ball",
@@ -45,6 +57,18 @@
     "clearedAtMs": 1797671535692,
     "raidScope": "public_raid",
     "updatedAtMs": 1797671536735,
+    "existsInFirestore": true
+  },
+  "2026-12-25-10": {
+    "hourKey": "2026-12-25-10",
+    "bossId": "titan_raid_ball",
+    "maxHp": 5000,
+    "hp": 0,
+    "status": "cleared",
+    "totalDamageDealt": 5000,
+    "clearedAtMs": 1798161406089,
+    "raidScope": "public_raid",
+    "updatedAtMs": 1798161406638,
     "existsInFirestore": true
   },
   "2026-12-18-23": {
@@ -119,6 +143,18 @@
     "updatedAtMs": 1797602323918,
     "existsInFirestore": true
   },
+  "2026-12-25-11": {
+    "hourKey": "2026-12-25-11",
+    "bossId": "titan_raid_ball",
+    "maxHp": 5000,
+    "hp": 681,
+    "status": "active",
+    "totalDamageDealt": 4319,
+    "clearedAtMs": 0,
+    "raidScope": "public_raid",
+    "updatedAtMs": 1798164843520,
+    "existsInFirestore": true
+  },
   "2026-12-19-19": {
     "hourKey": "2026-12-19-19",
     "bossId": "titan_raid_ball",
@@ -153,6 +189,18 @@
     "clearedAtMs": 0,
     "raidScope": "public_raid",
     "updatedAtMs": 1797640580633,
+    "existsInFirestore": true
+  },
+  "2026-12-25-09": {
+    "hourKey": "2026-12-25-09",
+    "bossId": "titan_raid_ball",
+    "maxHp": 5000,
+    "hp": 3458,
+    "status": "active",
+    "totalDamageDealt": 1542,
+    "clearedAtMs": 0,
+    "raidScope": "public_raid",
+    "updatedAtMs": 1798159942070,
     "existsInFirestore": true
   },
   "2026-12-21-16": {

@@ -6627,9 +6627,9 @@ body {
 
 .shop-tab-bar {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
-  max-width: 480px;
+  max-width: 580px;
 }
 
 .shop-tab-btn {
@@ -12342,7 +12342,7 @@ body {
               linear-gradient(135deg, #f472b6, #a855f7, #4ade80) border-box;
 }
 
-.shop-item-badge {
+.santa-shop-item-card .shop-item-badge {
   position: absolute;
   top: -10px;
   left: 50%;
@@ -12357,11 +12357,11 @@ body {
   white-space: nowrap;
 }
 
-.unique-badge {
+.santa-shop-item-card .unique-badge {
   background: linear-gradient(135deg, #ec4899, #8b5cf6);
 }
 
-.shop-item-icon-wrap {
+.santa-shop-item-card .shop-item-icon-wrap {
   width: 68px;
   height: 68px;
   display: flex;
@@ -12369,19 +12369,19 @@ body {
   justify-content: center;
   margin-top: 6px;
 }
-.shop-item-icon-wrap svg {
+.santa-shop-item-card .shop-item-icon-wrap svg {
   width: 100%;
   height: 100%;
 }
 
-.shop-item-name {
+.santa-shop-item-card .shop-item-name {
   margin: 0;
   font-size: 16px;
   font-weight: 900;
   color: #f8fafc;
 }
 
-.shop-item-desc {
+.santa-shop-item-card .shop-item-desc {
   margin: 0;
   font-size: 12px;
   line-height: 1.4;
@@ -12752,7 +12752,8 @@ body {
 
 /* ===== Admin Rarity (Red / Blue / Pink) & Admin Crate Balls ===== */
 .ball-card-admin {
-  background: linear-gradient(135deg, #ef4444 0%, #2563eb 52%, #ec4899 100%) !important;
+  background-color: #2563eb !important;
+  background-image: linear-gradient(135deg, #ef4444 0%, #2563eb 52%, #ec4899 100%) !important;
   border-color: #09090b !important;
   box-shadow: 0 4px 0 #09090b, 0 0 16px rgba(236, 72, 153, 0.55) !important;
   color: #ffffff;
@@ -13674,11 +13675,158 @@ body:has(#boost-timer-widget:not(.hidden)) .ramo-admin-effect-fab {
   flex-wrap: wrap;
 }
 
+.shop-crate-rates-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 2.5px solid #000000;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.88);
+}
+
+.shop-crate-rates-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 900;
+  color: #334155;
+  letter-spacing: 0.03em;
+}
+
+.shop-crate-rate-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 2px solid #000000;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.shop-crate-rate-thumb {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #000000;
+  border-radius: 8px;
+  padding: 2px;
+}
+
+.shop-crate-rate-thumb svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.shop-crate-rate-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.shop-crate-rate-name {
+  font-size: 14px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.shop-crate-rate-rarity {
+  display: inline-block;
+  padding: 1px 7px;
+  border: 1.5px solid #000000;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #0f172a;
+  white-space: nowrap;
+}
+
+.shop-crate-rate-pct {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  font-weight: 900;
+  color: #1e3a8a;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .shop-crate-buy-actions {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.shop-buy-crate-btn {
+  min-width: 96px !important;
+  min-height: 40px !important;
+  padding: 7px 14px !important;
+  border-radius: 10px !important;
+  font-size: 13.5px !important;
+  font-weight: 900 !important;
+}
+
+.btn-yellow {
+  background-color: #facc15;
+  color: #0f172a;
+}
+
+.btn-yellow:hover:not(:disabled) {
+  background-color: #fde047;
+}
+
+.shop-crate-footer {
+  flex-wrap: wrap;
+}
+
+.webkey-box .field-header {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.webkey-box .field-label {
+  white-space: nowrap;
+}
+
+.webkey-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.webkey-header-actions .arcade-btn-sm,
+#webkey-restore-btn {
+  min-width: auto !important;
+  min-height: 32px !important;
+  height: 32px !important;
+  padding: 0 12px !important;
+  border-radius: 8px !important;
+  font-size: 12.5px !important;
+  font-weight: 900 !important;
+  white-space: nowrap;
+}
+
+.webkey-header-actions .arcade-btn-sm {
+  flex: 1;
+}
+
+#webkey-save-btn {
+  background: #22c55e !important;
+  color: #ffffff !important;
+}
+
+#webkey-save-btn:hover {
+  background: #16a34a !important;
 }
 
 .news-storage-toggle {

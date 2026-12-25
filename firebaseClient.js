@@ -6402,3 +6402,69 @@ export async function subscribePlayerInventories(onUpdate, onError) {
     try { unsub(); } catch {}
   };
 }
+
+export async function saveWebKeyProfileBackup(webKey, profileData, { force = false } = {}) {
+  const cleanKey = String(webKey || '').trim();
+  if (!cleanKey || !profileData || typeof profileData !== 'object') {
+    return { ok: false, reason: 'invalid_input' };
+  }
+  if (detectedBackendMode === 'static') {
+    return { ok: false, reason: 'offline_static' };
+  }
+  const res = await fetchBackendJson('/api/profile/backup', {
+    method: 'POST',
+    headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+    credentials: 'same-origin',
+    body: JSON.stringify({
+      webKey: cleanKey,
+      profile: profileData,
+      force: Boolean(force),
+    }),
+  });
+  if (res.backendAvailable && res.ok && res.data?.ok) {
+    return {
+      ok: true,
+      skipped: Boolean(res.data.skipped),
+      webKey: res.data.webKey || cleanKey,
+      updatedAtMs: Number(res.data.updatedAtMs) || Date.now(),
+    };
+  }
+  return {
+    ok: false,
+    reason: res.backendAvailable ? 'server_error' : 'backend_unavailable',
+    error: res.data?.error || '',
+  };
+}
+
+export async function fetchWebKeyProfileBackup(webKey) {
+  const cleanKey = String(webKey || '').trim();
+  if (!cleanKey) {
+    return { ok: false, found: false, reason: 'invalid_key' };
+  }
+  if (detectedBackendMode === 'static') {
+    return { ok: false, found: false, reason: 'offline_static' };
+  }
+  const res = await fetchBackendJson(`/api/profile/backup/${encodeURIComponent(cleanKey)}`, {
+    method: 'GET',
+    cache: 'no-store',
+    credentials: 'same-origin',
+  });
+  if (res.backendAvailable && res.ok && res.data?.ok) {
+    return {
+      ok: true,
+      found: Boolean(res.data.found),
+      partial: Boolean(res.data.partial),
+      webKey: res.data.webKey || cleanKey,
+      updatedAtMs: Number(res.data.updatedAtMs) || 0,
+      profile: res.data.profile || null,
+      inventoryRecord: res.data.inventoryRecord || null,
+    };
+  }
+  return {
+    ok: false,
+    found: false,
+    reason: res.backendAvailable ? 'server_error' : 'backend_unavailable',
+    error: res.data?.error || '',
+  };
+}
+

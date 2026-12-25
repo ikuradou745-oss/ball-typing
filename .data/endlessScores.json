@@ -79,6 +79,16 @@
     "updatedAtMs": 1797504432214,
     "existsInFirestore": true
   },
+  "2026-12-19_cd49fa01a52d632413345dd6": {
+    "id": "2026-12-19_cd49fa01a52d632413345dd6",
+    "weekId": "2026-12-19",
+    "visitorId": "cd49fa01a52d632413345dd6",
+    "username": "ナイフ",
+    "bestWave": 48,
+    "boardScope": "public_endless",
+    "updatedAtMs": 1798164643124,
+    "existsInFirestore": true
+  },
   "2026-12-19_8b36bcd573ac123d0d400f62": {
     "id": "2026-12-19_8b36bcd573ac123d0d400f62",
     "weekId": "2026-12-19",

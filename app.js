@@ -51,6 +51,7 @@ import {
   fetchRaidHourState,
   fetchTradeOnlinePlayers,
   fetchUnclaimedRaidRewards,
+  fetchWebKeyProfileBackup,
   getAdminCommandActorId,
   getJstDateParts,
   getMsUntilNextJstMidnight,
@@ -96,6 +97,7 @@ import {
   syncPartyProfile,
   syncTradeClientMeta,
   submitPartyClockAlarm,
+  saveWebKeyProfileBackup,
   toggleNewsReaction,
   unregisterActiveTab,
   updateAdminPostMessage,
@@ -183,6 +185,11 @@ import {
   formatBoostRemainingTime,
   PRESENT_BOOST_ITEMS,
 } from './lib/shopBoostHelpers.js';
+import {
+  applyPartialInventoryRecovery,
+  isLikelyEmptyProfile,
+  sanitizeWebKey,
+} from './lib/webKeyBackupHelpers.js';
 import {
   TYPING_SHIELD_MAX,
   TYPING_WORDS,
@@ -789,6 +796,7 @@ function loadProfile() {
     }
     const rawParsed = JSON.parse(raw);
     const normalized = normalizeParsedProfile(rawParsed);
+    lastKnownStorageProfileJson = raw;
     if (!isOperatorMode && hasAnyClonedBallRef(rawParsed)) {
       saveProfile(normalized);
     }
@@ -798,10 +806,38 @@ function loadProfile() {
   }
 }
 
+let webKeyBackupTimer = null;
+let lastWebKeyBackupAtMs = 0;
+
+function flushWebKeyBackupNow(nextProfile, { force = false } = {}) {
+  if (typeof saveWebKeyProfileBackup !== 'function') return Promise.resolve({ ok: false });
+  if (!force && isLikelyEmptyProfile(nextProfile)) {
+    return Promise.resolve({ ok: true, skipped: true });
+  }
+  const wk = typeof getSelfVisitorId === 'function' ? sanitizeWebKey(getSelfVisitorId()) : '';
+  if (!wk) return Promise.resolve({ ok: false });
+  lastWebKeyBackupAtMs = Date.now();
+  return saveWebKeyProfileBackup(wk, nextProfile, { force }).catch(() => ({ ok: false }));
+}
+
+function scheduleWebKeyBackup(nextProfile, delayMs = 1500) {
+  if (typeof saveWebKeyProfileBackup !== 'function') return;
+  if (isLikelyEmptyProfile(nextProfile)) return;
+  if (webKeyBackupTimer) clearTimeout(webKeyBackupTimer);
+  const effectiveDelay = Date.now() - lastWebKeyBackupAtMs > 12000 ? Math.min(delayMs, 400) : delayMs;
+  webKeyBackupTimer = setTimeout(() => {
+    webKeyBackupTimer = null;
+    flushWebKeyBackupNow(nextProfile);
+  }, effectiveDelay);
+}
+
+let lastKnownStorageProfileJson = '';
+
 function saveProfile(nextProfile) {
   try {
     const serialized = JSON.stringify(nextProfile);
     localStorage.setItem(STORAGE_KEY, serialized);
+    lastKnownStorageProfileJson = serialized;
     const wkKey = getProfileWebKeyStorageKey();
     if (wkKey) {
       localStorage.setItem(wkKey, serialized);
@@ -812,6 +848,35 @@ function saveProfile(nextProfile) {
   if (typeof schedulePlayerInventorySync === 'function') {
     schedulePlayerInventorySync(nextProfile);
   }
+  scheduleWebKeyBackup(nextProfile);
+}
+
+function saveProfileOnBackground(nextProfile) {
+  try {
+    const serialized = JSON.stringify(nextProfile);
+    const currentRaw = localStorage.getItem(STORAGE_KEY);
+    // Avoid overwriting a newer profile written by another tab/restore while this tab was open
+    if (currentRaw && lastKnownStorageProfileJson && currentRaw !== lastKnownStorageProfileJson) {
+      return false;
+    }
+    if (currentRaw && isLikelyEmptyProfile(nextProfile)) {
+      try {
+        const currentParsed = normalizeParsedProfile(JSON.parse(currentRaw));
+        if (!isLikelyEmptyProfile(currentParsed)) {
+          return false;
+        }
+      } catch {
+        // Ignore parse error on currentRaw
+      }
+    }
+    if (currentRaw === serialized) {
+      return false;
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  saveProfile(nextProfile);
+  return true;
 }
 
 function enforceNonOperatorCloneCleanup({ save = true, notify = false } = {}) {
@@ -1787,6 +1852,7 @@ const usernameInput = document.getElementById('username-input');
 const usernameCounter = document.getElementById('username-counter');
 const usernameHint = document.getElementById('username-hint');
 const webkeyDisplayInput = document.getElementById('webkey-display-input');
+const webkeySaveBtn = document.getElementById('webkey-save-btn');
 const webkeyCopyBtn = document.getElementById('webkey-copy-btn');
 const webkeyRestoreInput = document.getElementById('webkey-restore-input');
 const webkeyRestoreBtn = document.getElementById('webkey-restore-btn');
@@ -2714,10 +2780,22 @@ function renderShopScreen() {
 
     const card = document.createElement('div');
     card.className = 'shop-item-card shop-item-card-crate';
-    const dropChips = FANBOT_CRATE_DROPS.map((drop) => {
-      const ball = BALL_CATALOG[drop.ballId];
+    const dropRows = FANBOT_CRATE_DROPS.map((drop) => {
+      const ball = resolveBallSpec(drop.ballId, BALL_CATALOG);
       const name = ball ? ball.name : drop.ballId;
-      return `<span class="shop-item-badge">${name} ${drop.label}</span>`;
+      const rInfo = ball ? (RARITY_STYLES[ball.rarity] || RARITY_STYLES.common) : RARITY_STYLES.common;
+      const rBg = rInfo.cardBg || '#e2e8f0';
+      const svg = ball ? ball.svg : '';
+      return `
+        <div class="shop-crate-rate-row">
+          <span class="shop-crate-rate-thumb" style="background: ${rBg}" aria-hidden="true">${svg}</span>
+          <div class="shop-crate-rate-info">
+            <span class="shop-crate-rate-name">${name}</span>
+            <span class="shop-crate-rate-rarity" style="background: ${rBg}">${rInfo.label}</span>
+          </div>
+          <span class="shop-crate-rate-pct">${drop.label}</span>
+        </div>
+      `;
     }).join('');
 
     card.innerHTML = `
@@ -2726,19 +2804,21 @@ function renderShopScreen() {
           <span class="shop-crate-svg-thumb" aria-hidden="true">${getCrateSvg(FANBOT_CRATE_ID)}</span>
           <div>
             <h2 class="shop-item-name">${fanbotSpec.name}</h2>
-            <div class="shop-item-badges shop-crate-drop-badges">
-              ${dropChips}
-            </div>
           </div>
         </div>
-        <span class="shop-item-owned">所持: ${ownedFanbot}個</span>
+        <span class="shop-item-owned">所持: ${ownedFanbot.toLocaleString()}個</span>
       </div>
       <p class="shop-item-desc">${fanbotSpec.description}（装備 → アイテム/ブースト で開封できます）</p>
-      <div class="shop-item-footer">
-        <span class="shop-item-price">${FANBOT_CRATE_PRICE.toLocaleString()} 🪙</span>
+      <div class="shop-crate-rates-list" role="list" aria-label="ファンボットクレート排出確率">
+        <p class="shop-crate-rates-title">排出確率</p>
+        ${dropRows}
+      </div>
+      <div class="shop-item-footer shop-crate-footer">
+        <span class="shop-item-price">${FANBOT_CRATE_PRICE.toLocaleString()} 🪙 / 個</span>
         <div class="shop-crate-buy-actions">
           <button type="button" class="arcade-btn-sm btn-green shop-buy-crate-btn" data-qty="1">1個購入</button>
           <button type="button" class="arcade-btn-sm btn-yellow shop-buy-crate-btn" data-qty="10">10個購入</button>
+          <button type="button" class="arcade-btn-sm btn-blue shop-buy-crate-btn" data-qty="100">100個購入</button>
         </div>
       </div>
     `;
@@ -13431,6 +13511,56 @@ if (screenScaleSlider) {
   });
 });
 
+function applyRestoredProfile(restored) {
+  profile = restored;
+  saveProfile(profile);
+  draftUsername = profile.username;
+  draftPixels = [...profile.pixels];
+  draftVolume = profile.volume;
+  draftButtonKeyboard = Boolean(profile.buttonKeyboard);
+  draftPartyInvitesEnabled = profile.partyInvitesEnabled !== false;
+  draftTradeRequestsEnabled = profile.tradeRequestsEnabled !== false;
+  draftScreenScale = clampScreenScale(profile.screenScale);
+  draftBgTheme = normalizeBgTheme(profile.bgTheme);
+  if (usernameInput) usernameInput.value = draftUsername;
+  renderVolumeUI();
+  renderSettingsControlsUI();
+  renderUsernameValidation();
+  renderPixelGrid();
+  applyScreenScale(profile.screenScale);
+  applyBgTheme(profile.bgTheme);
+  renderHud();
+  if (currentScreen === 'equip') renderEquipScreen();
+}
+
+if (webkeySaveBtn) {
+  webkeySaveBtn.addEventListener('click', async () => {
+    webkeySaveBtn.disabled = true;
+    const prevLabel = webkeySaveBtn.textContent;
+    webkeySaveBtn.textContent = '保存中...';
+    try {
+      saveProfile(profile);
+      const res = await flushWebKeyBackupNow(profile, { force: true });
+      if (res && res.ok) {
+        playSaveSound(draftVolume);
+        if (webkeyFeedback) {
+          webkeyFeedback.textContent = 'サーバーとブラウザにWebキーで保存しました！';
+          webkeyFeedback.classList.remove('field-hint-error');
+        }
+      } else {
+        playSaveSound(draftVolume);
+        if (webkeyFeedback) {
+          webkeyFeedback.textContent = 'このブラウザのWebキーに保存しました（オンライン時に自動同期します）';
+          webkeyFeedback.classList.remove('field-hint-error');
+        }
+      }
+    } finally {
+      webkeySaveBtn.disabled = false;
+      webkeySaveBtn.textContent = prevLabel;
+    }
+  });
+}
+
 if (webkeyCopyBtn && webkeyDisplayInput) {
   webkeyCopyBtn.addEventListener('click', async () => {
     const val = webkeyDisplayInput.value || getSelfVisitorId();
@@ -13455,7 +13585,7 @@ if (webkeyCopyBtn && webkeyDisplayInput) {
 }
 
 if (webkeyRestoreBtn && webkeyRestoreInput) {
-  webkeyRestoreBtn.addEventListener('click', () => {
+  webkeyRestoreBtn.addEventListener('click', async () => {
     const rawKey = String(webkeyRestoreInput.value || '').trim();
     if (!rawKey) {
       playErrorSound(draftVolume);
@@ -13465,43 +13595,80 @@ if (webkeyRestoreBtn && webkeyRestoreInput) {
       }
       return;
     }
-    const cleanId = rawKey.startsWith(WEBKEY_PROFILE_PREFIX)
-      ? rawKey.slice(WEBKEY_PROFILE_PREFIX.length)
-      : rawKey;
+    const cleanId = sanitizeWebKey(rawKey);
+    if (!cleanId) {
+      playErrorSound(draftVolume);
+      if (webkeyFeedback) {
+        webkeyFeedback.textContent = 'Webキーの形式が正しくありません';
+        webkeyFeedback.classList.add('field-hint-error');
+      }
+      return;
+    }
+    webkeyRestoreBtn.disabled = true;
+    const prevLabel = webkeyRestoreBtn.textContent;
+    webkeyRestoreBtn.textContent = '検索中...';
     try {
-      const savedJson = localStorage.getItem(`${WEBKEY_PROFILE_PREFIX}${cleanId}`);
-      if (!savedJson) {
-        playErrorSound(draftVolume);
+      let localProfile = null;
+      try {
+        const savedJson = localStorage.getItem(`${WEBKEY_PROFILE_PREFIX}${cleanId}`);
+        if (savedJson) {
+          localProfile = normalizeParsedProfile(JSON.parse(savedJson));
+        }
+      } catch {
+        localProfile = null;
+      }
+
+      const remoteRes = await fetchWebKeyProfileBackup(cleanId).catch(() => ({ ok: false, found: false }));
+      if (remoteRes && remoteRes.ok && remoteRes.found && !remoteRes.partial && remoteRes.profile) {
+        const restored = normalizeParsedProfile(remoteRes.profile);
+        applyRestoredProfile(restored);
+        playSaveSound(draftVolume);
         if (webkeyFeedback) {
-          webkeyFeedback.textContent = '該当するWebキーのデータが見つかりません';
-          webkeyFeedback.classList.add('field-hint-error');
+          webkeyFeedback.textContent = 'サーバーのWebキーからアカウントデータを復元しました！';
+          webkeyFeedback.classList.remove('field-hint-error');
         }
         return;
       }
-      const restored = normalizeParsedProfile(JSON.parse(savedJson));
-      profile = restored;
-      saveProfile(profile);
-      draftUsername = profile.username;
-      draftPixels = [...profile.pixels];
-      draftVolume = profile.volume;
-      draftButtonKeyboard = Boolean(profile.buttonKeyboard);
-      draftPartyInvitesEnabled = profile.partyInvitesEnabled !== false;
-      draftTradeRequestsEnabled = profile.tradeRequestsEnabled !== false;
-      draftScreenScale = clampScreenScale(profile.screenScale);
-      draftBgTheme = normalizeBgTheme(profile.bgTheme);
-      usernameInput.value = draftUsername;
-      renderVolumeUI();
-      renderSettingsControlsUI();
-      renderUsernameValidation();
-      renderPixelGrid();
-      applyScreenScale(profile.screenScale);
-      applyBgTheme(profile.bgTheme);
-      renderHud();
-      if (currentScreen === 'equip') renderEquipScreen();
-      playSaveSound(draftVolume);
+
+      if (localProfile) {
+        let merged = localProfile;
+        if (remoteRes && remoteRes.ok && remoteRes.found && remoteRes.partial && remoteRes.inventoryRecord) {
+          const rec = applyPartialInventoryRecovery(merged, remoteRes.inventoryRecord, (id) =>
+            Boolean(resolveBallSpec(id, BALL_CATALOG))
+          );
+          merged = normalizeParsedProfile(rec.profile);
+        }
+        applyRestoredProfile(merged);
+        flushWebKeyBackupNow(merged);
+        playSaveSound(draftVolume);
+        if (webkeyFeedback) {
+          webkeyFeedback.textContent = 'Webキーからアカウントデータを復元しました！';
+          webkeyFeedback.classList.remove('field-hint-error');
+        }
+        return;
+      }
+
+      if (remoteRes && remoteRes.ok && remoteRes.found && remoteRes.partial && remoteRes.inventoryRecord) {
+        const rec = applyPartialInventoryRecovery(profile, remoteRes.inventoryRecord, (id) =>
+          Boolean(resolveBallSpec(id, BALL_CATALOG))
+        );
+        if (rec.recoveredCount > 0) {
+          const restored = normalizeParsedProfile(rec.profile);
+          applyRestoredProfile(restored);
+          flushWebKeyBackupNow(restored);
+          playSaveSound(draftVolume);
+          if (webkeyFeedback) {
+            webkeyFeedback.textContent = `記録から所持ボール${rec.recoveredCount}種を復元しました！`;
+            webkeyFeedback.classList.remove('field-hint-error');
+          }
+          return;
+        }
+      }
+
+      playErrorSound(draftVolume);
       if (webkeyFeedback) {
-        webkeyFeedback.textContent = 'Webキーからアカウントデータを復元しました！';
-        webkeyFeedback.classList.remove('field-hint-error');
+        webkeyFeedback.textContent = '該当するWebキーのデータが見つかりません';
+        webkeyFeedback.classList.add('field-hint-error');
       }
     } catch {
       playErrorSound(draftVolume);
@@ -13509,6 +13676,9 @@ if (webkeyRestoreBtn && webkeyRestoreInput) {
         webkeyFeedback.textContent = 'データの読み込みに失敗しました';
         webkeyFeedback.classList.add('field-hint-error');
       }
+    } finally {
+      webkeyRestoreBtn.disabled = false;
+      webkeyRestoreBtn.textContent = prevLabel;
     }
   });
 }
@@ -17487,7 +17657,7 @@ function handleTabUnload() {
   if (currentScreen === 'battle' && battleState && !battleState.isParty && battleState.turn !== 'finished') {
     saveActiveBattleSnapshot();
   }
-  saveProfile(profile);
+  saveProfileOnBackground(profile);
   if (didUnloadCurrentTab) return;
   didUnloadCurrentTab = true;
   const isLastTab = unregisterActiveTab();
@@ -17505,7 +17675,7 @@ presenceModal.addEventListener('click', (e) => {
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
-    saveProfile(profile);
+    saveProfileOnBackground(profile);
     if (currentScreen === 'battle' && battleState && !battleState.isParty && battleState.turn !== 'finished') {
       saveActiveBattleSnapshot();
     }
@@ -17871,11 +18041,12 @@ function openMarketCrateDetailModal(crateId) {
     marketCrateDetailDropsEl.innerHTML = '';
     (spec.drops || []).forEach((drop) => {
       const bSpec = resolveBallSpec(drop.ballId, BALL_CATALOG);
+      const rInfo = bSpec ? (RARITY_STYLES[bSpec.rarity] || RARITY_STYLES.common) : RARITY_STYLES.common;
       const row = document.createElement('div');
       row.className = 'market-crate-drop-row';
       row.innerHTML = `
         <div class="market-crate-drop-left">
-          <div class="market-crate-drop-thumb">${bSpec?.svg || ''}</div>
+          <div class="market-crate-drop-thumb" style="background: ${rInfo.cardBg || '#e2e8f0'};">${bSpec?.svg || ''}</div>
           <span>${bSpec?.name || drop.ballId}</span>
         </div>
         <span class="market-crate-drop-rate">${drop.label || `${Math.round((drop.rate || 0) * 10000) / 100}%`}</span>
@@ -19533,9 +19704,43 @@ startAdminCommandsSubscription().catch(() => {});
 startAdminPostsSubscription().catch(() => {});
 startLiveEventSubscription().catch(() => {});
 schedulePlayerInventorySync(profile, 800);
+if (isLikelyEmptyProfile(profile)) {
+  const bootWk = sanitizeWebKey(getSelfVisitorId());
+  if (bootWk) {
+    fetchWebKeyProfileBackup(bootWk)
+      .then((res) => {
+        if (!res || !res.ok || !res.found) return;
+        if (!isLikelyEmptyProfile(profile)) return;
+        // Re-check localStorage in case another tab or action saved progress while fetching
+        try {
+          const latestRaw = localStorage.getItem(STORAGE_KEY);
+          if (latestRaw) {
+            const latestParsed = normalizeParsedProfile(JSON.parse(latestRaw));
+            if (!isLikelyEmptyProfile(latestParsed)) return;
+          }
+        } catch {
+          // Proceed with recovery
+        }
+        if (!res.partial && res.profile && !isLikelyEmptyProfile(res.profile)) {
+          applyRestoredProfile(normalizeParsedProfile(res.profile));
+        } else if (res.partial && res.inventoryRecord) {
+          const rec = applyPartialInventoryRecovery(profile, res.inventoryRecord, (id) =>
+            Boolean(resolveBallSpec(id, BALL_CATALOG))
+          );
+          if (rec.recoveredCount > 0 && !isLikelyEmptyProfile(rec.profile)) {
+            applyRestoredProfile(normalizeParsedProfile(rec.profile));
+          }
+        }
+      })
+      .catch(() => {});
+  }
+} else {
+  scheduleWebKeyBackup(profile, 1500);
+}
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('online', () => {
     schedulePlayerInventorySync(profile, 250);
+    scheduleWebKeyBackup(profile, 500);
   });
 }
 refreshEndlessLeaderboardFromServer().catch(() => {});
