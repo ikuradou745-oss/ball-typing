@@ -191,11 +191,6 @@
             <span class="hud-coin-icon" aria-hidden="true">🪙</span>
             <span id="hud-coin-text" class="hud-coin-text">0</span>
           </div>
-          <div id="hud-present-badge" class="hud-present-badge" title="所持プレゼント">
-            <span class="hud-present-icon" aria-hidden="true">🎁</span>
-            <span id="hud-present-text" class="hud-present-text">0</span>
-            <span class="hud-present-unit">P</span>
-          </div>
 
           <button
             id="hud-gift-btn"
@@ -208,44 +203,62 @@
             <span id="hud-gift-badge" class="hud-gift-badge hidden">0</span>
           </button>
 
-          <button
-            id="open-settings-btn"
-            type="button"
-            class="arcade-btn hud-profile-btn"
-            aria-label="設定とプロフィールを開く"
-            title="設定・プロフィール"
-          >
-            <span class="hud-avatar-frame">
-              <canvas
-                id="hud-avatar-canvas"
-                width="16"
-                height="16"
-                class="pixelated avatar-canvas"
-                aria-label="プレイヤーアイコン"
-                role="img"
-              ></canvas>
-            </span>
-            <span class="hud-name-wrap">
-              <span id="hud-username" class="hud-username">プレイヤー1</span>
-              <span
-                id="hud-verified-badge"
-                class="verified-badge hidden"
-                title="管理者認証済み"
-                aria-label="管理者認証済み"
-              >
-                <svg viewBox="0 0 24 24" class="verified-badge-svg" aria-hidden="true">
-                  <circle cx="12" cy="12" r="10" fill="#38BDF8" stroke="#000000" stroke-width="2.2" />
-                  <path d="M7.5 12.2 10.6 15.3 16.8 9.1" fill="none" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+          <div class="hud-profile-cluster">
+            <button
+              id="open-settings-btn"
+              type="button"
+              class="arcade-btn hud-profile-btn"
+              aria-label="設定とプロフィールを開く"
+              title="設定・プロフィール"
+            >
+              <span class="hud-avatar-frame">
+                <canvas
+                  id="hud-avatar-canvas"
+                  width="16"
+                  height="16"
+                  class="pixelated avatar-canvas"
+                  aria-label="プレイヤーアイコン"
+                  role="img"
+                ></canvas>
+              </span>
+              <span class="hud-name-col">
+                <span class="hud-name-wrap">
+                  <span id="hud-username" class="hud-username">プレイヤー1</span>
+                  <span id="hud-player-level" class="hud-player-level">Lv.1</span>
+                  <span
+                    id="hud-verified-badge"
+                    class="verified-badge hidden"
+                    title="管理者認証済み"
+                    aria-label="管理者認証済み"
+                  >
+                    <svg viewBox="0 0 24 24" class="verified-badge-svg" aria-hidden="true">
+                      <circle cx="12" cy="12" r="10" fill="#38BDF8" stroke="#000000" stroke-width="2.2" />
+                      <path d="M7.5 12.2 10.6 15.3 16.8 9.1" fill="none" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  </span>
+                </span>
+              </span>
+              <span class="hud-gear-badge" aria-hidden="true">
+                <svg viewBox="0 0 24 24" class="icon-svg" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+                  <circle cx="12" cy="12" r="3" />
                 </svg>
               </span>
-            </span>
-            <span class="hud-gear-badge" aria-hidden="true">
-              <svg viewBox="0 0 24 24" class="icon-svg" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
-                <circle cx="12" cy="12" r="3" />
-              </svg>
-            </span>
-          </button>
+            </button>
+            <button
+              id="hud-xp-bar-btn"
+              type="button"
+              class="hud-xp-bar-btn"
+              aria-expanded="false"
+              aria-label="XPバー（クリックまたはホバーで数値表示）"
+              title="クリックまたはホバーでXP詳細を表示"
+            >
+              <span class="hud-xp-track">
+                <span id="hud-xp-fill" class="hud-xp-fill" style="width: 0%"></span>
+              </span>
+              <span id="hud-xp-detail" class="hud-xp-detail tabular-nums">XP 0 / 1,000 · コア 0</span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -275,6 +288,9 @@
           </button>
           <button id="open-shop-btn" type="button" class="arcade-btn menu-btn menu-btn-shop" data-menu-btn>
             <span class="arcade-outline-white">ショップ</span>
+          </button>
+          <button id="open-upgrade-btn" type="button" class="arcade-btn menu-btn menu-btn-upgrade">
+            <span class="arcade-outline-white">アップグレード</span>
           </button>
           <button id="open-trade-btn" type="button" class="arcade-btn menu-btn menu-btn-trade">
             <span class="arcade-outline-white">トレード</span>
@@ -702,19 +718,19 @@
       </main>
 
       <!-- Raid Mode Hub Screen -->
-      <main id="raid-screen" class="raid-stage hidden" aria-label="レイド画面">
+      <main id="raid-screen" class="raid-stage hidden" aria-label="ソロレイド画面">
         <div class="title-wrap">
-          <h1 class="mode-title arcade-outline-white">レイドボス</h1>
+          <h1 class="mode-title arcade-outline-white">ソロレイド</h1>
         </div>
 
         <div class="raid-layout">
-          <!-- Left: Centered Boss Showcase & Synced HP + Challenge CTA -->
+          <!-- Left: Personal Boss Showcase & HP + Challenge CTA -->
           <section class="arcade-card raid-boss-panel" aria-label="タイタンレイドボール情報">
             <div class="raid-boss-header">
               <div class="raid-hour-meta">
-                <span id="raid-hour-label" class="raid-hour-pill">日本時間 毎時00分更新</span>
+                <span id="raid-hour-label" class="raid-hour-pill">4時間ごと更新 (日本時間)</span>
                 <span class="raid-countdown-pill">
-                  次回更新まで <strong id="raid-countdown-text">--:--</strong>
+                  次回更新まで <strong id="raid-countdown-text">--:--:--</strong>
                 </span>
               </div>
               <span id="raid-boss-status-pill" class="raid-status-pill raid-status-active">討伐可能</span>
@@ -723,79 +739,150 @@
             <div class="raid-boss-showcase">
               <div id="raid-boss-art" class="raid-boss-art" role="img" aria-label="タイタンレイドボール"></div>
               <div class="raid-boss-identity">
-                <span class="raid-rarity-badge">UNIQUE BOSS</span>
+                <span class="raid-rarity-badge">SOLO BOSS</span>
                 <h2 class="raid-boss-name">タイタンレイドボール</h2>
-                <p class="raid-boss-stats-line">初期HP 5,000 / 攻撃力 5 / 3T毎攻撃3倍 / 6T毎貫き攻撃</p>
+                <p class="raid-boss-stats-line">初期HP 2,500 / 攻撃力 5 / 3T毎攻撃3倍 / 6T毎貫き攻撃</p>
               </div>
             </div>
 
-            <div class="raid-hp-box" aria-label="レイドボス残りHP">
+            <div class="raid-hp-box" aria-label="個人レイドボス残りHP">
               <div class="raid-hp-head">
-                <span class="raid-hp-label">全体共有HP（リアルタイム同期）</span>
-                <span id="raid-hp-text" class="raid-hp-value">5,000 / 5,000</span>
+                <span class="raid-hp-label">残りHP（個人専用）</span>
+                <span id="raid-hp-text" class="raid-hp-value tabular-nums">2,500 / 2,500</span>
               </div>
-              <div class="raid-hp-track" role="progressbar" aria-valuemin="0" aria-valuemax="5000" aria-valuenow="5000">
+              <div class="raid-hp-track" role="progressbar" aria-valuemin="0" aria-valuemax="2500" aria-valuenow="2500">
                 <div id="raid-hp-fill" class="raid-hp-fill" style="width: 100%"></div>
               </div>
             </div>
 
             <div id="raid-cleared-banner" class="raid-cleared-banner hidden" role="status">
-              <p class="raid-cleared-title">🎉 この時間のレイドボスは討伐されました！</p>
-              <p class="raid-cleared-sub">Top 10の報酬は画面右上の🎁から受け取れます。毎時00分の更新をお待ちください。</p>
+              <p class="raid-cleared-title">🎉 この時間のタイタンレイドボールを討伐しました！</p>
+              <p class="raid-cleared-sub">レイドクレート ×25 を獲得しました。次の4時間更新をお待ちください。</p>
             </div>
 
             <div class="raid-actions-row">
               <button id="raid-challenge-btn" type="button" class="arcade-btn btn-gold raid-challenge-btn">
-                挑戦する
+                ⚔️ 挑戦する
               </button>
+            </div>
+          </section>
+
+          <!-- Right: Solo Progress, Reward Summary & Rules -->
+          <section class="arcade-card raid-lb-panel" aria-label="ソロレイド報酬とルール">
+            <div class="endless-lb-header">
+              <h2 class="endless-lb-title">ソロレイド報酬</h2>
+              <span class="endless-week-pill">4時間ごとリセット</span>
+            </div>
+
+            <div class="raid-rewards-section">
+              <div class="raid-reward-tiers-grid raid-reward-solo-grid">
+                <div class="raid-reward-tier-item raid-tier-1">
+                  <span class="raid-tier-rank">🏆 討伐報酬</span>
+                  <span class="raid-tier-prize">レイドクレート ×25</span>
+                </div>
+              </div>
+              <p id="raid-self-rank-note" class="endless-self-rank-note">与ダメージ: 0 / 2,500</p>
+              <p class="endless-rewards-note">
+                レイドクレート：<span class="raid-crate-drop-token">レイドスポンジ(33%)</span>・<span class="raid-crate-drop-token">レイドレーザー(33%)</span>・<span class="raid-crate-drop-token">レイドマジシャン(33%)</span>・<span class="raid-crate-drop-token">エボタイタンレイド(1%)</span>
+              </p>
             </div>
 
             <div class="raid-rules-box">
-              <p class="raid-rules-title">レイドのルール（ソロ専用）</p>
+              <p class="raid-rules-title">ソロレイドのルール</p>
               <ul class="raid-rules-list">
-                <li>毎時00分（日本時間）に全員共通でHP 5,000に更新・ランキングリセット</li>
-                <li>与えたダメージは全プレイヤーとリアルタイム同期（パーティー不可）</li>
+                <li>個人専用（オフライン対応）で、4時間ごと（0/4/8/12/16/20時・日本時間）にHP 2,500にリセット</li>
+                <li>与えたダメージは次回挑戦に引き継がれ、討伐するとレイドクレート25個を即座に獲得</li>
                 <li>ボスは3ターン毎に攻撃力3倍、6ターン毎に先頭と2番目への貫き攻撃</li>
               </ul>
             </div>
           </section>
+        </div>
+      </main>
 
-          <!-- Right: Hourly Top 10 Damage Leaderboard & Crate Rewards -->
-          <section class="arcade-card raid-lb-panel" aria-label="ダメージランキングと報酬">
-            <div class="endless-lb-header">
-              <h2 class="endless-lb-title">ダメージランキング (1〜10位)</h2>
-              <span class="endless-week-pill">1時間ごとリセット</span>
+      <!-- Upgrade Skill Tree Screen (Vacuum Space Theme) -->
+      <main id="upgrade-screen" class="upgrade-stage hidden" aria-label="アップグレード画面">
+        <div class="upgrade-stars" aria-hidden="true"></div>
+        <div class="upgrade-shell">
+          <header class="upgrade-header">
+            <div class="upgrade-title-block">
+              <h1 class="upgrade-title">アップグレード</h1>
+              <p class="upgrade-subtitle">中心から上下左右に分岐を解放して強化しよう</p>
             </div>
-            <ol id="raid-leaderboard-list" class="raid-leaderboard-list" aria-live="polite"></ol>
-            <p id="raid-self-rank-note" class="endless-self-rank-note"></p>
+            <div class="upgrade-resources">
+              <div class="upgrade-resource-item">
+                <span class="upgrade-resource-label">レベル</span>
+                <span id="upgrade-player-level-val" class="upgrade-resource-value tabular-nums">Lv.1</span>
+              </div>
+              <div class="upgrade-resource-item">
+                <span class="upgrade-resource-label">XP</span>
+                <span id="upgrade-player-xp-val" class="upgrade-resource-value tabular-nums">0 / 1,000</span>
+              </div>
+              <div class="upgrade-resource-item upgrade-resource-core">
+                <span class="upgrade-resource-label">アップグレードコア</span>
+                <span id="upgrade-core-count-val" class="upgrade-resource-value tabular-nums">0</span>
+              </div>
+            </div>
+          </header>
 
-            <section class="raid-rewards-section" aria-label="レイド討伐報酬">
-              <div class="endless-rewards-header">
-                <span class="endless-rewards-title">🎁 ボス討伐報酬（Top 10 / 🎁から受取）</span>
+          <div class="upgrade-workspace">
+            <div class="upgrade-tree-viewport" role="region" aria-label="アップグレードツリー">
+              <div id="upgrade-tree-canvas" class="upgrade-tree-canvas">
+                <svg class="upgrade-lines-svg" viewBox="0 0 920 620" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+                  <line id="up-line-up" x1="460" y1="310" x2="460" y2="170" class="upgrade-line upgrade-line-active" />
+                  <line id="up-line-crate_lucky" x1="460" y1="170" x2="270" y2="170" class="upgrade-line" />
+                  <line id="up-line-down" x1="460" y1="310" x2="460" y2="450" class="upgrade-line upgrade-line-active" />
+                  <line id="up-line-point_boost" x1="460" y1="450" x2="460" y2="555" class="upgrade-line" />
+                  <line id="up-line-left" x1="460" y1="310" x2="290" y2="310" class="upgrade-line upgrade-line-active" />
+                  <line id="up-line-atk_boost" x1="290" y1="310" x2="115" y2="310" class="upgrade-line" />
+                  <line id="up-line-right" x1="460" y1="310" x2="630" y2="310" class="upgrade-line upgrade-line-active" />
+                  <line id="up-line-level_cap" x1="630" y1="310" x2="805" y2="310" class="upgrade-line" />
+                </svg>
+
+                <!-- Center Hub Node -->
+                <div class="upgrade-node upgrade-node-core" style="left: 50%; top: 50%;" aria-label="中心コア">
+                  <span class="upgrade-node-icon" aria-hidden="true">✦</span>
+                  <span class="upgrade-node-name">コア</span>
+                  <span id="upgrade-hub-core-val" class="upgrade-node-meta tabular-nums">0個</span>
+                </div>
+
+                <!-- Dynamic branch node buttons populated by app.js -->
+                <div id="upgrade-nodes-layer" class="upgrade-nodes-layer"></div>
               </div>
-              <div class="raid-reward-tiers-grid">
-                <div class="raid-reward-tier-item raid-tier-1">
-                  <span class="raid-tier-rank">👑 1位</span>
-                  <span class="raid-tier-prize">レイドクレート ×50</span>
-                </div>
-                <div class="raid-reward-tier-item raid-tier-2">
-                  <span class="raid-tier-rank">🥈 2位</span>
-                  <span class="raid-tier-prize">レイドクレート ×25</span>
-                </div>
-                <div class="raid-reward-tier-item raid-tier-3">
-                  <span class="raid-tier-rank">🥉 3位</span>
-                  <span class="raid-tier-prize">レイドクレート ×15</span>
-                </div>
-                <div class="raid-reward-tier-item raid-tier-4">
-                  <span class="raid-tier-rank">🏅 4〜10位</span>
-                  <span class="raid-tier-prize">レイドクレート ×5</span>
+            </div>
+
+            <aside id="upgrade-inspector" class="upgrade-inspector" aria-live="polite">
+              <div class="upgrade-inspector-head">
+                <span id="upgrade-insp-icon" class="upgrade-insp-icon" aria-hidden="true">🧩</span>
+                <div>
+                  <h2 id="upgrade-insp-name" class="upgrade-insp-name">スロット追加</h2>
+                  <p id="upgrade-insp-branch" class="upgrade-insp-branch">右ルート · 解放済み</p>
                 </div>
               </div>
-              <p class="endless-rewards-note">
-                レイドクレート：<span class="raid-crate-drop-token">レイドスポンジ(33%)</span>・<span class="raid-crate-drop-token">レイドレーザー(33%)</span>・<span class="raid-crate-drop-token">レイドマジシャン(33%)</span>・<span class="raid-crate-drop-token">エボタイタンレイド(1%)</span>
-              </p>
-            </section>
-          </section>
+              <p id="upgrade-insp-desc" class="upgrade-insp-desc">ノードを選ぶと詳細が表示されます。</p>
+              <dl class="upgrade-insp-stats">
+                <div class="upgrade-insp-stat-row">
+                  <dt>段階</dt>
+                  <dd id="upgrade-insp-level" class="tabular-nums">0 / 2</dd>
+                </div>
+                <div class="upgrade-insp-stat-row">
+                  <dt>現在の効果</dt>
+                  <dd id="upgrade-insp-current" class="tabular-nums">4スロット</dd>
+                </div>
+                <div class="upgrade-insp-stat-row">
+                  <dt>次の効果</dt>
+                  <dd id="upgrade-insp-next" class="tabular-nums">5スロット</dd>
+                </div>
+                <div class="upgrade-insp-stat-row">
+                  <dt>必要コア</dt>
+                  <dd id="upgrade-insp-cost" class="tabular-nums">10個</dd>
+                </div>
+              </dl>
+              <p id="upgrade-insp-feedback" class="upgrade-insp-feedback hidden" role="status"></p>
+              <button id="upgrade-buy-btn" type="button" class="upgrade-buy-btn">
+                アップグレードする
+              </button>
+            </aside>
+          </div>
         </div>
       </main>
 

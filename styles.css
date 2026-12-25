@@ -13862,3 +13862,503 @@ body:has(#boost-timer-widget:not(.hidden)) .ramo-admin-effect-fab {
   padding: 1px 6px;
 }
 
+/* ===== Player Level & Expandable XP Bar in Top HUD ===== */
+.hud-profile-cluster {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.hud-name-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.hud-player-level {
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.1;
+  color: #fde047;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.hud-xp-bar-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  width: 100%;
+  padding: 3px 6px;
+  border: 2px solid #000000;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.92);
+  color: #f8fafc;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.hud-xp-bar-btn:hover,
+.hud-xp-bar-btn:focus-visible {
+  border-color: #38bdf8;
+  outline: none;
+}
+
+.hud-xp-track {
+  display: block;
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: #1e293b;
+  overflow: hidden;
+}
+
+.hud-xp-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8 0%, #6366f1 100%);
+  transition: width 0.2s ease;
+}
+
+.hud-xp-detail {
+  display: none;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #e2e8f0;
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-xp-bar-btn:hover .hud-xp-detail,
+.hud-xp-bar-btn:focus-visible .hud-xp-detail,
+.hud-xp-bar-btn.is-expanded .hud-xp-detail {
+  display: block;
+}
+
+/* ===== Home Menu Upgrade Button ===== */
+.menu-btn-upgrade {
+  background: linear-gradient(135deg, #0f172a 0%, #312e81 60%, #1e1b4b 100%);
+  color: #ffffff;
+}
+
+/* ===== Solo Raid Reward Grid ===== */
+.raid-reward-solo-grid {
+  grid-template-columns: 1fr;
+}
+
+/* ===== Vacuum Space Upgrade Skill Tree Screen ===== */
+.app-shell.is-upgrade-active,
+.app-shell[data-theme='classic'].is-upgrade-active,
+.app-shell[data-theme='christmas'].is-upgrade-active {
+  background: #020308;
+  background-image: none;
+}
+
+.app-shell.is-upgrade-active .christmas-bg-layer {
+  display: none;
+}
+
+.upgrade-stage {
+  position: relative;
+  z-index: 10;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: calc(100vh - 84px);
+  padding: 12px 24px 28px;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(30, 41, 82, 0.28) 0%, rgba(2, 3, 8, 0.96) 56%, #000000 100%);
+  color: #f8fafc;
+  overflow: hidden;
+}
+
+.upgrade-stars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(1.5px 1.5px at 8% 14%, rgba(255, 255, 255, 0.8), transparent 100%),
+    radial-gradient(1px 1px at 18% 68%, rgba(191, 219, 254, 0.65), transparent 100%),
+    radial-gradient(1.5px 1.5px at 30% 24%, rgba(255, 255, 255, 0.72), transparent 100%),
+    radial-gradient(1px 1px at 42% 84%, rgba(226, 232, 240, 0.58), transparent 100%),
+    radial-gradient(1.5px 1.5px at 58% 11%, rgba(255, 255, 255, 0.78), transparent 100%),
+    radial-gradient(1px 1px at 67% 62%, rgba(196, 181, 253, 0.6), transparent 100%),
+    radial-gradient(1.5px 1.5px at 78% 28%, rgba(255, 255, 255, 0.75), transparent 100%),
+    radial-gradient(1px 1px at 86% 76%, rgba(186, 230, 253, 0.65), transparent 100%),
+    radial-gradient(1.5px 1.5px at 93% 19%, rgba(255, 255, 255, 0.65), transparent 100%),
+    radial-gradient(1px 1px at 12% 44%, rgba(255, 255, 255, 0.45), transparent 100%),
+    radial-gradient(1px 1px at 52% 48%, rgba(226, 232, 240, 0.35), transparent 100%),
+    radial-gradient(1px 1px at 73% 88%, rgba(255, 255, 255, 0.5), transparent 100%);
+  opacity: 0.9;
+}
+
+.upgrade-shell {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 1320px;
+  margin: 0 auto;
+  flex: 1;
+}
+
+.upgrade-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.upgrade-title-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.upgrade-title {
+  margin: 0;
+  font-size: clamp(1.5rem, 2.5vw, 2rem);
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  color: #f8fafc;
+}
+
+.upgrade-subtitle {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #94a3b8;
+}
+
+.upgrade-resources {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.upgrade-resource-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+}
+
+.upgrade-resource-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.upgrade-resource-value {
+  font-size: 1.05rem;
+  font-weight: 900;
+  color: #f8fafc;
+  font-variant-numeric: tabular-nums;
+}
+
+.upgrade-resource-core .upgrade-resource-value {
+  color: #fbbf24;
+  font-size: 1.25rem;
+}
+
+.upgrade-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 20px;
+  align-items: start;
+  flex: 1;
+}
+
+.upgrade-tree-viewport {
+  position: relative;
+  width: 100%;
+  min-height: 540px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 16px;
+  background: rgba(5, 8, 18, 0.72);
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.upgrade-tree-canvas {
+  position: relative;
+  width: 920px;
+  height: 620px;
+  flex-shrink: 0;
+}
+
+.upgrade-lines-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.upgrade-line {
+  stroke: rgba(100, 116, 139, 0.38);
+  stroke-width: 3;
+  stroke-dasharray: 6 6;
+  stroke-linecap: round;
+  transition: stroke 0.2s ease, opacity 0.2s ease;
+}
+
+.upgrade-line.upgrade-line-active {
+  stroke: rgba(125, 211, 252, 0.65);
+  stroke-dasharray: none;
+}
+
+.upgrade-line.upgrade-line-maxed {
+  stroke: rgba(251, 191, 36, 0.85);
+  stroke-dasharray: none;
+}
+
+.upgrade-nodes-layer {
+  position: absolute;
+  inset: 0;
+}
+
+.upgrade-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 128px;
+  min-height: 92px;
+  padding: 10px 8px;
+  border-radius: 14px;
+  border: 2px solid #475569;
+  background: #0b1120;
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  text-align: center;
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.upgrade-node:hover {
+  transform: translate(-50%, -50%) scale(1.04);
+}
+
+.upgrade-node:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 3px;
+}
+
+.upgrade-node-core {
+  width: 112px;
+  min-height: 112px;
+  border-radius: 999px;
+  border: 2.5px solid #fbbf24;
+  background: radial-gradient(circle at 50% 40%, #1e293b 0%, #090d16 78%);
+  cursor: default;
+}
+
+.upgrade-node-core:hover {
+  transform: translate(-50%, -50%);
+}
+
+.upgrade-node-locked {
+  opacity: 0.55;
+  border-style: dashed;
+  border-color: #334155;
+  background: #050811;
+}
+
+.upgrade-node-unlocked {
+  border-color: #38bdf8;
+  background: #0c182c;
+}
+
+.upgrade-node-maxed {
+  border-color: #fbbf24;
+  background: #1c1910;
+}
+
+.upgrade-node-selected {
+  border-color: #f8fafc;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.55);
+}
+
+.upgrade-node-icon {
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
+.upgrade-node-name {
+  font-size: 0.8rem;
+  font-weight: 900;
+  line-height: 1.2;
+  color: #f8fafc;
+}
+
+.upgrade-node-meta {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+}
+
+.upgrade-node-locked .upgrade-node-meta {
+  color: #64748b;
+}
+
+.upgrade-node-maxed .upgrade-node-meta {
+  color: #fde047;
+}
+
+/* Right Inspector Panel */
+.upgrade-inspector {
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 16px;
+  background: rgba(11, 17, 32, 0.94);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.upgrade-inspector-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.upgrade-insp-icon {
+  font-size: 1.75rem;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: #111c33;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.upgrade-insp-name {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 900;
+  color: #f8fafc;
+}
+
+.upgrade-insp-branch {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.upgrade-insp-desc {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: #cbd5e1;
+}
+
+.upgrade-insp-stats {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.upgrade-insp-stat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.86rem;
+}
+
+.upgrade-insp-stat-row dt {
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.upgrade-insp-stat-row dd {
+  margin: 0;
+  color: #f8fafc;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.upgrade-insp-feedback {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #fef08a;
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+}
+
+.upgrade-buy-btn {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 2px solid #000000;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-weight: 900;
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.14s ease;
+}
+
+.upgrade-buy-btn:hover:not(:disabled) {
+  background: #1d4ed8;
+  transform: translateY(-1px);
+}
+
+.upgrade-buy-btn:disabled {
+  background: #1e293b;
+  color: #64748b;
+  border-color: #334155;
+  cursor: not-allowed;
+}
+
+@media (max-width: 1080px) {
+  .upgrade-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .upgrade-tree-viewport {
+    justify-content: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-xp-fill,
+  .upgrade-node,
+  .upgrade-buy-btn,
+  .upgrade-line {
+    transition: none;
+  }
+}
+
+

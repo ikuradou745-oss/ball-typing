@@ -1996,15 +1996,15 @@ export const TITAN_RAID_BOSS_SPEC = Object.freeze({
   name: 'タイタンレイドボール',
   rarity: 'unique',
   level: 1,
-  hp: 5000,
+  hp: 2500,
   atk: 5,
   sizeScale: 1.38,
-  attributes: ['レイドボス', '3T攻撃3倍', '6T貫き2体攻撃'],
+  attributes: ['ソロレイドボス', '3T攻撃3倍', '6T貫き2体攻撃'],
   piercing: false,
   isPhysical: true,
   excludeFromVs: true,
-  abilityTitle: 'レイドボス能力',
-  ability: 'HP5000・全プレイヤー同期ボス。3ターンに1度攻撃力が3倍になり、6ターンに1度貫き攻撃で先頭と1つ後ろのボールにもダメージを与えます。',
+  abilityTitle: 'ソロレイドボス能力',
+  ability: 'HP2500・4時間ごとに更新される個人レイドボス。倒すとレイドクレートを25個獲得できます。3ターンに1度攻撃力が3倍になり、6ターンに1度貫き攻撃で先頭と1つ後ろのボールにもダメージを与えます。',
   svg: `
     <svg viewBox="0 0 80 80" class="ball-vector-svg titan-raid-boss-svg" aria-hidden="true">
       <defs>

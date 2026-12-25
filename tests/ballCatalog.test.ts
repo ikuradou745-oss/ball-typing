@@ -654,7 +654,7 @@ test('TITAN_RAID_BOSS_SPEC, Raid Crate balls, and legacy Christmas Raid removals
   assert.equal(TITAN_RAID_BOSS_SPEC.id, 'titan_raid_ball');
   assert.equal(TITAN_RAID_BOSS_SPEC.name, 'タイタンレイドボール');
   assert.equal(TITAN_RAID_BOSS_SPEC.rarity, 'unique');
-  assert.equal(TITAN_RAID_BOSS_SPEC.hp, 5000);
+  assert.equal(TITAN_RAID_BOSS_SPEC.hp, 2500);
   assert.equal(TITAN_RAID_BOSS_SPEC.atk, 5);
   assert.ok(TITAN_RAID_BOSS_SPEC.svg.includes('<svg'));
 

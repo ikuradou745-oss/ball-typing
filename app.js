@@ -48,9 +48,7 @@ import {
   fetchPartyRoomState,
   fetchPartyRooms,
   fetchPresenceSnapshot,
-  fetchRaidHourState,
   fetchTradeOnlinePlayers,
-  fetchUnclaimedRaidRewards,
   fetchWebKeyProfileBackup,
   getAdminCommandActorId,
   getJstDateParts,
@@ -81,7 +79,6 @@ import {
   submitPartyMistake,
   submitPartySelfDestruct,
   submitPartyWordComplete,
-  submitRaidBossDamage,
   submitSurveyFeedback,
   subscribeAdminCommands,
   subscribeAdminPosts,
@@ -91,7 +88,6 @@ import {
   subscribeNewsFeed,
   subscribePartyInvites,
   subscribePresence,
-  subscribeRaidHour,
   subscribeTradeLifecycle,
   subscribeTradeOnlinePlayers,
   syncPartyProfile,
@@ -415,12 +411,40 @@ import {
 } from './lib/shopBoostHelpers.js';
 import {
   RAID_BOSS_MAX_HP,
+  RAID_SOLO_CLEAR_CRATES,
+  createDefaultSoloRaidState,
   formatRaidCountdown,
   getJstRaidHourKey,
   getJstRaidHourWindowLabel,
   getMsUntilNextJstHour,
-  rankRaidLeaderboard,
+  normalizeSoloRaidState,
 } from './lib/raidHelpers.js';
+import {
+  BASE_MAX_EQUIPPED_SLOTS,
+  UPGRADE_DEFS,
+  UPGRADE_IDS,
+  awardPlayerXp,
+  computeVsBattleXp,
+  createDefaultUpgrades,
+  formatUpgradeEffect,
+  getCoinUpgradeMultiplier,
+  getEnemySlotScalingMultiplier,
+  getLuckMultiplier,
+  getMaxBallLevel,
+  getMaxEquippedSlots,
+  getPlayerAtkMultiplier,
+  getPlayerHpMultiplier,
+  getPointUpgradeMultiplier,
+  getUpgradeLevel,
+  getUpgradeNextCost,
+  getXpRequiredForNextLevel,
+  isUpgradeUnlocked,
+  normalizePlayerLevel,
+  normalizePlayerXp,
+  normalizeUpgradeCores,
+  normalizeUpgrades,
+  purchaseUpgrade,
+} from './lib/upgradeHelpers.js';
 import {
   NEWS_BODY_MAX,
   NEWS_REACTIONS,
@@ -575,16 +599,17 @@ function normalizeBallCounts(rawCounts, ownedBalls) {
   return result;
 }
 
-function normalizeEquippedBalls(equipped, ownedBalls, ballCounts) {
+function normalizeEquippedBalls(equipped, ownedBalls, ballCounts, maxSlots = BASE_MAX_EQUIPPED_SLOTS) {
   const ownedSet = new Set(ownedBalls);
   const used = {};
   const valid = [];
+  const safeMaxSlots = Math.max(MIN_EQUIPPED_BALLS, Math.floor(Number(maxSlots) || MAX_EQUIPPED_BALLS));
   if (Array.isArray(equipped)) {
     for (const id of equipped) {
       if (typeof id !== 'string' || !ownedSet.has(id)) continue;
       const limit = Math.min(MAX_SAME_BALL_EQUIP, ballCounts[id] || 1);
       const current = used[id] || 0;
-      if (current < limit && valid.length < MAX_EQUIPPED_BALLS) {
+      if (current < limit && valid.length < safeMaxSlots) {
         valid.push(id);
         used[id] = current + 1;
       }
@@ -632,6 +657,11 @@ function normalizeParsedProfile(raw) {
       claimedEndlessWeeks: [],
       claimedAdminPostIds: [],
       storyWatchedChapters: [],
+      playerLevel: 1,
+      playerXp: 0,
+      upgradeCores: 0,
+      upgrades: createDefaultUpgrades(),
+      soloRaid: createDefaultSoloRaidState(getJstRaidHourKey(Date.now())),
     };
   }
   const parsed = raw;
@@ -669,9 +699,15 @@ function normalizeParsedProfile(raw) {
   const ownedItems = normalizeOwnedItems(parsed.ownedItems);
   const equippedItems = normalizeEquippedItems(parsed.equippedItems, ownedItems);
   const adventClaimedDays = normalizeAdventClaimedDays(parsed.adventClaimedDays);
+  const upgrades = normalizeUpgrades(parsed.upgrades);
+  const maxEquippedSlots = getMaxEquippedSlots({ upgrades });
+  const playerLevel = normalizePlayerLevel(parsed.playerLevel);
+  const playerXp = normalizePlayerXp(parsed.playerXp);
+  const upgradeCores = normalizeUpgradeCores(parsed.upgradeCores);
+  const soloRaid = normalizeSoloRaidState(parsed.soloRaid, getJstRaidHourKey(Date.now()));
   let ownedBalls = normalizeOwnedBalls(parsed.ownedBalls);
   let ballCounts = normalizeBallCounts(parsed.ballCounts, ownedBalls);
-  let equippedBalls = normalizeEquippedBalls(parsed.equippedBalls, ownedBalls, ballCounts);
+  let equippedBalls = normalizeEquippedBalls(parsed.equippedBalls, ownedBalls, ballCounts, maxEquippedSlots);
   const pityWins = normalizePityWins(parsed.pityWins);
   const coins = typeof parsed.coins === 'number' ? Math.max(0, Math.floor(parsed.coins)) : 0;
   const ballLevels = parsed.ballLevels && typeof parsed.ballLevels === 'object' ? { ...parsed.ballLevels } : {};
@@ -699,12 +735,12 @@ function normalizeParsedProfile(raw) {
         }
       }
       if (typeof ballLevels[cloneId] !== 'number' || ballLevels[cloneId] < 1) {
-        ballLevels[cloneId] = Math.max(1, Math.min(50, Math.floor(Number(ballLevels[id]) || 1)));
+        ballLevels[cloneId] = Math.max(1, Math.min(60, Math.floor(Number(ballLevels[id]) || 1)));
       }
     }
     ownedBalls = normalizeOwnedBalls(ownedBalls);
     ballCounts = normalizeBallCounts(ballCounts, ownedBalls);
-    equippedBalls = normalizeEquippedBalls(equippedBalls, ownedBalls, ballCounts);
+    equippedBalls = normalizeEquippedBalls(equippedBalls, ownedBalls, ballCounts, maxEquippedSlots);
   }
 
   ownedBalls.forEach((id) => {
@@ -765,6 +801,11 @@ function normalizeParsedProfile(raw) {
     claimedEndlessWeeks,
     claimedAdminPostIds,
     storyWatchedChapters,
+    playerLevel,
+    playerXp,
+    upgradeCores,
+    upgrades,
+    soloRaid,
   };
   return sanitizeOperatorClonedBalls(cleanProfile, {
     isOperator: isOperatorMode,
@@ -1238,12 +1279,13 @@ let allEndlessScores = [];
 let unsubscribeEndlessLb = null;
 let unclaimedGiftRewards = [];
 let unclaimedRaidRewards = [];
-let latestRaidState = { hourKey: '', boss: null, leaderboard: [], myEntry: null };
 let unsubscribeRaidSub = null;
 let raidSubscribedHourKey = '';
 let raidCountdownTimer = null;
 let pendingRaidBossHp = RAID_BOSS_MAX_HP;
 let pendingRaidHourKey = '';
+let selectedUpgradeId = 'slot_add';
+let upgradeInspectorFeedback = '';
 let newsPosts = [];
 let newsReactionSummary = {};
 let unsubscribeNewsSub = null;
@@ -1329,6 +1371,8 @@ const battleScreenEl = document.getElementById('battle-screen');
 const equipBackBtn = document.getElementById('equip-back-btn');
 const openPlayBtn = document.getElementById('open-play-btn');
 const openShopBtn = document.getElementById('open-shop-btn');
+const openUpgradeBtn = document.getElementById('open-upgrade-btn');
+const upgradeScreenEl = document.getElementById('upgrade-screen');
 const openTradeBtn = document.getElementById('open-trade-btn');
 const openEquipBtn = document.getElementById('open-equip-btn');
 const tradeBackBtn = document.getElementById('trade-back-btn');
@@ -1503,8 +1547,25 @@ const xmasShopPresentBalanceEl = document.getElementById('xmas-shop-present-bala
 const xmasShopStatusMsg = document.getElementById('xmas-shop-status-msg');
 const xmasShopGrid = document.getElementById('xmas-shop-grid');
 
-const hudPresentBadge = document.getElementById('hud-present-badge');
-const hudPresentText = document.getElementById('hud-present-text');
+const hudPlayerLevelEl = document.getElementById('hud-player-level');
+const hudXpBarBtn = document.getElementById('hud-xp-bar-btn');
+const hudXpFillEl = document.getElementById('hud-xp-fill');
+const hudXpDetailEl = document.getElementById('hud-xp-detail');
+const upgradePlayerLevelValEl = document.getElementById('upgrade-player-level-val');
+const upgradePlayerXpValEl = document.getElementById('upgrade-player-xp-val');
+const upgradeCoreCountValEl = document.getElementById('upgrade-core-count-val');
+const upgradeHubCoreValEl = document.getElementById('upgrade-hub-core-val');
+const upgradeNodesLayerEl = document.getElementById('upgrade-nodes-layer');
+const upgradeInspIconEl = document.getElementById('upgrade-insp-icon');
+const upgradeInspNameEl = document.getElementById('upgrade-insp-name');
+const upgradeInspBranchEl = document.getElementById('upgrade-insp-branch');
+const upgradeInspDescEl = document.getElementById('upgrade-insp-desc');
+const upgradeInspLevelEl = document.getElementById('upgrade-insp-level');
+const upgradeInspCurrentEl = document.getElementById('upgrade-insp-current');
+const upgradeInspNextEl = document.getElementById('upgrade-insp-next');
+const upgradeInspCostEl = document.getElementById('upgrade-insp-cost');
+const upgradeInspFeedbackEl = document.getElementById('upgrade-insp-feedback');
+const upgradeBuyBtnEl = document.getElementById('upgrade-buy-btn');
 
 const boostPresentRow = document.getElementById('boost-present-row');
 const boostPresentMult = document.getElementById('boost-present-mult');
@@ -1991,12 +2052,11 @@ function isMatchBoostRunning() {
 function renderBoostTimerWidget() {
   if (!boostTimerWidget) return;
   const activeCoin = normalizeActiveCoinBoost(profile.activeCoinBoost);
-  const activePresent = normalizeActivePresentBoost(profile.activePresentBoost);
-  if (!activeCoin && !activePresent) {
+  if (boostPresentRow) boostPresentRow.classList.add('hidden');
+  if (!activeCoin) {
     boostTimerWidget.classList.add('hidden');
     boostTimerWidget.classList.remove('is-running');
     if (boostCoinRow) boostCoinRow.classList.add('hidden');
-    if (boostPresentRow) boostPresentRow.classList.add('hidden');
     return;
   }
   const running = isMatchBoostRunning();
@@ -2011,16 +2071,6 @@ function renderBoostTimerWidget() {
     if (boostTimerName) boostTimerName.textContent = activeCoin.name;
     if (boostTimerClock) boostTimerClock.textContent = formatBoostRemainingTime(activeCoin.remainingMs);
     if (boostTimerState) boostTimerState.textContent = running ? '試合中' : '待機中';
-  }
-
-  if (boostPresentRow) {
-    boostPresentRow.classList.toggle('hidden', !activePresent);
-  }
-  if (activePresent) {
-    if (boostPresentMult) boostPresentMult.textContent = `×${activePresent.multiplier}`;
-    if (boostPresentName) boostPresentName.textContent = activePresent.name;
-    if (boostPresentClock) boostPresentClock.textContent = formatBoostRemainingTime(activePresent.remainingMs);
-    if (boostPresentState) boostPresentState.textContent = running ? '試合中' : '待機中';
   }
 }
 
@@ -2052,8 +2102,25 @@ function renderHud() {
   if (hudCoinText) {
     hudCoinText.textContent = (profile.coins || 0).toLocaleString();
   }
-  if (hudPresentText) {
-    hudPresentText.textContent = (profile.presents || 0).toLocaleString();
+  const pLevel = normalizePlayerLevel(profile.playerLevel);
+  const pXp = normalizePlayerXp(profile.playerXp);
+  const pReq = getXpRequiredForNextLevel(pLevel);
+  const pCores = normalizeUpgradeCores(profile.upgradeCores);
+  const pPct = Math.max(0, Math.min(100, (pXp / Math.max(1, pReq)) * 100));
+  if (hudPlayerLevelEl) {
+    hudPlayerLevelEl.textContent = `Lv.${pLevel}`;
+  }
+  if (hudXpFillEl) {
+    hudXpFillEl.style.width = `${pPct.toFixed(1)}%`;
+  }
+  if (hudXpDetailEl) {
+    hudXpDetailEl.textContent = `XP ${pXp.toLocaleString()} / ${pReq.toLocaleString()} · コア ${pCores.toLocaleString()}`;
+  }
+  if (hudXpBarBtn) {
+    hudXpBarBtn.setAttribute(
+      'aria-label',
+      `レベル${pLevel} 経験値 ${pXp} / ${pReq} アップグレードコア ${pCores}個`
+    );
   }
   if (finalSalePresentBalanceEl) {
     finalSalePresentBalanceEl.textContent = (profile.presents || 0).toLocaleString();
@@ -2064,6 +2131,9 @@ function renderHud() {
   renderBoostTimerWidget();
   renderNewsComposerVisibility();
   renderLiveEventUI();
+  if (currentScreen === 'upgrade') {
+    renderUpgradeScreen();
+  }
 }
 
 function getBallCardRarityClass(rarity) {
@@ -2155,10 +2225,11 @@ function toggleEquipBall(ballId, triggerEl) {
   const equippedCount = profile.equippedBalls.filter((id) => id === ballId).length;
 
   if (equippedCount < maxAllowed) {
-    if (profile.equippedBalls.length >= MAX_EQUIPPED_BALLS) {
+    const maxSlots = getMaxEquippedSlots(profile);
+    if (profile.equippedBalls.length >= maxSlots) {
       playErrorSound(profile.volume);
       triggerShake(triggerEl);
-      showEquipFeedback('装備できるボールは最大4つまでです');
+      showEquipFeedback(`装備できるボールは最大${maxSlots}つまでです`);
       return;
     }
     playOpenSound(profile.volume);
@@ -2418,10 +2489,11 @@ function getBallWithCurrentLevel(ball) {
 function openBallLevelUpModal(ball) {
   playOpenSound(profile.volume);
   const baseBall = resolveBallSpec(ball.id, BALL_CATALOG) || ball;
+  const maxBallLv = getMaxBallLevel(profile);
   const leveledBall = getBallWithCurrentLevel(baseBall);
   activeLevelUpBall = baseBall;
   const currentLv = leveledBall.level;
-  const isMax = currentLv >= 50;
+  const isMax = currentLv >= maxBallLv;
   const cost = isMax ? 0 : 1000 * currentLv;
   const isCloned = Boolean(leveledBall.isCloned || isClonedBallId(leveledBall.id));
 
@@ -2442,7 +2514,7 @@ function openBallLevelUpModal(ball) {
     ballLevelupHp.textContent = formatStat(leveledBall.hp);
     ballLevelupAtk.textContent = formatAtkDisplay(leveledBall.atk, leveledBall);
   } else {
-    const nextStats = computeScaledStatsForLevel(baseBall.hp, baseBall.atk, currentLv + 1);
+    const nextStats = computeScaledStatsForLevel(baseBall.hp, baseBall.atk, currentLv + 1, maxBallLv);
     const curHpText = formatStat(leveledBall.hp);
     const nextHpText = formatStat(nextStats.hp);
     const curAtkText = formatAtkDisplay(leveledBall.atk, leveledBall);
@@ -2450,7 +2522,7 @@ function openBallLevelUpModal(ball) {
     ballLevelupHp.textContent = nextHpText !== curHpText ? `${curHpText} → ${nextHpText}` : curHpText;
     ballLevelupAtk.textContent = nextAtkText !== curAtkText ? `${curAtkText} → ${nextAtkText}` : curAtkText;
   }
-  ballLevelupCost.textContent = isMax ? 'MAX (Lv.50)' : `${cost.toLocaleString()} 🪙 (所持: ${(profile.coins || 0).toLocaleString()})`;
+  ballLevelupCost.textContent = isMax ? `MAX (Lv.${maxBallLv})` : `${cost.toLocaleString()} 🪙 (所持: ${(profile.coins || 0).toLocaleString()})`;
   ballLevelupFeedback.classList.add('hidden');
   ballLevelupActionBtn.disabled = isMax;
   ballLevelupActionBtn.textContent = isMax ? '最大レベルです' : `レベルアップ (${cost.toLocaleString()} 🪙)`;
@@ -3244,9 +3316,11 @@ function renderEquipScreen() {
     return;
   }
 
+  const maxSlots = getMaxEquippedSlots(profile);
+  const maxBallLv = getMaxBallLevel(profile);
   if (isLevelupMode) {
     equipTopHint.textContent = 'タップしてレベルアップ';
-    equipBottomHint.textContent = 'タップしてボールをレベルアップ (最大Lv.50)';
+    equipBottomHint.textContent = `タップしてボールをレベルアップ (最大Lv.${maxBallLv})`;
   } else if (isInfoMode) {
     equipTopHint.textContent = 'タップして能力を見る';
     equipBottomHint.textContent = 'タップして能力を見る';
@@ -3259,12 +3333,12 @@ function renderEquipScreen() {
     (sum, id) => sum + (profile.ballCounts[id] || 1),
     0
   );
-  equippedCountText.textContent = `${profile.equippedBalls.length} / ${MAX_EQUIPPED_BALLS}`;
+  equippedCountText.textContent = `${profile.equippedBalls.length} / ${maxSlots}`;
   ownedCountText.textContent = `${totalOwnedCount}個`;
 
-  // Upper: Equipped Balls (up to 4 slots)
+  // Upper: Equipped Balls (up to unlocked maxSlots)
   equippedSlotsGrid.innerHTML = '';
-  for (let slotIndex = 0; slotIndex < MAX_EQUIPPED_BALLS; slotIndex++) {
+  for (let slotIndex = 0; slotIndex < maxSlots; slotIndex++) {
     const ballId = profile.equippedBalls[slotIndex];
     const rawBall = ballId ? resolveBallSpec(ballId, BALL_CATALOG) : null;
     const ball = rawBall ? getBallWithCurrentLevel(rawBall) : null;
@@ -3392,6 +3466,7 @@ function countOwnedByRarity(rarity) {
 function pickEnemyBallForPlayerUnit(playerUnit) {
   return pickVsEnemyBallForUnit(playerUnit, profile, BALL_CATALOG, {
     countOwnedByRarityFn: countOwnedByRarity,
+    luckMultiplier: getLuckMultiplier(profile),
   });
 }
 
@@ -3400,11 +3475,22 @@ function createUnitInstance(ball, uid) {
   const rawLevel = isEnemy
     ? (ball.level || 1)
     : (profile && profile.ballLevels ? (profile.ballLevels[ball.id] || 1) : (ball.level || 1));
-  const scaled = computeScaledStatsForLevel(ball.hp, ball.atk, rawLevel);
+  const scaled = computeScaledStatsForLevel(
+    ball.hp,
+    ball.atk,
+    rawLevel,
+    isEnemy ? 60 : getMaxBallLevel(profile)
+  );
   const isRamoMutated = Boolean(ball.ramoMutated) || (!isEnemy && hasMutatedBall(profile, ball.id));
-  const finalStats = isRamoMutated
+  const mutatedStats = isRamoMutated
     ? applyRamoMutationStats(scaled.hp, scaled.atk)
     : { hp: scaled.hp, atk: scaled.atk };
+  const finalStats = isEnemy
+    ? mutatedStats
+    : {
+        hp: roundStat(mutatedStats.hp * getPlayerHpMultiplier(profile)),
+        atk: roundStat(mutatedStats.atk * getPlayerAtkMultiplier(profile)),
+      };
   return {
     uid,
     ballId: ball.id,
@@ -3702,8 +3788,12 @@ function initBattleState(mode = 'vs', startWave = 1) {
 
   let enemyTeam;
   if (isRaid) {
+    const soloRaid = normalizeSoloRaidState(profile.soloRaid, getJstRaidHourKey(getSyncedNowMs()));
+    profile.soloRaid = soloRaid;
+    pendingRaidHourKey = soloRaid.windowKey;
+    pendingRaidBossHp = soloRaid.hp;
     const bossUnit = createUnitInstance(TITAN_RAID_BOSS_SPEC, 'e_raid_boss');
-    const clampedHp = Math.max(1, Math.min(bossUnit.maxHp, Number(pendingRaidBossHp) || bossUnit.maxHp));
+    const clampedHp = Math.max(1, Math.min(bossUnit.maxHp, Number(soloRaid.hp) || bossUnit.maxHp));
     bossUnit.hp = clampedHp;
     enemyTeam = [bossUnit];
   } else if (isEndless) {
@@ -3769,6 +3859,15 @@ function initBattleState(mode = 'vs', startWave = 1) {
       }
     }
     applyYellowLaserSynergyToTeam(enemyTeam);
+    const slotScale = getEnemySlotScalingMultiplier(playerTeam.length);
+    if (slotScale > 1) {
+      enemyTeam.forEach((enemyUnit) => {
+        enemyUnit.maxHp = roundStat(enemyUnit.maxHp * slotScale);
+        enemyUnit.hp = enemyUnit.maxHp;
+        enemyUnit.baseAtk = roundStat(enemyUnit.baseAtk * slotScale);
+        enemyUnit.atk = enemyUnit.baseAtk;
+      });
+    }
   }
 
   // Elf Camp Ball: starts battle with 1 Elf spawned directly in front of it
@@ -3788,7 +3887,7 @@ function initBattleState(mode = 'vs', startWave = 1) {
     battleMode: mode,
     isEndless,
     isRaid,
-    raidHourKey: isRaid ? (pendingRaidHourKey || latestRaidState?.hourKey || getJstRaidHourKey(getSyncedNowMs())) : '',
+    raidHourKey: isRaid ? (pendingRaidHourKey || getJstRaidHourKey(getSyncedNowMs())) : '',
     raidLastSyncedHp: isRaid ? (enemyTeam[0]?.hp || RAID_BOSS_MAX_HP) : 0,
     raidDamageBuffer: 0,
     raidSessionDamage: 0,
@@ -5369,6 +5468,9 @@ function openPartyBattleResultModal(didWin) {
 
   let earnedCoins = 0;
   let boostMultiplierUsed = 1;
+  let coinUpgradeMultUsed = 1;
+  let earnedXp = 0;
+  let xpLevelUpNotice = '';
   let presentRewardSummary = '';
   if (isEndless) {
     battleState.pendingPresentRewards = [];
@@ -5386,6 +5488,10 @@ function openPartyBattleResultModal(didWin) {
       const boosted = applyCoinBoostMultiplier(baseCoins, profile.activeCoinBoost);
       earnedCoins = boosted.totalCoins;
       boostMultiplierUsed = boosted.multiplier;
+      coinUpgradeMultUsed = getCoinUpgradeMultiplier(profile);
+      if (coinUpgradeMultUsed > 1) {
+        earnedCoins = Math.round(earnedCoins * coinUpgradeMultUsed);
+      }
       if (hasSantaBallInTeam(profile.equippedBalls)) {
         earnedCoins = Math.round(earnedCoins * 1.2);
       }
@@ -5393,6 +5499,15 @@ function openPartyBattleResultModal(didWin) {
         earnedCoins = applyRamoAdminCoinMultiplier(earnedCoins, liveEventState);
       }
       profile.coins = (profile.coins || 0) + earnedCoins;
+
+      earnedXp = computeVsBattleXp(battleState.enemyTeam, RARITY_STYLES);
+      const xpRes = awardPlayerXp(profile, earnedXp);
+      profile.playerLevel = xpRes.playerLevel;
+      profile.playerXp = xpRes.playerXp;
+      profile.upgradeCores = xpRes.upgradeCores;
+      if (xpRes.levelsGained > 0) {
+        xpLevelUpNotice = ` 🎉 Lv.${xpRes.startLevel}→Lv.${xpRes.playerLevel} (コア+${xpRes.levelsGained})`;
+      }
     }
     const presentRes = claimPendingPresentRewardsOnWin();
     presentRewardSummary = formatPresentRewardSummary(presentRes);
@@ -5407,9 +5522,10 @@ function openPartyBattleResultModal(didWin) {
   }
 
   const ramoCoinNoteParty = isRamoAdminEffectActive(liveEventState) ? ` (らもAdmin ×${RAMO_ADMIN_COIN_MULT})` : '';
+  const upCoinNoteParty = coinUpgradeMultUsed > 1 ? ` (強化×${coinUpgradeMultUsed.toFixed(2)})` : '';
   battleResultSummary.textContent = isEndless
     ? `到達Wave: Wave ${achievedWave} / 自己ベスト: Wave ${profile.endlessBestWave || achievedWave} / 入力単語数: ${battleState.wordsCompleted}語`
-    : `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${(battleState.maxMultiplierReached || 1).toFixed(1)}${didWin ? `（パーティー戦）${earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙${boostMultiplierUsed > 1 ? ` (×${boostMultiplierUsed})` : ''}${ramoCoinNoteParty}` : ''}${presentRewardSummary}` : ''}`;
+    : `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${(battleState.maxMultiplierReached || 1).toFixed(1)}${didWin ? `（パーティー戦）${earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙${boostMultiplierUsed > 1 ? ` (×${boostMultiplierUsed})` : ''}${upCoinNoteParty}${ramoCoinNoteParty}` : ''}${earnedXp > 0 ? ` / +${earnedXp.toLocaleString()} XP${xpLevelUpNotice}` : ''}${presentRewardSummary}` : ''}`;
 
   battleRewardSection.classList.add('hidden');
   battleRewardGrid.innerHTML = '';
@@ -5453,60 +5569,28 @@ function openPartyAbortedResultModal(leftMemberName) {
   battleResultModal.classList.remove('hidden');
 }
 
-async function flushRaidDamageBuffer({ force = false } = {}) {
+async function flushRaidDamageBuffer() {
   if (!battleState || !battleState.isRaid) return null;
-  const rawBuffer = Number(battleState.raidDamageBuffer) || 0;
-  const sendAmount = force ? Math.round(rawBuffer) : Math.floor(rawBuffer);
-  if (sendAmount < 1) return null;
-
-  const sessionId = battleState.sessionId;
-  const hourKey = battleState.raidHourKey || getJstRaidHourKey(getSyncedNowMs());
-  battleState.raidDamageBuffer = Math.max(0, rawBuffer - sendAmount);
-
-  try {
-    const res = await submitRaidBossDamage({
-      hourKey,
-      damageDelta: sendAmount,
-      username: profile.username,
-      visitorId: getSelfVisitorId(),
-      isAdminVerified: isAdminAuthenticated,
-    });
-    if (res && res.boss) {
-      if (!latestRaidState || latestRaidState.hourKey === res.boss.hourKey) {
-        latestRaidState = {
-          ...(latestRaidState || {}),
-          hourKey: res.boss.hourKey,
-          boss: res.boss,
-        };
-      }
-      pendingRaidBossHp = res.boss.hp;
-    }
-    if (battleState && battleState.sessionId === sessionId) {
-      if (res?.hourRotated) {
-        battleState.raidClearedExternally = true;
-        if (currentScreen === 'battle' && battleState.turn !== 'finished') {
-          showAdminGrantToast('レイドが新しい時間帯（毎時00分）に更新されました！');
-        }
-      } else if (res?.boss && Array.isArray(battleState.enemyTeam) && battleState.enemyTeam[0]) {
-        const bossUnit = battleState.enemyTeam[0];
-        const serverHp = Math.max(0, Number(res.boss.hp) || 0);
-        if (serverHp < bossUnit.hp) {
-          bossUnit.hp = serverHp;
-          if (serverHp <= 0) {
-            bossUnit.dead = true;
-            if (res.alreadyCleared && (Number(battleState.raidSessionDamage) || 0) <= 0) {
-              battleState.raidClearedExternally = true;
-            }
-          }
-          renderBattleUnits();
-        }
-        battleState.raidLastSyncedHp = serverHp;
-      }
-    }
-    return res;
-  } catch {
-    return null;
+  const nowKey = getJstRaidHourKey(getSyncedNowMs());
+  const windowKey = battleState.raidHourKey || nowKey;
+  const soloRaid = normalizeSoloRaidState(profile.soloRaid, nowKey);
+  const bossUnit = Array.isArray(battleState.enemyTeam) ? battleState.enemyTeam[0] : null;
+  if (soloRaid.windowKey === windowKey && bossUnit) {
+    const nextHp = Math.max(0, Math.min(RAID_BOSS_MAX_HP, Math.round(Number(bossUnit.hp) || 0)));
+    const nextTotal = Math.max(soloRaid.totalDamageDealt, RAID_BOSS_MAX_HP - nextHp);
+    profile.soloRaid = {
+      ...soloRaid,
+      hp: nextHp,
+      totalDamageDealt: nextTotal,
+      status: nextHp <= 0 ? 'cleared' : soloRaid.status,
+      clearedAtMs: nextHp <= 0 ? (soloRaid.clearedAtMs || Date.now()) : soloRaid.clearedAtMs,
+    };
+    pendingRaidBossHp = profile.soloRaid.hp;
+    pendingRaidHourKey = profile.soloRaid.windowKey;
+    saveProfile(profile);
   }
+  battleState.raidDamageBuffer = 0;
+  return { boss: profile.soloRaid };
 }
 
 function recordRaidBossDamageDelta(damageDealt, sessionId) {
@@ -5514,10 +5598,21 @@ function recordRaidBossDamageDelta(damageDealt, sessionId) {
   const delta = Math.max(0, Number(damageDealt) || 0);
   if (delta <= 0) return;
   battleState.raidSessionDamage = roundStat((Number(battleState.raidSessionDamage) || 0) + delta);
-  battleState.raidDamageBuffer = (Number(battleState.raidDamageBuffer) || 0) + delta;
-  if (battleState.raidDamageBuffer >= 1) {
-    flushRaidDamageBuffer({ force: false }).catch(() => {});
-  }
+  const nowKey = getJstRaidHourKey(getSyncedNowMs());
+  const soloRaid = normalizeSoloRaidState(profile.soloRaid, nowKey);
+  const bossUnit = Array.isArray(battleState.enemyTeam) ? battleState.enemyTeam[0] : null;
+  const nextHp = bossUnit
+    ? Math.max(0, Math.min(RAID_BOSS_MAX_HP, roundStat(bossUnit.hp)))
+    : Math.max(0, roundStat(soloRaid.hp - delta));
+  profile.soloRaid = {
+    ...soloRaid,
+    hp: nextHp,
+    totalDamageDealt: Math.max(0, Math.min(RAID_BOSS_MAX_HP, roundStat(RAID_BOSS_MAX_HP - nextHp))),
+    status: nextHp <= 0 ? 'cleared' : 'active',
+    clearedAtMs: nextHp <= 0 ? (soloRaid.clearedAtMs || Date.now()) : 0,
+  };
+  pendingRaidBossHp = profile.soloRaid.hp;
+  pendingRaidHourKey = profile.soloRaid.windowKey;
 }
 
 function applyDamageWithRaidTracking(target, damage, sessionId) {
@@ -5562,9 +5657,7 @@ function openBattleResultModal(didWin) {
   const isRaid = Boolean(battleState.isRaid);
   const achievedWave = isEndless ? Math.max(1, Number(battleState.wave) || 1) : 1;
   if (isRaid) {
-    flushRaidDamageBuffer({ force: true })
-      .then(() => refreshUnclaimedRaidRewardsFromServer())
-      .catch(() => {});
+    flushRaidDamageBuffer().catch(() => {});
   }
   battleState.turn = 'finished';
   battleState.isResolvingTurn = true;
@@ -5580,20 +5673,48 @@ function openBattleResultModal(didWin) {
     ? 'エンドレス終了'
     : isRaid
       ? didWin
-        ? 'レイドボス討伐！'
-        : 'レイド終了...'
+        ? 'ソロレイド討伐！'
+        : 'ソロレイド終了...'
       : didWin
         ? '勝利！'
         : '敗北...';
 
   let earnedCoins = 0;
   let boostMultiplierUsed = 1;
+  let coinUpgradeMultUsed = 1;
+  let earnedXp = 0;
+  let xpLevelUpNotice = '';
   let earnedPresents = 0;
   let presentBoostMultUsed = 1;
   let presentRewardSummary = '';
+  let raidCrateAwardedNow = 0;
   if (isRaid) {
     battleState.pendingPresentRewards = [];
+    const nowKey = getJstRaidHourKey(getSyncedNowMs());
+    const soloRaid = normalizeSoloRaidState(profile.soloRaid, nowKey);
+    const bossUnit = Array.isArray(battleState.enemyTeam) ? battleState.enemyTeam[0] : null;
+    const bossHpAfter = didWin ? 0 : Math.max(0, Math.round(Number(bossUnit?.hp ?? soloRaid.hp)));
+    const nextSoloRaid = {
+      ...soloRaid,
+      hp: bossHpAfter,
+      totalDamageDealt: Math.max(soloRaid.totalDamageDealt, RAID_BOSS_MAX_HP - bossHpAfter),
+      status: bossHpAfter <= 0 ? 'cleared' : 'active',
+      clearedAtMs: bossHpAfter <= 0 ? (soloRaid.clearedAtMs || Date.now()) : 0,
+    };
+    if ((didWin || bossHpAfter <= 0) && !nextSoloRaid.rewardClaimed) {
+      nextSoloRaid.rewardClaimed = true;
+      raidCrateAwardedNow = RAID_SOLO_CLEAR_CRATES;
+      const curCrates = normalizeCrates(profile.crates);
+      profile.crates = {
+        ...curCrates,
+        raid_crate: (curCrates.raid_crate || 0) + RAID_SOLO_CLEAR_CRATES,
+      };
+    }
+    profile.soloRaid = nextSoloRaid;
+    pendingRaidBossHp = nextSoloRaid.hp;
+    pendingRaidHourKey = nextSoloRaid.windowKey;
     saveProfile(profile);
+    renderHud();
     if (didWin) {
       playVictoryFanfare(profile.volume);
     } else {
@@ -5614,6 +5735,10 @@ function openBattleResultModal(didWin) {
       const boosted = applyPresentBoostMultiplier(basePresents, profile.activePresentBoost);
       earnedPresents = boosted.totalPresents;
       presentBoostMultUsed = boosted.multiplier;
+      const pointUpgradeMult = getPointUpgradeMultiplier(profile);
+      if (pointUpgradeMult > 1) {
+        earnedPresents = Math.round(earnedPresents * pointUpgradeMult);
+      }
       if (hasSantaBallInTeam(profile.equippedBalls)) {
         earnedPresents = Math.round(earnedPresents * 1.2);
       }
@@ -5638,6 +5763,10 @@ function openBattleResultModal(didWin) {
       const boosted = applyCoinBoostMultiplier(baseCoins, profile.activeCoinBoost);
       earnedCoins = boosted.totalCoins;
       boostMultiplierUsed = boosted.multiplier;
+      coinUpgradeMultUsed = getCoinUpgradeMultiplier(profile);
+      if (coinUpgradeMultUsed > 1) {
+        earnedCoins = Math.round(earnedCoins * coinUpgradeMultUsed);
+      }
       if (hasSantaBallInTeam(profile.equippedBalls)) {
         earnedCoins = Math.round(earnedCoins * 1.2);
       }
@@ -5645,6 +5774,15 @@ function openBattleResultModal(didWin) {
         earnedCoins = applyRamoAdminCoinMultiplier(earnedCoins, liveEventState);
       }
       profile.coins = (profile.coins || 0) + earnedCoins;
+
+      earnedXp = computeVsBattleXp(battleState.enemyTeam, RARITY_STYLES);
+      const xpRes = awardPlayerXp(profile, earnedXp);
+      profile.playerLevel = xpRes.playerLevel;
+      profile.playerXp = xpRes.playerXp;
+      profile.upgradeCores = xpRes.upgradeCores;
+      if (xpRes.levelsGained > 0) {
+        xpLevelUpNotice = ` 🎉 Lv.${xpRes.startLevel}→Lv.${xpRes.playerLevel} (コア+${xpRes.levelsGained})`;
+      }
     }
     const presentRes = claimPendingPresentRewardsOnWin();
     presentRewardSummary = formatPresentRewardSummary(presentRes);
@@ -5667,17 +5805,18 @@ function openBattleResultModal(didWin) {
           : 'イージー';
   const raidSessionDamage = Math.round(Number(battleState.raidSessionDamage) || 0);
   const ramoCoinNoteSolo = isRamoAdminEffectActive(liveEventState) ? ` (らもAdmin ×${RAMO_ADMIN_COIN_MULT})` : '';
+  const upCoinNoteSolo = coinUpgradeMultUsed > 1 ? ` (強化×${coinUpgradeMultUsed.toFixed(2)})` : '';
   battleResultSummary.textContent = isEndless
     ? `到達Wave: Wave ${achievedWave} / 自己ベスト: Wave ${profile.endlessBestWave || achievedWave} / 入力単語数: ${battleState.wordsCompleted}語`
     : isRaid
       ? didWin
-        ? `タイタンレイドボールを討伐しました！今回の与ダメージ: ${raidSessionDamage.toLocaleString()} / 入力単語数: ${battleState.wordsCompleted}語（1〜10位の報酬は右上の🎁から受け取れます）`
-        : `今回の与ダメージ: ${raidSessionDamage.toLocaleString()} / 入力単語数: ${battleState.wordsCompleted}語 / 最大倍率: ×${battleState.maxMultiplierReached.toFixed(1)}`
+        ? `タイタンレイドボールを討伐しました！今回の与ダメージ: ${raidSessionDamage.toLocaleString()} / 入力単語数: ${battleState.wordsCompleted}語${raidCrateAwardedNow > 0 ? ` / レイドクレート ×${raidCrateAwardedNow} を獲得しました！` : ''}`
+        : `今回の与ダメージ: ${raidSessionDamage.toLocaleString()} / 残りHP: ${Math.max(0, Math.round(profile.soloRaid?.hp ?? RAID_BOSS_MAX_HP)).toLocaleString()} / 入力単語数: ${battleState.wordsCompleted}語`
       : isChristmasBattle
         ? didWin
           ? `クリスマスバトル（${diffLabel}）勝利！ / 獲得プレゼント: +${earnedPresents.toLocaleString()} 🎁${presentBoostMultUsed > 1 ? ` (×${presentBoostMultUsed})` : ''}${presentRewardSummary} / 入力単語数: ${battleState.wordsCompleted}語`
           : `クリスマスバトル（${diffLabel}）敗北... もう一度挑戦してみよう！ / 入力単語数: ${battleState.wordsCompleted}語`
-        : `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${battleState.maxMultiplierReached.toFixed(1)}${didWin && earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙${boostMultiplierUsed > 1 ? ` (×${boostMultiplierUsed})` : ''}${ramoCoinNoteSolo}` : ''}${didWin ? presentRewardSummary : ''}`;
+        : `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${battleState.maxMultiplierReached.toFixed(1)}${didWin && earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙${boostMultiplierUsed > 1 ? ` (×${boostMultiplierUsed})` : ''}${upCoinNoteSolo}${ramoCoinNoteSolo}` : ''}${didWin && earnedXp > 0 ? ` / +${earnedXp.toLocaleString()} XP${xpLevelUpNotice}` : ''}${didWin ? presentRewardSummary : ''}`;
   renderBoostTimerWidget();
 
   if (!isEndless && !isChristmasBattle && !isRaid && didWin) {
@@ -5747,11 +5886,14 @@ function openBattleResultModal(didWin) {
     battleRewardSection.classList.add('hidden');
     battleRewardGrid.innerHTML = '';
     battleRewardClaimedMsg.classList.add('hidden');
+    const soloRaidNow = isRaid
+      ? normalizeSoloRaidState(profile.soloRaid, getJstRaidHourKey(getSyncedNowMs()))
+      : null;
     const raidBossCleared =
       isRaid &&
       (didWin ||
         battleState.raidClearedExternally ||
-        (latestRaidState?.boss && (latestRaidState.boss.status === 'cleared' || latestRaidState.boss.hp <= 0)));
+        (soloRaidNow && (soloRaidNow.status === 'cleared' || soloRaidNow.hp <= 0)));
     if (raidBossCleared) {
       battleRetryBtn.classList.add('hidden');
     } else {
@@ -10007,6 +10149,7 @@ function applyScreenVisibility() {
   const isStory = currentScreen === 'story';
   const isParty = currentScreen === 'party';
   const isShop = currentScreen === 'shop';
+  const isUpgrade = currentScreen === 'upgrade';
   const isTrade = currentScreen === 'trade';
   const isEquip = currentScreen === 'equip';
   const isBattle = currentScreen === 'battle';
@@ -10017,6 +10160,7 @@ function applyScreenVisibility() {
 
   if (appShellEl) {
     appShellEl.classList.toggle('is-battle-active', isBattle);
+    appShellEl.classList.toggle('is-upgrade-active', isUpgrade);
   }
   topHudEl.classList.toggle('hidden', isBattle);
   homeTopLeftActions.classList.toggle('hidden', !isHome);
@@ -10027,6 +10171,7 @@ function applyScreenVisibility() {
   if (storyScreenEl) storyScreenEl.classList.toggle('hidden', !isStory);
   if (partyScreenEl) partyScreenEl.classList.toggle('hidden', !isParty);
   if (shopScreenEl) shopScreenEl.classList.toggle('hidden', !isShop);
+  if (upgradeScreenEl) upgradeScreenEl.classList.toggle('hidden', !isUpgrade);
   if (tradeScreenEl) tradeScreenEl.classList.toggle('hidden', !isTrade);
   if (equipScreenEl) equipScreenEl.classList.toggle('hidden', !isEquip);
   if (christmasEventScreenEl) christmasEventScreenEl.classList.toggle('hidden', !isChristmasEvent);
@@ -11365,7 +11510,153 @@ async function ensureEndlessLeaderboardSubscription() {
   );
 }
 
-// Global Hourly Raid Boss Hub & Real-Time Sync
+// Personal Solo Raid Boss Hub (resets every 4 hours JST)
+const UPGRADE_NODE_POSITIONS = {
+  luck_boost: { left: '50%', top: '27.42%' },
+  crate_lucky: { left: '29.35%', top: '27.42%' },
+  coin_boost: { left: '50%', top: '72.58%' },
+  point_boost: { left: '50%', top: '89.52%' },
+  hp_boost: { left: '31.52%', top: '50%' },
+  atk_boost: { left: '12.5%', top: '50%' },
+  slot_add: { left: '68.48%', top: '50%' },
+  level_cap: { left: '87.5%', top: '50%' },
+};
+
+function renderUpgradeScreen() {
+  if (!upgradeScreenEl) return;
+  const pLevel = normalizePlayerLevel(profile.playerLevel);
+  const pXp = normalizePlayerXp(profile.playerXp);
+  const pReq = getXpRequiredForNextLevel(pLevel);
+  const pCores = normalizeUpgradeCores(profile.upgradeCores);
+
+  if (upgradePlayerLevelValEl) upgradePlayerLevelValEl.textContent = `Lv.${pLevel}`;
+  if (upgradePlayerXpValEl) upgradePlayerXpValEl.textContent = `${pXp.toLocaleString()} / ${pReq.toLocaleString()}`;
+  if (upgradeCoreCountValEl) upgradeCoreCountValEl.textContent = pCores.toLocaleString();
+  if (upgradeHubCoreValEl) upgradeHubCoreValEl.textContent = `${pCores.toLocaleString()}個`;
+
+  if (!UPGRADE_DEFS[selectedUpgradeId]) {
+    selectedUpgradeId = 'slot_add';
+  }
+
+  // Update SVG connector line states
+  const lineIds = {
+    'up-line-up': true,
+    'up-line-crate_lucky': isUpgradeUnlocked(profile, 'crate_lucky'),
+    'up-line-down': true,
+    'up-line-point_boost': isUpgradeUnlocked(profile, 'point_boost'),
+    'up-line-left': true,
+    'up-line-atk_boost': isUpgradeUnlocked(profile, 'atk_boost'),
+    'up-line-right': true,
+    'up-line-level_cap': isUpgradeUnlocked(profile, 'level_cap'),
+  };
+  const maxedLines = {
+    'up-line-up': getUpgradeLevel(profile, 'luck_boost') >= UPGRADE_DEFS.luck_boost.maxLevel,
+    'up-line-crate_lucky': getUpgradeLevel(profile, 'crate_lucky') >= UPGRADE_DEFS.crate_lucky.maxLevel,
+    'up-line-down': getUpgradeLevel(profile, 'coin_boost') >= UPGRADE_DEFS.coin_boost.maxLevel,
+    'up-line-point_boost': getUpgradeLevel(profile, 'point_boost') >= UPGRADE_DEFS.point_boost.maxLevel,
+    'up-line-left': getUpgradeLevel(profile, 'hp_boost') >= UPGRADE_DEFS.hp_boost.maxLevel,
+    'up-line-atk_boost': getUpgradeLevel(profile, 'atk_boost') >= UPGRADE_DEFS.atk_boost.maxLevel,
+    'up-line-right': getUpgradeLevel(profile, 'slot_add') >= UPGRADE_DEFS.slot_add.maxLevel,
+    'up-line-level_cap': getUpgradeLevel(profile, 'level_cap') >= UPGRADE_DEFS.level_cap.maxLevel,
+  };
+  Object.entries(lineIds).forEach(([elId, active]) => {
+    const lineEl = document.getElementById(elId);
+    if (!lineEl) return;
+    lineEl.classList.toggle('upgrade-line-active', Boolean(active));
+    lineEl.classList.toggle('upgrade-line-maxed', Boolean(maxedLines[elId]));
+  });
+
+  if (upgradeNodesLayerEl) {
+    upgradeNodesLayerEl.innerHTML = '';
+    UPGRADE_IDS.forEach((id) => {
+      const def = UPGRADE_DEFS[id];
+      const pos = UPGRADE_NODE_POSITIONS[id];
+      if (!def || !pos) return;
+      const lv = getUpgradeLevel(profile, id);
+      const unlocked = isUpgradeUnlocked(profile, id);
+      const isMax = lv >= def.maxLevel;
+      const nextCost = getUpgradeNextCost(profile, id);
+      const canAfford = unlocked && !isMax && nextCost !== null && pCores >= nextCost;
+      const isSelected = selectedUpgradeId === id;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.upgradeId = id;
+      btn.className = [
+        'upgrade-node',
+        isSelected ? 'is-selected' : '',
+        !unlocked ? 'is-locked' : '',
+        isMax ? 'is-maxed' : '',
+        canAfford ? 'can-afford' : '',
+      ].filter(Boolean).join(' ');
+      btn.style.left = pos.left;
+      btn.style.top = pos.top;
+      btn.setAttribute('aria-pressed', String(isSelected));
+      btn.setAttribute('aria-label', `${def.name} Lv.${lv}/${def.maxLevel}${unlocked ? '' : '（未解放）'}`);
+      btn.innerHTML = `
+        <span class="upgrade-node-icon" aria-hidden="true">${def.icon}</span>
+        <span class="upgrade-node-name">${def.name}</span>
+        <span class="upgrade-node-meta tabular-nums">${!unlocked ? 'ロック' : isMax ? 'MAX' : `Lv.${lv}/${def.maxLevel}`}</span>
+      `;
+      btn.addEventListener('click', () => {
+        playClickSound(profile.volume);
+        selectedUpgradeId = id;
+        upgradeInspectorFeedback = '';
+        renderUpgradeScreen();
+      });
+      upgradeNodesLayerEl.appendChild(btn);
+    });
+  }
+
+  // Update Inspector Panel
+  const selDef = UPGRADE_DEFS[selectedUpgradeId];
+  const selLv = getUpgradeLevel(profile, selectedUpgradeId);
+  const selUnlocked = isUpgradeUnlocked(profile, selectedUpgradeId);
+  const selIsMax = selLv >= selDef.maxLevel;
+  const selCost = getUpgradeNextCost(profile, selectedUpgradeId);
+  const branchMap = { up: '上ルート', down: '下ルート', left: '左ルート', right: '右ルート' };
+  const branchLabel = branchMap[selDef.branch] || 'ルート';
+
+  if (upgradeInspIconEl) upgradeInspIconEl.textContent = selDef.icon;
+  if (upgradeInspNameEl) upgradeInspNameEl.textContent = selDef.name;
+  if (upgradeInspBranchEl) {
+    const reqDef = selDef.requires ? UPGRADE_DEFS[selDef.requires] : null;
+    upgradeInspBranchEl.textContent = selUnlocked
+      ? `${branchLabel} · ${selIsMax ? '最大強化' : '解放済み'}`
+      : `${branchLabel} · 「${reqDef ? reqDef.name : '前提'}」Lv.1で解放`;
+  }
+  if (upgradeInspDescEl) upgradeInspDescEl.textContent = selDef.description;
+  if (upgradeInspLevelEl) upgradeInspLevelEl.textContent = `${selLv} / ${selDef.maxLevel}`;
+  if (upgradeInspCurrentEl) upgradeInspCurrentEl.textContent = formatUpgradeEffect(selectedUpgradeId, selLv);
+  if (upgradeInspNextEl) {
+    upgradeInspNextEl.textContent = selIsMax
+      ? '最大レベル到達'
+      : formatUpgradeEffect(selectedUpgradeId, selLv + 1);
+  }
+  if (upgradeInspCostEl) {
+    upgradeInspCostEl.textContent = selIsMax ? '—' : `${selCost.toLocaleString()}個`;
+  }
+  if (upgradeInspFeedbackEl) {
+    upgradeInspFeedbackEl.textContent = upgradeInspectorFeedback;
+    upgradeInspFeedbackEl.classList.toggle('hidden', !upgradeInspectorFeedback);
+  }
+  if (upgradeBuyBtnEl) {
+    if (!selUnlocked) {
+      upgradeBuyBtnEl.disabled = true;
+      upgradeBuyBtnEl.textContent = '未解放';
+    } else if (selIsMax) {
+      upgradeBuyBtnEl.disabled = true;
+      upgradeBuyBtnEl.textContent = '最大強化済み';
+    } else if (pCores < selCost) {
+      upgradeBuyBtnEl.disabled = true;
+      upgradeBuyBtnEl.textContent = `コアが足りません（${selCost}個必要）`;
+    } else {
+      upgradeBuyBtnEl.disabled = false;
+      upgradeBuyBtnEl.textContent = `強化する（コア ${selCost}個）`;
+    }
+  }
+}
+
 function updateRaidCountdownDisplay() {
   if (!raidCountdownText) return;
   const nowMs = getSyncedNowMs();
@@ -11375,22 +11666,17 @@ function updateRaidCountdownDisplay() {
 
 function renderRaidScreen() {
   if (!raidScreenEl) return;
-  const currentHourKey = getJstRaidHourKey(getSyncedNowMs());
-  const hourKey = latestRaidState?.hourKey || currentHourKey;
-  const boss =
-    latestRaidState?.boss && latestRaidState.boss.hourKey === hourKey
-      ? latestRaidState.boss
-      : {
-          hourKey,
-          maxHp: RAID_BOSS_MAX_HP,
-          hp: RAID_BOSS_MAX_HP,
-          status: 'active',
-        };
-  const hp = Math.max(0, Math.min(RAID_BOSS_MAX_HP, Number(boss.hp ?? RAID_BOSS_MAX_HP)));
-  const isCleared = boss.status === 'cleared' || hp <= 0;
+  const currentWindowKey = getJstRaidHourKey(getSyncedNowMs());
+  const soloRaid = normalizeSoloRaidState(profile.soloRaid, currentWindowKey);
+  if (profile.soloRaid?.windowKey !== soloRaid.windowKey) {
+    profile.soloRaid = soloRaid;
+    saveProfile(profile);
+  }
+  const hp = Math.max(0, Math.min(RAID_BOSS_MAX_HP, Number(soloRaid.hp ?? RAID_BOSS_MAX_HP)));
+  const isCleared = soloRaid.status === 'cleared' || hp <= 0;
 
   if (raidHourLabel) {
-    raidHourLabel.textContent = getJstRaidHourWindowLabel(hourKey);
+    raidHourLabel.textContent = getJstRaidHourWindowLabel(soloRaid.windowKey);
   }
   updateRaidCountdownDisplay();
 
@@ -11406,7 +11692,7 @@ function renderRaidScreen() {
   }
 
   if (raidHpText) {
-    raidHpText.textContent = `${hp.toLocaleString()} / ${RAID_BOSS_MAX_HP.toLocaleString()}`;
+    raidHpText.textContent = `${Math.round(hp).toLocaleString()} / ${RAID_BOSS_MAX_HP.toLocaleString()}`;
   }
   if (raidHpFill) {
     const pct = Math.max(0, Math.min(100, (hp / RAID_BOSS_MAX_HP) * 100));
@@ -11417,173 +11703,26 @@ function renderRaidScreen() {
   }
   if (raidChallengeBtn) {
     raidChallengeBtn.disabled = isCleared;
-    raidChallengeBtn.textContent = isCleared ? '討伐完了（毎時00分更新）' : '⚔️ 挑戦する';
+    raidChallengeBtn.textContent = isCleared ? '討伐完了（4時間ごとに更新）' : '⚔️ 挑戦する';
   }
-
-  const leaderboard = Array.isArray(latestRaidState?.leaderboard)
-    ? rankRaidLeaderboard(latestRaidState.leaderboard, 10)
-    : [];
-  const selfId = getSelfVisitorId();
-
-  if (raidLeaderboardList) {
-    raidLeaderboardList.innerHTML = '';
-    if (leaderboard.length === 0) {
-      const emptyLi = document.createElement('li');
-      emptyLi.className = 'endless-lb-empty';
-      emptyLi.textContent = 'この時間帯の挑戦記録はまだありません。挑戦して上位を目指そう！';
-      raidLeaderboardList.appendChild(emptyLi);
-    } else {
-      leaderboard.forEach((entry) => {
-        const li = document.createElement('li');
-        const isSelf = entry.visitorId === selfId;
-        li.className = [
-          'endless-lb-row',
-          entry.rank === 1 ? 'endless-lb-row-rank1' : '',
-          isSelf ? 'endless-lb-row-self' : '',
-        ]
-          .filter(Boolean)
-          .join(' ');
-
-        const left = document.createElement('div');
-        left.className = 'endless-lb-left';
-        const rankSpan = document.createElement('span');
-        rankSpan.className = 'endless-lb-rank';
-        rankSpan.textContent = `${entry.rank}位`;
-        const nameSpan = document.createElement('span');
-        nameSpan.className = 'endless-lb-name';
-        nameSpan.textContent = entry.username || 'プレイヤー';
-        left.appendChild(rankSpan);
-        left.appendChild(nameSpan);
-        if (entry.isAdminVerified) {
-          left.appendChild(createVerifiedBadgeElement());
-        }
-
-        const dmgSpan = document.createElement('span');
-        dmgSpan.className = 'endless-lb-wave';
-        dmgSpan.textContent = `${Math.round(Number(entry.damage) || 0).toLocaleString()} DMG`;
-
-        li.appendChild(left);
-        li.appendChild(dmgSpan);
-        raidLeaderboardList.appendChild(li);
-      });
-    }
-  }
-
   if (raidSelfRankNote) {
-    const myEntry = latestRaidState?.myEntry;
-    if (myEntry && Number(myEntry.damage) > 0) {
-      const rankPrefix = myEntry.rank ? `${myEntry.rank}位 / ` : '';
-      raidSelfRankNote.textContent = `あなたの記録: ${rankPrefix}与ダメージ ${Math.round(Number(myEntry.damage) || 0).toLocaleString()}`;
+    if (isCleared) {
+      raidSelfRankNote.textContent = `討伐済み！報酬のレイドクレート ×${RAID_SOLO_CLEAR_CRATES} を獲得済みです。`;
+    } else if (soloRaid.totalDamageDealt > 0) {
+      raidSelfRankNote.textContent = `現在の累計与ダメージ: ${Math.round(soloRaid.totalDamageDealt).toLocaleString()} / ${RAID_BOSS_MAX_HP.toLocaleString()}`;
     } else {
-      raidSelfRankNote.textContent = 'この時間帯はまだダメージを与えていません';
+      raidSelfRankNote.textContent = 'この4時間枠ではまだ挑戦していません';
     }
-  }
-}
-
-function applyRaidStateSnapshot(state) {
-  if (!state || !state.boss) return;
-  const hourKey = state.hourKey || state.boss.hourKey || getJstRaidHourKey(getSyncedNowMs());
-  const boss = state.boss;
-  latestRaidState = {
-    hourKey,
-    boss,
-    leaderboard: Array.isArray(state.leaderboard) ? state.leaderboard : [],
-    myEntry: state.myEntry || null,
-  };
-  pendingRaidBossHp = Math.max(0, Number(boss.hp ?? RAID_BOSS_MAX_HP));
-  pendingRaidHourKey = hourKey;
-
-  if (Array.isArray(state.unclaimedRewards)) {
-    unclaimedRaidRewards = state.unclaimedRewards;
-    refreshUnclaimedEndlessRewards();
-  }
-
-  if (currentScreen === 'raid') {
-    renderRaidScreen();
-  }
-
-  if (
-    currentScreen === 'battle' &&
-    battleState &&
-    battleState.isRaid &&
-    battleState.turn !== 'finished'
-  ) {
-    const nowHourKey = getJstRaidHourKey(getSyncedNowMs());
-    if (battleState.raidHourKey && nowHourKey !== battleState.raidHourKey) {
-      battleState.raidClearedExternally = true;
-      showAdminGrantToast('レイドが新しい時間帯（毎時00分）に更新されました！');
-      if (!battleState.isResolvingTurn) {
-        openBattleResultModal(false);
-      }
-      return;
-    }
-
-    if (boss.hourKey === battleState.raidHourKey && Array.isArray(battleState.enemyTeam) && battleState.enemyTeam[0]) {
-      const bossUnit = battleState.enemyTeam[0];
-      const serverHp = Math.max(0, Number(boss.hp) || 0);
-      if (serverHp < bossUnit.hp) {
-        bossUnit.hp = serverHp;
-        if (serverHp <= 0) {
-          bossUnit.dead = true;
-        }
-        renderBattleUnits();
-        battleState.raidLastSyncedHp = serverHp;
-      }
-      if ((boss.status === 'cleared' || serverHp <= 0) && !battleState.isResolvingTurn) {
-        const dealtSelf = (Number(battleState.raidSessionDamage) || 0) > 0;
-        if (!dealtSelf) {
-          battleState.raidClearedExternally = true;
-        }
-        openBattleResultModal(dealtSelf);
-      }
-    }
-  }
-}
-
-async function refreshRaidStateFromServer() {
-  try {
-    const hourKey = getJstRaidHourKey(getSyncedNowMs());
-    const state = await fetchRaidHourState({
-      hourKey,
-      visitorId: getSelfVisitorId(),
-    });
-    if (state && state.boss) {
-      applyRaidStateSnapshot(state);
-    }
-    return state;
-  } catch {
-    return null;
   }
 }
 
 function stopRaidSubscription() {
-  if (typeof unsubscribeRaidSub === 'function') {
-    try {
-      unsubscribeRaidSub();
-    } catch {
-      // Ignore unsubscribe error
-    }
-    unsubscribeRaidSub = null;
-  }
+  unsubscribeRaidSub = null;
   raidSubscribedHourKey = '';
 }
 
 async function ensureRaidSubscription() {
-  const hourKey = getJstRaidHourKey(getSyncedNowMs());
-  if (typeof unsubscribeRaidSub === 'function' && raidSubscribedHourKey === hourKey) {
-    return;
-  }
-  stopRaidSubscription();
-  raidSubscribedHourKey = hourKey;
-  unsubscribeRaidSub = await subscribeRaidHour(
-    { hourKey, visitorId: getSelfVisitorId() },
-    (state) => {
-      applyRaidStateSnapshot(state);
-    },
-    () => {
-      refreshRaidStateFromServer();
-    }
-  );
+  return undefined;
 }
 
 function stopRaidCountdownTimer() {
@@ -11596,25 +11735,28 @@ function stopRaidCountdownTimer() {
 function startRaidCountdownTimer() {
   stopRaidCountdownTimer();
   updateRaidCountdownDisplay();
+  raidSubscribedHourKey = getJstRaidHourKey(getSyncedNowMs());
   raidCountdownTimer = setInterval(() => {
-    const activeHour = getJstRaidHourKey(getSyncedNowMs());
-    if (raidSubscribedHourKey && activeHour !== raidSubscribedHourKey) {
-      stopRaidSubscription();
-      refreshRaidStateFromServer().catch(() => {});
-      ensureRaidSubscription().catch(() => {});
-      refreshUnclaimedRaidRewardsFromServer().catch(() => {});
-    } else if (
-      currentScreen === 'battle' &&
-      battleState &&
-      battleState.isRaid &&
-      battleState.turn !== 'finished' &&
-      battleState.raidHourKey &&
-      activeHour !== battleState.raidHourKey
-    ) {
-      battleState.raidClearedExternally = true;
-      showAdminGrantToast('レイドが新しい時間帯（毎時00分）に更新されました！');
-      if (!battleState.isResolvingTurn) {
-        openBattleResultModal(false);
+    const activeWindow = getJstRaidHourKey(getSyncedNowMs());
+    if (raidSubscribedHourKey && activeWindow !== raidSubscribedHourKey) {
+      raidSubscribedHourKey = activeWindow;
+      profile.soloRaid = createDefaultSoloRaidState(activeWindow);
+      pendingRaidBossHp = RAID_BOSS_MAX_HP;
+      pendingRaidHourKey = activeWindow;
+      saveProfile(profile);
+      if (currentScreen === 'raid') {
+        renderRaidScreen();
+      } else if (
+        currentScreen === 'battle' &&
+        battleState &&
+        battleState.isRaid &&
+        battleState.turn !== 'finished'
+      ) {
+        battleState.raidClearedExternally = true;
+        showAdminGrantToast('ソロレイドが新しい4時間枠に更新されました！');
+        if (!battleState.isResolvingTurn) {
+          openBattleResultModal(false);
+        }
       }
     }
     if (currentScreen === 'raid') {
@@ -11624,31 +11766,24 @@ function startRaidCountdownTimer() {
 }
 
 async function refreshUnclaimedRaidRewardsFromServer() {
-  try {
-    const rewards = await fetchUnclaimedRaidRewards(getSelfVisitorId());
-    if (Array.isArray(rewards)) {
-      unclaimedRaidRewards = rewards;
-      refreshUnclaimedEndlessRewards();
-    }
-  } catch {
-    // Keep existing raid rewards on transient network error
-  }
+  unclaimedRaidRewards = [];
+  return [];
 }
 
 async function startRaidBattleFlow() {
   if (isMatchmaking) return;
-  const fresh = await refreshRaidStateFromServer();
-  const boss = fresh?.boss || latestRaidState?.boss;
-  const hp = Number(boss?.hp ?? RAID_BOSS_MAX_HP);
-  const isCleared = Boolean(boss && (boss.status === 'cleared' || hp <= 0));
+  const currentWindowKey = getJstRaidHourKey(getSyncedNowMs());
+  const soloRaid = normalizeSoloRaidState(profile.soloRaid, currentWindowKey);
+  profile.soloRaid = soloRaid;
+  const isCleared = soloRaid.status === 'cleared' || soloRaid.hp <= 0;
   if (isCleared) {
     playErrorSound(profile.volume);
-    showAdminGrantToast('この時間帯のタイタンレイドボールはすでに討伐されました。次の00分をお待ちください！');
+    showAdminGrantToast('この4時間枠のソロレイドはすでに討伐済みです。次の更新をお待ちください！');
     if (currentScreen === 'raid') renderRaidScreen();
     return;
   }
-  pendingRaidHourKey = boss?.hourKey || getJstRaidHourKey(getSyncedNowMs());
-  pendingRaidBossHp = Math.max(1, Math.min(RAID_BOSS_MAX_HP, hp));
+  pendingRaidHourKey = soloRaid.windowKey;
+  pendingRaidBossHp = Math.max(1, Math.min(RAID_BOSS_MAX_HP, soloRaid.hp));
   startVsMatchmaking('raid', 1);
 }
 
@@ -12182,6 +12317,7 @@ function closeStoryArchiveModal({ playSound = true } = {}) {
 function setScreen(screen) {
   currentScreen = screen;
   const isShop = currentScreen === 'shop';
+  const isUpgrade = currentScreen === 'upgrade';
   const isTrade = currentScreen === 'trade';
   const isEquip = currentScreen === 'equip';
   const isEndless = currentScreen === 'endless';
@@ -12243,11 +12379,8 @@ function setScreen(screen) {
   const keepRaidLive = isRaid || (isBattle && pendingBattleMode === 'raid');
   if (isRaid) {
     renderRaidScreen();
-    ensureRaidSubscription().catch(() => {});
-    refreshRaidStateFromServer().catch(() => {});
     startRaidCountdownTimer();
   } else if (keepRaidLive) {
-    ensureRaidSubscription().catch(() => {});
     startRaidCountdownTimer();
   } else {
     stopRaidCountdownTimer();
@@ -12265,6 +12398,11 @@ function setScreen(screen) {
     shopTab = 'boost';
     if (shopStatusMsg) shopStatusMsg.classList.add('hidden');
     renderShopScreen();
+  }
+
+  if (isUpgrade) {
+    upgradeInspectorFeedback = '';
+    renderUpgradeScreen();
   }
 
   if (isAdventCalendar) {
@@ -12692,6 +12830,42 @@ if (openShopBtn) {
   openShopBtn.addEventListener('click', () => {
     playOpenSound(profile.volume);
     setScreen('shop');
+  });
+}
+
+if (openUpgradeBtn) {
+  openUpgradeBtn.addEventListener('click', () => {
+    playOpenSound(profile.volume);
+    setScreen('upgrade');
+  });
+}
+
+if (hudXpBarBtn) {
+  hudXpBarBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const expanded = hudXpBarBtn.classList.toggle('is-expanded');
+    hudXpBarBtn.setAttribute('aria-expanded', String(expanded));
+  });
+}
+
+if (upgradeBuyBtnEl) {
+  upgradeBuyBtnEl.addEventListener('click', () => {
+    const res = purchaseUpgrade(profile, selectedUpgradeId);
+    if (!res.ok) {
+      playErrorSound(profile.volume);
+      upgradeInspectorFeedback = res.message;
+      renderUpgradeScreen();
+      return;
+    }
+    profile = {
+      ...profile,
+      upgradeCores: res.upgradeCores,
+      upgrades: res.upgrades,
+    };
+    upgradeInspectorFeedback = res.message;
+    saveProfile(profile);
+    renderHud();
+    playSaveSound(profile.volume);
   });
 }
 
@@ -13322,7 +13496,8 @@ ballLevelupActionBtn.addEventListener('click', () => {
     profile.ballLevels = {};
   }
   const currentLv = profile.ballLevels[activeLevelUpBall.id] || 1;
-  if (currentLv >= 50) {
+  const maxBallLv = getMaxBallLevel(profile);
+  if (currentLv >= maxBallLv) {
     playErrorSound(profile.volume);
     return;
   }
