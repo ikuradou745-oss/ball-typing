@@ -8,16 +8,21 @@ import {
   MIN_SCREEN_SCALE,
   SHOP_BOOST_ITEMS,
   activateBoostItem,
+  activateLuckBoostItem,
   applyCoinBoostMultiplier,
   clampScreenScale,
+  consumeLuckBoostCharges,
   formatBoostRemainingTime,
   normalizeActiveCoinBoost,
+  normalizeActiveLuckBoost,
   normalizeBgTheme,
   normalizeBoostInventory,
   purchaseShopBoost,
   sanitizeOperatorClonedBalls,
   tickActiveCoinBoost,
 } from '../lib/shopBoostHelpers.js';
+import { FANBOT_CRATE_DROPS, FANBOT_CRATE_ID, openCratesById } from '../lib/christmasEventHelpers.js';
+import { computeMiniLuckBoostedDropWeights } from '../lib/upgradeHelpers.js';
 
 test('clampScreenScale constrains values between 30 and 100 with default 100', () => {
   assert.equal(DEFAULT_SCREEN_SCALE, 100);
@@ -135,17 +140,84 @@ test('applyCoinBoostMultiplier multiplies coins by 1.5x or 2x and formatBoostRem
   assert.deepEqual(normalizeBoostInventory({ mini_coin_boost: -3, normal_coin_boost: 2.9 }), {
     mini_coin_boost: 0,
     normal_coin_boost: 2,
+    mini_luck_boost: 0,
     normal_present_boost: 0,
   });
 });
 
-test('normalizeBgTheme defaults to classic and preserves explicit christmas theme choice', () => {
-  assert.deepEqual(BG_THEMES, ['christmas', 'classic']);
+test('normalizeBgTheme is classic-only', () => {
+  assert.deepEqual(BG_THEMES, ['classic']);
   assert.equal(DEFAULT_BG_THEME, 'classic');
   assert.equal(normalizeBgTheme(undefined), 'classic');
   assert.equal(normalizeBgTheme('classic'), 'classic');
-  assert.equal(normalizeBgTheme('christmas'), 'christmas');
+  assert.equal(normalizeBgTheme('christmas'), 'classic');
   assert.equal(normalizeBgTheme('unknown'), 'classic');
+});
+
+test('mini_luck_boost purchases for 5000, stacks 10 crates at 1.5x per stack, raises common & lowers rare odds, and consumes on crate open', () => {
+  const poor = purchaseShopBoost({ coins: 4999, boostInventory: {} }, 'mini_luck_boost');
+  assert.equal(poor.ok, false);
+  assert.equal(poor.reason, 'insufficient_coins');
+
+  const bought = purchaseShopBoost({ coins: 12000, boostInventory: {} }, 'mini_luck_boost');
+  assert.equal(bought.ok, true);
+  assert.equal(bought.coins, 7000);
+  assert.equal(bought.boostInventory.mini_luck_boost, 1);
+
+  const bought2 = purchaseShopBoost(
+    { coins: bought.coins, boostInventory: bought.boostInventory },
+    'mini_luck_boost'
+  );
+  assert.equal(bought2.ok, true);
+  assert.equal(bought2.coins, 2000);
+  assert.equal(bought2.boostInventory.mini_luck_boost, 2);
+
+  const act1 = activateLuckBoostItem(
+    { boostInventory: bought2.boostInventory, activeLuckBoost: null },
+    'mini_luck_boost'
+  );
+  assert.equal(act1.ok, true);
+  assert.equal(act1.activeLuckBoost.remainingCrates, 10);
+  assert.equal(act1.activeLuckBoost.multiplier, 1.5);
+  assert.equal(act1.activeLuckBoost.stacks, 1);
+
+  const act2 = activateBoostItem(
+    { boostInventory: act1.boostInventory, activeLuckBoost: act1.activeLuckBoost },
+    'mini_luck_boost'
+  );
+  assert.equal(act2.ok, true);
+  assert.equal(act2.extended, true);
+  assert.equal(act2.activeLuckBoost.remainingCrates, 20);
+  assert.equal(act2.activeLuckBoost.multiplier, 2.25);
+  assert.equal(act2.activeLuckBoost.stacks, 2);
+
+  const boostedWeights = computeMiniLuckBoostedDropWeights(FANBOT_CRATE_DROPS, 1.5, 1);
+  const weightSum = boostedWeights.reduce((acc, w) => acc + w, 0);
+  assert.ok(Math.abs(weightSum - 1) < 1e-9);
+  assert.ok(boostedWeights[0] > FANBOT_CRATE_DROPS[0].rate, 'common (low rarity) odds should increase');
+  assert.ok(boostedWeights[1] < FANBOT_CRATE_DROPS[1].rate, 'mid rarity odds should decrease');
+  assert.ok(boostedWeights[2] < FANBOT_CRATE_DROPS[2].rate, 'high rarity odds should decrease');
+
+  const opened = openCratesById(
+    {
+      crates: { [FANBOT_CRATE_ID]: 3 },
+      ownedBalls: [],
+      ballCounts: {},
+      ballLevels: {},
+      activeLuckBoost: normalizeActiveLuckBoost({
+        id: 'mini_luck_boost',
+        remainingCrates: 2,
+        stacks: 1,
+      }),
+    },
+    FANBOT_CRATE_ID,
+    3,
+    () => 0.1
+  );
+  assert.equal(opened.ok, true);
+  assert.equal(opened.miniLuckUsedCount, 2);
+  assert.equal(opened.nextProfile.activeLuckBoost, null);
+  assert.equal(consumeLuckBoostCharges({ id: 'mini_luck_boost', remainingCrates: 10, stacks: 1 }, 4).remainingCrates, 6);
 });
 
 test('sanitizeOperatorClonedBalls removes cloned balls only for non-operators and restores fallback ball', () => {

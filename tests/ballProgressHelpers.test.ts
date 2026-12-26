@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BALL_CATALOG, FLOWER_UNIT_SVG, WOOD_WALL_SVG } from '../assets/ballImages.js';
+import { BALL_CATALOG, FLOWER_UNIT_SVG, WOOD_WALL_SVG, isBallAllowedInVs } from '../assets/ballImages.js';
 import {
   LEGEND_EVERY_MATCH_OWNED_THRESHOLD,
   advancePityOnBattleWin,
@@ -480,5 +480,20 @@ test('serializeBattleState and deserializeBattleState preserve cloned ballIds an
   assert.equal(restored.battleState.enemyTeam[0].atkBuffMultiplier, 1.75);
   assert.equal(restored.battleState.enemyTeam[0].chillGauge, 0.75);
   assert.equal(restored.battleState.enemyTeam[0].frostFreezeTurns, 2);
+});
+
+test('isBallAllowedInVs blocks event, crate, fruit, godly, admin, and excludeFromVs balls', () => {
+  assert.equal(isBallAllowedInVs(BALL_CATALOG.sponge_ball), true);
+  assert.equal(isBallAllowedInVs(BALL_CATALOG.dj_ball), true);
+  assert.equal(isBallAllowedInVs(BALL_CATALOG.radio_fanbot_ball), false);
+  assert.equal(isBallAllowedInVs(BALL_CATALOG.announcer_fanbot_ball), false);
+  assert.equal(isBallAllowedInVs(BALL_CATALOG.dj_fanbot_ball), false);
+  assert.equal(isBallAllowedInVs(BALL_CATALOG.elf_camp_ball), false);
+  assert.equal(isBallAllowedInVs(BALL_CATALOG.frost_dj_ball), false);
+  assert.equal(isBallAllowedInVs({ id: 'sample_fruit', rarity: 'rare', isFruitBall: true }), false);
+  assert.equal(isBallAllowedInVs({ id: 'sample_event', rarity: 'rare', isEventBall: true }), false);
+  assert.equal(isBallAllowedInVs({ id: 'sample_crate', rarity: 'rare', isCrateBall: true }), false);
+  assert.equal(isBallAllowedInVs({ id: 'sample_godly', rarity: 'godly' }), false);
+  assert.equal(isBallAllowedInVs({ id: 'sample_admin', rarity: 'admin' }), false);
 });
 

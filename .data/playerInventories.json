@@ -152,5 +152,26 @@
     "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
     "totalBalls": 1,
     "updatedAtMs": 1798187963110
+  },
+  "e562ce04c8f7ca2b32efd6fa": {
+    "visitorId": "e562ce04c8f7ca2b32efd6fa",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798275894602
+  },
+  "13c97c728fa39e398650a6b5": {
+    "visitorId": "13c97c728fa39e398650a6b5",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798275946584
+  },
+  "39951fc6bdc5921592af4d66": {
+    "visitorId": "39951fc6bdc5921592af4d66",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798276008090
   }
 }

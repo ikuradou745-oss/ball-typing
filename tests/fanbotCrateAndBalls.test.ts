@@ -36,8 +36,8 @@ test('SHOP_TABS includes crate tab and Fanbot Crate uses coins at 10,000 with ex
   assert.equal(rollCrateBallId(FANBOT_CRATE_ID, () => 0.0), 'radio_fanbot_ball');
   assert.equal(rollCrateBallId(FANBOT_CRATE_ID, () => 0.8499), 'radio_fanbot_ball');
   assert.equal(rollCrateBallId(FANBOT_CRATE_ID, () => 0.85), 'announcer_fanbot_ball');
-  assert.equal(rollCrateBallId(FANBOT_CRATE_ID, () => 0.9998), 'announcer_fanbot_ball');
-  assert.equal(rollCrateBallId(FANBOT_CRATE_ID, () => 0.9999), 'dj_fanbot_ball');
+  assert.equal(rollCrateBallId(FANBOT_CRATE_ID, () => 0.9994), 'announcer_fanbot_ball');
+  assert.equal(rollCrateBallId(FANBOT_CRATE_ID, () => 0.9995), 'dj_fanbot_ball');
   assert.ok(getCrateSvg(FANBOT_CRATE_ID).includes('<svg'));
 });
 
@@ -135,4 +135,36 @@ test('Fanbot passive team auras apply while alive, do not double-apply, and reve
   syncFanbotTeamAuras(team);
   assert.equal(ally.fanbotAtkMult, 1);
   assert.ok(Math.abs(ally.maxHp - 10) < 0.05);
+});
+
+test('syncFanbotTeamAuras guards against NaN, zero HP, and invalid prior multipliers', () => {
+  const damaged = {
+    uid: 'p_0',
+    ballId: 'sponge_ball',
+    hp: 0.2,
+    maxHp: 10,
+    atk: 2,
+    dead: false,
+    fanbotAtkMult: Number.NaN,
+    fanbotAppliedHpMult: Number.NaN,
+  };
+  const announcer = {
+    uid: 'p_1',
+    ballId: 'announcer_fanbot_ball',
+    hp: 25,
+    maxHp: 25,
+    atk: 1.5,
+    dead: false,
+  };
+  const team = [damaged, announcer];
+  syncFanbotTeamAuras(team);
+  assert.ok(Number.isFinite(damaged.maxHp) && damaged.maxHp > 0);
+  assert.ok(Number.isFinite(damaged.hp) && damaged.hp > 0);
+  assert.ok(Number.isFinite(damaged.fanbotAtkMult) && damaged.fanbotAtkMult >= 1);
+  assert.ok(Number.isFinite(damaged.fanbotAppliedHpMult) && damaged.fanbotAppliedHpMult >= 1);
+
+  announcer.dead = true;
+  syncFanbotTeamAuras(team);
+  assert.ok(Number.isFinite(damaged.hp) && damaged.hp >= 0.01);
+  assert.ok(Number.isFinite(damaged.maxHp) && damaged.maxHp >= 1);
 });

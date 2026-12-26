@@ -2065,18 +2065,24 @@ export function getCatalogBallsByRarity(rarity) {
   return Object.values(BALL_CATALOG).filter((ball) => ball.rarity === rarity);
 }
 
-export function getVsCatalogBallsByRarity(rarity) {
-  if (!rarity || rarity === 'unique' || rarity === 'mythic' || rarity === 'godly' || rarity === 'admin') return [];
-  return Object.values(BALL_CATALOG).filter(
-    (ball) =>
-      ball &&
-      ball.rarity === rarity &&
-      ball.rarity !== 'unique' &&
-      ball.rarity !== 'mythic' &&
-      ball.rarity !== 'godly' &&
-      ball.rarity !== 'admin' &&
+const VS_ALLOWED_RARITIES = new Set(['common', 'uncommon', 'rare', 'super_rare', 'legend']);
+
+export function isBallAllowedInVs(ball) {
+  return Boolean(
+    ball &&
+      VS_ALLOWED_RARITIES.has(ball.rarity) &&
       !ball.excludeFromVs &&
-      !ball.adminOnly
+      !ball.adminOnly &&
+      !ball.isEventBall &&
+      !ball.isCrateBall &&
+      !ball.isFruitBall
+  );
+}
+
+export function getVsCatalogBallsByRarity(rarity) {
+  if (!rarity || !VS_ALLOWED_RARITIES.has(rarity)) return [];
+  return Object.values(BALL_CATALOG).filter(
+    (ball) => ball && ball.rarity === rarity && isBallAllowedInVs(ball)
   );
 }
 

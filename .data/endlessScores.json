@@ -9,6 +9,16 @@
     "updatedAtMs": 1797599920709,
     "existsInFirestore": true
   },
+  "2026-12-26_4397f32f0ccfbf8b5f1cac80": {
+    "id": "2026-12-26_4397f32f0ccfbf8b5f1cac80",
+    "weekId": "2026-12-26",
+    "visitorId": "4397f32f0ccfbf8b5f1cac80",
+    "username": "Hiroki-38579",
+    "bestWave": 55,
+    "boardScope": "public_endless",
+    "updatedAtMs": 1798237925633,
+    "existsInFirestore": true
+  },
   "2026-12-19_4397f32f0ccfbf8b5f1cac80": {
     "id": "2026-12-19_4397f32f0ccfbf8b5f1cac80",
     "weekId": "2026-12-19",
@@ -57,6 +67,16 @@
     "bestWave": 26,
     "boardScope": "public_endless",
     "updatedAtMs": 1796994450067,
+    "existsInFirestore": true
+  },
+  "2026-12-26_c998a707cfd3844b139c0097": {
+    "id": "2026-12-26_c998a707cfd3844b139c0097",
+    "weekId": "2026-12-26",
+    "visitorId": "c998a707cfd3844b139c0097",
+    "username": "ピカごり @ゆっけ",
+    "bestWave": 6,
+    "boardScope": "public_endless",
+    "updatedAtMs": 1798274700001,
     "existsInFirestore": true
   },
   "2026-12-19_c998a707cfd3844b139c0097": {

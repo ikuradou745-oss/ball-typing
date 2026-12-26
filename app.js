@@ -175,7 +175,9 @@ import {
 } from './lib/christmasEventHelpers.js';
 import {
   normalizeActivePresentBoost,
+  normalizeActiveLuckBoost,
   activatePresentBoostItem,
+  activateLuckBoostItem,
   tickActivePresentBoost,
   applyPresentBoostMultiplier,
   formatBoostRemainingTime,
@@ -640,6 +642,7 @@ function normalizeParsedProfile(raw) {
       boostInventory: normalizeBoostInventory({}),
       activeCoinBoost: null,
       activePresentBoost: null,
+      activeLuckBoost: null,
       presents: 0,
       crates: normalizeCrates(null),
       ownedItems: normalizeOwnedItems({}),
@@ -681,19 +684,11 @@ function normalizeParsedProfile(raw) {
   const partyInvitesEnabled = parsed.partyInvitesEnabled !== false;
   const tradeRequestsEnabled = parsed.tradeRequestsEnabled !== false;
   const screenScale = clampScreenScale(parsed.screenScale);
-  const christmasEndedKey = 'ball_typing_xmas_ended_classic_v1';
-  let bgTheme = normalizeBgTheme(parsed.bgTheme);
-  try {
-    if (!localStorage.getItem(christmasEndedKey)) {
-      bgTheme = 'classic';
-      localStorage.setItem(christmasEndedKey, '1');
-    }
-  } catch {
-    bgTheme = 'classic';
-  }
+  const bgTheme = DEFAULT_BG_THEME;
   const boostInventory = normalizeBoostInventory(parsed.boostInventory);
   const activeCoinBoost = normalizeActiveCoinBoost(parsed.activeCoinBoost);
   const activePresentBoost = normalizeActivePresentBoost(parsed.activePresentBoost);
+  const activeLuckBoost = normalizeActiveLuckBoost(parsed.activeLuckBoost);
   const presents = typeof parsed.presents === 'number' ? Math.max(0, Math.floor(parsed.presents)) : 0;
   const crates = normalizeCrates(parsed.crates);
   const ownedItems = normalizeOwnedItems(parsed.ownedItems);
@@ -784,6 +779,7 @@ function normalizeParsedProfile(raw) {
     boostInventory,
     activeCoinBoost,
     activePresentBoost,
+    activeLuckBoost,
     presents,
     crates,
     ownedItems,
@@ -1903,7 +1899,6 @@ const partyInvitesToggle = document.getElementById('party-invites-toggle');
 const tradeRequestsToggle = document.getElementById('trade-requests-toggle');
 const screenScaleSlider = document.getElementById('screen-scale-slider');
 const screenScaleBadge = document.getElementById('screen-scale-badge');
-const themeChristmasBtn = document.getElementById('theme-christmas-btn');
 const themeClassicBtn = document.getElementById('theme-classic-btn');
 
 const previewAvatarCanvas = document.getElementById('preview-avatar-canvas');
@@ -2925,19 +2920,22 @@ function renderShopScreen() {
     const inventory = normalizeBoostInventory(profile.boostInventory);
     shopBoostGrid.innerHTML = '';
     SHOP_BOOST_LIST.forEach((item) => {
+      const isLuckBoost = item.category === 'luck';
       const card = document.createElement('div');
-      card.className = `shop-item-card ${item.id === 'normal_coin_boost' ? 'shop-item-card-normal' : ''}`.trim();
+      card.className = `shop-item-card ${item.id === 'normal_coin_boost' ? 'shop-item-card-normal' : isLuckBoost ? 'shop-item-card-luck' : ''}`.trim();
       const ownedCount = inventory[item.id] || 0;
+      const iconChar = isLuckBoost ? '🍀' : '🪙';
+      const multBadgeText = isLuckBoost ? `ラック${item.multiplierLabel}` : `コイン${item.multiplierLabel}`;
 
       card.innerHTML = `
         <div class="shop-item-head">
           <div class="shop-item-title-group">
-            <span class="shop-item-icon" aria-hidden="true">🪙</span>
+            <span class="shop-item-icon" aria-hidden="true">${iconChar}</span>
             <div>
               <h2 class="shop-item-name">${item.name}</h2>
               <div class="shop-item-badges">
                 <span class="shop-item-badge">${item.durationLabel}</span>
-                <span class="shop-item-badge shop-item-badge-mult">コイン${item.multiplierLabel}</span>
+                <span class="shop-item-badge shop-item-badge-mult">${multBadgeText}</span>
               </div>
             </div>
           </div>
@@ -3028,7 +3026,9 @@ function openEquipItemDetailModal(entry) {
     if (entry.kind === 'item') {
       equipItemDetailActionBtn.classList.add(entry.isEquipped ? 'btn-gold' : 'btn-green');
     } else {
-      equipItemDetailActionBtn.classList.add(entry.category === 'present' ? 'btn-green' : 'btn-gold');
+      equipItemDetailActionBtn.classList.add(
+        entry.category === 'present' || entry.category === 'luck' ? 'btn-green' : 'btn-gold'
+      );
     }
   }
 
@@ -3056,7 +3056,11 @@ function refreshCrateOpenModalUI() {
     crateOpenHeroIcon.textContent = spec.icon;
   }
   if (crateOpenHeroDesc) {
-    crateOpenHeroDesc.textContent = spec.shortDesc || spec.description || '';
+    const activeLuck = normalizeActiveLuckBoost(profile.activeLuckBoost);
+    const luckNote = activeLuck
+      ? `\n🍀 発動中: ${activeLuck.name}（ラック×${activeLuck.multiplier} / 残り${activeLuck.remainingCrates}個）`
+      : '';
+    crateOpenHeroDesc.textContent = `${spec.shortDesc || spec.description || ''}${luckNote}`;
   }
   if (crateOpenOwnedPill) {
     crateOpenOwnedPill.textContent = `所持: ${owned}個`;
@@ -3147,9 +3151,12 @@ function handleEquipItemDetailAction() {
 
   if (entry.kind === 'boost') {
     const isPresent = entry.category === 'present';
+    const isLuck = entry.category === 'luck';
     const res = isPresent
       ? activatePresentBoostItem(profile, entry.id)
-      : activateBoostItem(profile, entry.id);
+      : isLuck
+        ? activateLuckBoostItem(profile, entry.id)
+        : activateBoostItem(profile, entry.id);
     if (!res.ok) {
       playErrorSound(profile.volume);
       triggerShake(equipItemDetailModal?.querySelector('.modal-dialog'));
@@ -3159,13 +3166,26 @@ function handleEquipItemDetailAction() {
     profile = {
       ...profile,
       boostInventory: res.boostInventory,
-      ...(isPresent ? { activePresentBoost: res.activePresentBoost } : { activeCoinBoost: res.activeCoinBoost }),
+      ...(isPresent
+        ? { activePresentBoost: res.activePresentBoost }
+        : isLuck
+          ? { activeLuckBoost: res.activeLuckBoost }
+          : { activeCoinBoost: res.activeCoinBoost }),
     };
     saveProfile(profile);
     playOpenSound(profile.volume);
     closeEquipItemDetailModal({ playSound: false });
     renderHud();
     renderEquipItemsPanel();
+    if (isLuck) {
+      const luckState = res.activeLuckBoost;
+      showEquipFeedback(
+        res.extended
+          ? `「${entry.name}」を重ねがけしました！（ラック×${luckState.multiplier} / 残り ${luckState.remainingCrates}個）`
+          : `「${entry.name}」を発動しました！（ラック×${luckState.multiplier} / 残り ${luckState.remainingCrates}個・低レアUP/高レアDOWN）`
+      );
+      return;
+    }
     const activeState = isPresent ? res.activePresentBoost : res.activeCoinBoost;
     const rewardTarget = isPresent ? 'プレゼント' : 'コイン';
     const multText = entry.badges?.[1]?.replace(rewardTarget, '') || '';
@@ -3200,6 +3220,7 @@ function renderEquipItemsPanel() {
   if (!equipItemsPanel || !equipBoostGrid) return;
   const activeCoin = normalizeActiveCoinBoost(profile.activeCoinBoost);
   const activePresent = normalizeActivePresentBoost(profile.activePresentBoost);
+  const activeLuck = normalizeActiveLuckBoost(profile.activeLuckBoost);
   if (equipActiveBoostBanner) {
     equipActiveBoostBanner.innerHTML = '';
     const rows = [];
@@ -3208,6 +3229,9 @@ function renderEquipItemsPanel() {
     }
     if (activePresent) {
       rows.push(`🎄 発動中(プレゼント): ${activePresent.name}（×${activePresent.multiplier} / 残り ${formatBoostRemainingTime(activePresent.remainingMs)}）`);
+    }
+    if (activeLuck) {
+      rows.push(`🍀 発動中(ラック): ${activeLuck.name}（×${activeLuck.multiplier} / 残り ${activeLuck.remainingCrates}個・低レアUP/高レアDOWN）`);
     }
     if (rows.length > 0) {
       equipActiveBoostBanner.classList.remove('hidden');
@@ -6416,6 +6440,7 @@ async function runBenchDjBallBuffs(team, activeFrontUnit, sessionId) {
 
 async function runFanbotDjTeamBoosts(team, sessionId) {
   if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+  if (!Array.isArray(team)) return;
   const djFanbots = team.filter((u) => u && !u.dead && getBaseBallId(u.ballId) === 'dj_fanbot_ball');
   for (const unit of djFanbots) {
     unit.fanbotTurnCounter = (Number(unit.fanbotTurnCounter) || 0) + 1;
@@ -7934,29 +7959,13 @@ async function resolveCombatRound(typingMultiplier) {
   if (!battleState) return;
   const sessionId = battleState.sessionId;
   battleState.isResolvingTurn = true;
+  let battleEndedOrLeft = false;
 
-  // 1. Player Front Non-Wall Ball Turn (ally front unit can still move/attack past a summoned wall or swallowed unit)
-  const playerFront = findFrontAttacker(battleState.playerTeam);
-  if (playerFront && battleState.enemyTeam.some((u) => !u.dead)) {
-    const actionMode = battleState.blizzardActionMode === 'charge' ? 'charge' : 'attack';
-    await executeUnitTurn(
-      playerFront,
-      battleState.playerTeam,
-      battleState.enemyTeam,
-      true,
-      typingMultiplier,
-      sessionId,
-      { actionMode }
-    );
-    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-    if (
-      shouldTriggerFrostDjDoubleAction(playerFront) &&
-      battleState.enemyTeam.some((u) => !u.dead)
-    ) {
-      playOpenSound(profile.volume);
-      showUnitImpactAndPopup(playerFront.uid, '🎧 2回連続行動!', 'battle-float-thunder', false);
-      await battleDelay(240);
-      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+  try {
+    // 1. Player Front Non-Wall Ball Turn (ally front unit can still move/attack past a summoned wall or swallowed unit)
+    const playerFront = findFrontAttacker(battleState.playerTeam);
+    if (playerFront && battleState.enemyTeam.some((u) => !u.dead)) {
+      const actionMode = battleState.blizzardActionMode === 'charge' ? 'charge' : 'attack';
       await executeUnitTurn(
         playerFront,
         battleState.playerTeam,
@@ -7966,83 +7975,125 @@ async function resolveCombatRound(typingMultiplier) {
         sessionId,
         { actionMode }
       );
-      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+        battleEndedOrLeft = true;
+        return;
+      }
+      if (
+        shouldTriggerFrostDjDoubleAction(playerFront) &&
+        battleState.enemyTeam.some((u) => !u.dead)
+      ) {
+        playOpenSound(profile.volume);
+        showUnitImpactAndPopup(playerFront.uid, '🎧 2回連続行動!', 'battle-float-thunder', false);
+        await battleDelay(240);
+        if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+          battleEndedOrLeft = true;
+          return;
+        }
+        await executeUnitTurn(
+          playerFront,
+          battleState.playerTeam,
+          battleState.enemyTeam,
+          true,
+          typingMultiplier,
+          sessionId,
+          { actionMode }
+        );
+        if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+          battleEndedOrLeft = true;
+          return;
+        }
+      }
+      await runBenchBandageHealing(battleState.playerTeam, playerFront, sessionId);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+        battleEndedOrLeft = true;
+        return;
+      }
+      await runBenchSantaSupport(battleState.playerTeam, battleState.enemyTeam, playerFront, sessionId);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+        battleEndedOrLeft = true;
+        return;
+      }
+      await runBenchElfCampSpawns(battleState.playerTeam, playerFront, sessionId);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+        battleEndedOrLeft = true;
+        return;
+      }
+      await runBenchDjBallBuffs(battleState.playerTeam, playerFront, sessionId);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+        battleEndedOrLeft = true;
+        return;
+      }
+      await runFanbotDjTeamBoosts(battleState.playerTeam, sessionId);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+        battleEndedOrLeft = true;
+        return;
+      }
     }
-    await runBenchBandageHealing(battleState.playerTeam, playerFront, sessionId);
-    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-    await runBenchSantaSupport(battleState.playerTeam, battleState.enemyTeam, playerFront, sessionId);
-    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-    await runBenchElfCampSpawns(battleState.playerTeam, playerFront, sessionId);
-    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-    await runBenchDjBallBuffs(battleState.playerTeam, playerFront, sessionId);
-    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-    await runFanbotDjTeamBoosts(battleState.playerTeam, sessionId);
-    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-  }
-  await processSoloEatenTeamTicks(battleState.playerTeam, battleState.enemyTeam, sessionId);
-  if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-
-  if (consumeIncomingParryTurnAfterAttack(battleState.enemyTeam).length > 0) {
-    renderBattleUnits();
-  }
-
-  if (battleState.enemyTeam.every((u) => u.dead)) {
-    if (battleState.isRaid) {
-      await flushRaidDamageBuffer({ force: true });
+    await processSoloEatenTeamTicks(battleState.playerTeam, battleState.enemyTeam, sessionId);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+      battleEndedOrLeft = true;
+      return;
     }
-    await battleDelay(480);
-    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-    if (battleState.isEndless) {
-      await advanceSoloEndlessWave(sessionId);
-    } else {
-      openBattleResultModal(true);
+
+    if (consumeIncomingParryTurnAfterAttack(battleState.enemyTeam).length > 0) {
+      renderBattleUnits();
     }
-    return;
-  }
 
-  if (battleState.playerTeam.every((u) => u.dead || u.isWall)) {
-    await battleDelay(480);
-    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-    openBattleResultModal(false);
-    return;
-  }
-
-  // 2. Enemy Front Non-Wall Ball Turn
-  battleState.turn = 'enemy';
-  renderBattleHudStrip();
-  saveActiveBattleSnapshot();
-  await battleDelay(360);
-  if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-
-  const activeEnemy = findFrontAttacker(battleState.enemyTeam);
-  if ((Number(battleState.blackOreTimeStopTurns) || 0) > 0) {
-    battleState.blackOreTimeStopTurns = Math.max(0, Number(battleState.blackOreTimeStopTurns) - 1);
-    playOpenSound(profile.volume);
-    if (activeEnemy) {
-      showUnitImpactAndPopup(activeEnemy.uid, '⏸ 時止め! 行動不能', 'battle-float-thunder', false);
+    if (battleState.enemyTeam.every((u) => u.dead)) {
+      if (battleState.isRaid) {
+        await flushRaidDamageBuffer({ force: true });
+      }
+      await battleDelay(480);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+        battleEndedOrLeft = true;
+        return;
+      }
+      if (battleState.isEndless) {
+        await advanceSoloEndlessWave(sessionId);
+      } else {
+        battleEndedOrLeft = true;
+        openBattleResultModal(true);
+      }
+      return;
     }
+
+    if (battleState.playerTeam.every((u) => u.dead || u.isWall)) {
+      await battleDelay(480);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+        battleEndedOrLeft = true;
+        return;
+      }
+      battleEndedOrLeft = true;
+      openBattleResultModal(false);
+      return;
+    }
+
+    // 2. Enemy Front Non-Wall Ball Turn
+    battleState.turn = 'enemy';
     renderBattleHudStrip();
-    renderBattleUnits();
-    await battleDelay(520);
-    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-  } else if (activeEnemy && battleState.playerTeam.some((u) => !u.dead)) {
-    await executeUnitTurn(
-      activeEnemy,
-      battleState.enemyTeam,
-      battleState.playerTeam,
-      false,
-      1,
-      sessionId
-    );
-    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-    if (
-      shouldTriggerFrostDjDoubleAction(activeEnemy) &&
-      battleState.playerTeam.some((u) => !u.dead)
-    ) {
+    saveActiveBattleSnapshot();
+    await battleDelay(360);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+      battleEndedOrLeft = true;
+      return;
+    }
+
+    const activeEnemy = findFrontAttacker(battleState.enemyTeam);
+    if ((Number(battleState.blackOreTimeStopTurns) || 0) > 0) {
+      battleState.blackOreTimeStopTurns = Math.max(0, Number(battleState.blackOreTimeStopTurns) - 1);
       playOpenSound(profile.volume);
-      showUnitImpactAndPopup(activeEnemy.uid, '🎧 2回連続行動!', 'battle-float-thunder', false);
-      await battleDelay(240);
-      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+      if (activeEnemy) {
+        showUnitImpactAndPopup(activeEnemy.uid, '⏸ 時止め! 行動不能', 'battle-float-thunder', false);
+      }
+      renderBattleHudStrip();
+      renderBattleUnits();
+      await battleDelay(520);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+        battleEndedOrLeft = true;
+        return;
+      }
+    } else if (activeEnemy && battleState.playerTeam.some((u) => !u.dead)) {
       await executeUnitTurn(
         activeEnemy,
         battleState.enemyTeam,
@@ -8051,88 +8102,184 @@ async function resolveCombatRound(typingMultiplier) {
         1,
         sessionId
       );
-      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+        battleEndedOrLeft = true;
+        return;
+      }
+      if (
+        shouldTriggerFrostDjDoubleAction(activeEnemy) &&
+        battleState.playerTeam.some((u) => !u.dead)
+      ) {
+        playOpenSound(profile.volume);
+        showUnitImpactAndPopup(activeEnemy.uid, '🎧 2回連続行動!', 'battle-float-thunder', false);
+        await battleDelay(240);
+        if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+          battleEndedOrLeft = true;
+          return;
+        }
+        await executeUnitTurn(
+          activeEnemy,
+          battleState.enemyTeam,
+          battleState.playerTeam,
+          false,
+          1,
+          sessionId
+        );
+        if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+          battleEndedOrLeft = true;
+          return;
+        }
+      }
+      await runBenchBandageHealing(battleState.enemyTeam, activeEnemy, sessionId);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+        battleEndedOrLeft = true;
+        return;
+      }
+      await runBenchSantaSupport(battleState.enemyTeam, battleState.playerTeam, activeEnemy, sessionId);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+        battleEndedOrLeft = true;
+        return;
+      }
+      await runBenchElfCampSpawns(battleState.enemyTeam, activeEnemy, sessionId);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+        battleEndedOrLeft = true;
+        return;
+      }
+      await runBenchDjBallBuffs(battleState.enemyTeam, activeEnemy, sessionId);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+        battleEndedOrLeft = true;
+        return;
+      }
+      await runFanbotDjTeamBoosts(battleState.enemyTeam, sessionId);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+        battleEndedOrLeft = true;
+        return;
+      }
     }
-    await runBenchBandageHealing(battleState.enemyTeam, activeEnemy, sessionId);
-    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-    await runBenchSantaSupport(battleState.enemyTeam, battleState.playerTeam, activeEnemy, sessionId);
-    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-    await runBenchElfCampSpawns(battleState.enemyTeam, activeEnemy, sessionId);
-    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-    await runBenchDjBallBuffs(battleState.enemyTeam, activeEnemy, sessionId);
-    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-    await runFanbotDjTeamBoosts(battleState.enemyTeam, sessionId);
-    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-  }
-  await processSoloEatenTeamTicks(battleState.enemyTeam, battleState.playerTeam, sessionId);
-  if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-
-  if (consumeIncomingParryTurnAfterAttack(battleState.playerTeam).length > 0) {
-    renderBattleUnits();
-  }
-
-  if (battleState.enemyTeam.every((u) => u.dead)) {
-    if (battleState.isRaid) {
-      await flushRaidDamageBuffer({ force: true });
+    await processSoloEatenTeamTicks(battleState.enemyTeam, battleState.playerTeam, sessionId);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+      battleEndedOrLeft = true;
+      return;
     }
-    await battleDelay(480);
-    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-    if (battleState.isEndless) {
-      await advanceSoloEndlessWave(sessionId);
-    } else {
-      openBattleResultModal(true);
+
+    if (consumeIncomingParryTurnAfterAttack(battleState.playerTeam).length > 0) {
+      renderBattleUnits();
     }
-    return;
+
+    if (battleState.enemyTeam.every((u) => u.dead)) {
+      if (battleState.isRaid) {
+        await flushRaidDamageBuffer({ force: true });
+      }
+      await battleDelay(480);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+        battleEndedOrLeft = true;
+        return;
+      }
+      if (battleState.isEndless) {
+        await advanceSoloEndlessWave(sessionId);
+      } else {
+        battleEndedOrLeft = true;
+        openBattleResultModal(true);
+      }
+      return;
+    }
+
+    if (battleState.playerTeam.every((u) => u.dead || u.isWall)) {
+      await battleDelay(480);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+        battleEndedOrLeft = true;
+        return;
+      }
+      battleEndedOrLeft = true;
+      openBattleResultModal(false);
+      return;
+    }
+
+    // 3. Advance to Next Word & Player Turn
+    await battleDelay(260);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+      battleEndedOrLeft = true;
+      return;
+    }
+  } catch (err) {
+    console.error('[resolveCombatRound] recovered from unexpected error:', err);
+  } finally {
+    if (
+      !battleEndedOrLeft &&
+      battleState &&
+      battleState.sessionId === sessionId &&
+      currentScreen === 'battle' &&
+      battleState.turn !== 'finished'
+    ) {
+      battleState.turn = 'player';
+      const prevRomaji = battleState.currentWord ? battleState.currentWord.romaji : '';
+      battleState.currentWord = pickNextWord(prevRomaji);
+      battleState.typedIndex = 0;
+      Object.assign(battleState, prepareNextTypingWord(battleState));
+      battleState.isResolvingTurn = false;
+      renderBattleHudStrip();
+      renderBattleUnits();
+      renderBattleTyping();
+      saveActiveBattleSnapshot();
+    } else if (battleState && battleState.sessionId === sessionId) {
+      battleState.isResolvingTurn = false;
+    }
   }
-
-  if (battleState.playerTeam.every((u) => u.dead || u.isWall)) {
-    await battleDelay(480);
-    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-    openBattleResultModal(false);
-    return;
-  }
-
-  // 3. Advance to Next Word & Player Turn
-  await battleDelay(260);
-  if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-
-  battleState.turn = 'player';
-  battleState.currentWord = pickNextWord(battleState.currentWord.romaji);
-  battleState.typedIndex = 0;
-  Object.assign(battleState, prepareNextTypingWord(battleState));
-  battleState.isResolvingTurn = false;
-  renderBattleTyping();
-  saveActiveBattleSnapshot();
 }
 
 async function resolveOneShotMistakeDefeat(unit, sessionId) {
   if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
   battleState.isResolvingTurn = true;
-  playKnockoutSound(profile.volume);
-  await handleUnitDefeat(unit, battleState.enemyTeam, battleState.playerTeam, sessionId);
-  if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-
-  if (battleState.enemyTeam.every((u) => u.dead)) {
-    await battleDelay(420);
-    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-    if (battleState.isEndless) {
-      await advanceSoloEndlessWave(sessionId);
-    } else {
-      openBattleResultModal(true);
+  let battleEndedOrLeft = false;
+  try {
+    playKnockoutSound(profile.volume);
+    await handleUnitDefeat(unit, battleState.enemyTeam, battleState.playerTeam, sessionId);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+      battleEndedOrLeft = true;
+      return;
     }
-    return;
-  }
 
-  if (battleState.playerTeam.every((u) => u.dead || u.isWall)) {
-    await battleDelay(420);
-    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-    openBattleResultModal(false);
-    return;
-  }
+    if (battleState.enemyTeam.every((u) => u.dead)) {
+      await battleDelay(420);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+        battleEndedOrLeft = true;
+        return;
+      }
+      if (battleState.isEndless) {
+        await advanceSoloEndlessWave(sessionId);
+      } else {
+        battleEndedOrLeft = true;
+        openBattleResultModal(true);
+      }
+      return;
+    }
 
-  battleState.isResolvingTurn = false;
-  renderBattleUnits();
-  saveActiveBattleSnapshot();
+    if (battleState.playerTeam.every((u) => u.dead || u.isWall)) {
+      await battleDelay(420);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
+        battleEndedOrLeft = true;
+        return;
+      }
+      battleEndedOrLeft = true;
+      openBattleResultModal(false);
+      return;
+    }
+  } catch (err) {
+    console.error('[resolveOneShotMistakeDefeat] recovered from unexpected error:', err);
+  } finally {
+    if (
+      !battleEndedOrLeft &&
+      battleState &&
+      battleState.sessionId === sessionId &&
+      currentScreen === 'battle'
+    ) {
+      battleState.isResolvingTurn = false;
+      renderBattleUnits();
+      saveActiveBattleSnapshot();
+    } else if (battleState && battleState.sessionId === sessionId) {
+      battleState.isResolvingTurn = false;
+    }
+  }
 }
 
 function hydratePartyUnitSvg(unit) {
@@ -9957,7 +10104,10 @@ function handleTypingChar(rawChar) {
 
       renderBattleTyping();
       saveActiveBattleSnapshot();
-      resolveCombatRound(completed.multiplier);
+      resolveCombatRound(completed.multiplier).catch((err) => {
+        console.error('[resolveCombatRound] unhandled:', err);
+        if (battleState) battleState.isResolvingTurn = false;
+      });
     } else {
       if (!clockTriggered) {
         playClickSound(profile.volume);
@@ -10009,7 +10159,10 @@ function handleTypingChar(rawChar) {
         true
       );
       if (oneShotPenalty.died) {
-        resolveOneShotMistakeDefeat(frontPlayer, battleState.sessionId);
+        resolveOneShotMistakeDefeat(frontPlayer, battleState.sessionId).catch((err) => {
+          console.error('[resolveOneShotMistakeDefeat] unhandled:', err);
+          if (battleState) battleState.isResolvingTurn = false;
+        });
         return;
       }
     }
@@ -12486,12 +12639,9 @@ function renderSettingsControlsUI() {
   if (screenScaleSlider) {
     screenScaleSlider.value = String(draftScreenScale);
   }
-  const normalizedTheme = normalizeBgTheme(draftBgTheme);
-  if (themeChristmasBtn) {
-    themeChristmasBtn.classList.toggle('is-selected', normalizedTheme === 'christmas');
-  }
   if (themeClassicBtn) {
-    themeClassicBtn.classList.toggle('is-selected', normalizedTheme === 'classic');
+    themeClassicBtn.classList.add('is-selected');
+    themeClassicBtn.setAttribute('aria-pressed', 'true');
   }
 }
 
@@ -13676,15 +13826,14 @@ if (screenScaleSlider) {
   });
 }
 
-[themeChristmasBtn, themeClassicBtn].forEach((btn) => {
-  if (!btn) return;
-  btn.addEventListener('click', () => {
-    draftBgTheme = normalizeBgTheme(btn.dataset.bgTheme);
+if (themeClassicBtn) {
+  themeClassicBtn.addEventListener('click', () => {
+    draftBgTheme = normalizeBgTheme('classic');
     playClickSound(draftVolume);
     renderSettingsControlsUI();
     applyBgTheme(draftBgTheme);
   });
-});
+}
 
 function applyRestoredProfile(restored) {
   profile = restored;
