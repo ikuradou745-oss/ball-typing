@@ -255,3 +255,45 @@ test('sanitizeOperatorClonedBalls removes cloned balls only for non-operators an
   assert.equal(fallback.profile.ballCounts.sponge_ball, 1);
 });
 
+test('activateBoostItem and activateLuckBoostItem support 10x and 100x bulk activation', () => {
+  const shortLuck = activateLuckBoostItem(
+    { boostInventory: { mini_luck_boost: 5 }, activeLuckBoost: null },
+    'mini_luck_boost',
+    10
+  );
+  assert.equal(shortLuck.ok, false);
+
+  const luck10 = activateLuckBoostItem(
+    { boostInventory: { mini_luck_boost: 120 }, activeLuckBoost: null },
+    'mini_luck_boost',
+    10
+  );
+  assert.equal(luck10.ok, true);
+  assert.equal(luck10.usedCount, 10);
+  assert.equal(luck10.boostInventory.mini_luck_boost, 110);
+  assert.equal(luck10.activeLuckBoost.remainingCrates, 100);
+  assert.equal(luck10.activeLuckBoost.stacks, 10);
+
+  const luck100 = activateLuckBoostItem(
+    { boostInventory: luck10.boostInventory, activeLuckBoost: luck10.activeLuckBoost },
+    'mini_luck_boost',
+    100
+  );
+  assert.equal(luck100.ok, true);
+  assert.equal(luck100.usedCount, 100);
+  assert.equal(luck100.boostInventory.mini_luck_boost, 10);
+  assert.equal(luck100.activeLuckBoost.remainingCrates, 1100);
+  assert.equal(luck100.activeLuckBoost.multiplier, 10);
+
+  const coin10 = activateBoostItem(
+    { boostInventory: { mini_coin_boost: 15 }, activeCoinBoost: null },
+    'mini_coin_boost',
+    10
+  );
+  assert.equal(coin10.ok, true);
+  assert.equal(coin10.usedCount, 10);
+  assert.equal(coin10.boostInventory.mini_coin_boost, 5);
+  assert.equal(coin10.activeCoinBoost.remainingMs, SHOP_BOOST_ITEMS.mini_coin_boost.durationMs * 10);
+});
+
+

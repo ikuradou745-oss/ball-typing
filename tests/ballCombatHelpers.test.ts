@@ -17,6 +17,14 @@ import {
   shouldTriggerTitanEat,
   shouldTriggerYellowLaserStun,
   tickEatenUnitsInTeam,
+  applyTitanMedicDeathMedkitShare,
+  computeMedicHealAmount,
+  computeTitanMedicHealAmount,
+  computeUpgradedTitanSpongeReviveHp,
+  getUpgradedTitanRubberAtkMult,
+  rollUpgradedTitanPlasticForm,
+  tryUseMedicHeal,
+  tryUseTitanMedicBenchHeal,
 } from '../lib/ballCombatHelpers.js';
 
 test('computeScaledStatsForLevel increases HP by 1.85% per level and ATK by 40% every 10 levels', () => {
@@ -249,4 +257,90 @@ test('frost_ball adds +0.25 chill per hit, freezes for 2 turns at 1, and blocks 
   assert.equal(afterThaw.applied, true);
   assert.equal(target.chillGauge, 0.25);
 });
+
+test('medic_ball heals bench every 4 turns and front every 3 turns with 4 bandages max', () => {
+  assert.equal(computeMedicHealAmount(1.2, 32), 2.88);
+  const medic = {
+    uid: 'm1',
+    ballId: 'medic_ball',
+    atk: 1.2,
+    hp: 20,
+    maxHp: 32,
+    medicBandages: 4,
+    turnCounter: 3,
+    benchTurnCounter: 4,
+    dead: false,
+  };
+  const ally = { uid: 'a1', hp: 10, maxHp: 32, dead: false };
+
+  const benchRes = tryUseMedicHeal(medic, ally, { isFront: false });
+  assert.equal(benchRes.triggered, true);
+  assert.equal(benchRes.healed, 2.88);
+  assert.equal(medic.medicBandages, 3);
+
+  const frontRes = tryUseMedicHeal(medic, medic, { isFront: true });
+  assert.equal(frontRes.triggered, true);
+  assert.equal(frontRes.healed, 2.88);
+  assert.equal(medic.medicBandages, 2);
+
+  medic.medicBandages = 0;
+  assert.equal(tryUseMedicHeal(medic, ally, { isFront: false }).triggered, false);
+});
+
+test('4 upgraded titan mythic balls perform their exact abilities', () => {
+  // 1. Upgraded Titan Sponge: revives with 75% max HP
+  assert.equal(computeUpgradedTitanSpongeReviveHp(45), 33.75);
+
+  // 2. Upgraded Titan Rubber: 4T -> 1.5x, <=50% HP -> 1.25x, stacked -> 1.875x
+  assert.equal(
+    getUpgradedTitanRubberAtkMult({ ballId: 'upgraded_titan_rubber_ball', turnCounter: 4, hp: 40, maxHp: 40 }).mult,
+    1.5
+  );
+  assert.equal(
+    getUpgradedTitanRubberAtkMult({ ballId: 'upgraded_titan_rubber_ball', turnCounter: 1, hp: 20, maxHp: 40 }).mult,
+    1.25
+  );
+  assert.equal(
+    getUpgradedTitanRubberAtkMult({ ballId: 'upgraded_titan_rubber_ball', turnCounter: 4, hp: 20, maxHp: 40 }).mult,
+    1.875
+  );
+
+  // 3. Upgraded Titan Plastic: transforms every 5 turns; box reduces incoming damage by 75%
+  const plastic = { ballId: 'upgraded_titan_plastic_ball', turnCounter: 5, hp: 46.5, maxHp: 46.5, plasticBoxTurns: 1 };
+  assert.equal(rollUpgradedTitanPlasticForm({ ...plastic, turnCounter: 4 }), null);
+  assert.equal(rollUpgradedTitanPlasticForm(plastic, () => 0.1)?.form, 'bottle');
+  assert.equal(rollUpgradedTitanPlasticForm(plastic, () => 0.5)?.form, 'bat');
+  assert.equal(rollUpgradedTitanPlasticForm(plastic, () => 0.9)?.form, 'box');
+  const boxHit = applyDamageWithShield(plastic, 20);
+  assert.equal(boxHit.hpDamage, 5);
+  assert.equal(plastic.hp, 41.5);
+
+  // 4. Upgraded Titan Medic: bench 5T heal using 1 medkit + death shares remaining kits (+7.5% each)
+  assert.equal(computeTitanMedicHealAmount(2.2, 45), 24.75);
+  const tMedic = {
+    uid: 'tm1',
+    ballId: 'upgraded_titan_medic_ball',
+    atk: 2.2,
+    hp: 45,
+    maxHp: 45,
+    medkitCount: 3,
+    benchTurnCounter: 5,
+    dead: false,
+  };
+  const frontAlly = { uid: 'f1', hp: 10, maxHp: 45, dead: false };
+  const healRes = tryUseTitanMedicBenchHeal(tMedic, frontAlly);
+  assert.equal(healRes.triggered, true);
+  assert.equal(healRes.healed, 24.75);
+  assert.equal(tMedic.medkitCount, 2);
+
+  const shareAlly = { uid: 's1', hp: 100, maxHp: 100, dead: false, isWall: false };
+  const shareRes = applyTitanMedicDeathMedkitShare(tMedic, [tMedic, shareAlly]);
+  assert.equal(shareRes.triggered, true);
+  assert.equal(shareRes.kitsShared, 2);
+  assert.equal(shareRes.bonusPct, 0.15);
+  assert.equal(shareAlly.maxHp, 115);
+  assert.equal(shareAlly.hp, 115);
+  assert.equal(tMedic.medkitCount, 0);
+});
+
 

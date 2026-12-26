@@ -1,81 +1,83 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CHAPTER_1_SCENES,
-  STORY_CHAPTERS,
-  getStoryArchiveEntries,
-  getStoryChapterById,
-  getStoryScenesForChapter,
-  hasWatchedStoryChapter,
-  markStoryChapterWatched,
-  normalizeWatchedStoryChapters,
+  GRASSLAND_COINS_PER_STAGE,
+  GRASSLAND_TOTAL_STAGES,
+  STORY_GRASSLAND_STAGES,
+  canPlayStoryStage,
+  expandStoryStageEnemies,
+  getStoryStageRewardCoins,
+  getStoryStageSpec,
+  getStoryStageStatus,
+  markStoryStageCleared,
+  normalizeClearedStoryStages,
   resolveStoryChapterClickAction,
 } from '../lib/storyHelpers.js';
 
-test('STORY_CHAPTERS exposes Chapters 1-4 with Chapter 1 available and Chapters 2-4 coming soon', () => {
-  assert.equal(STORY_CHAPTERS.length, 4);
-  assert.deepEqual(
-    STORY_CHAPTERS.map((c) => [c.id, c.status]),
-    [
-      ['chapter_1', 'available'],
-      ['chapter_2', 'coming_soon'],
-      ['chapter_3', 'coming_soon'],
-      ['chapter_4', 'coming_soon'],
-    ]
-  );
-  assert.equal(getStoryChapterById('chapter_1')?.title, 'チャプター1');
-  assert.equal(getStoryChapterById('unknown'), null);
+test('Grassland Map exposes 15 stages with stages 1-5 playable and 6-15 coming soon', () => {
+  assert.equal(GRASSLAND_TOTAL_STAGES, 15);
+  assert.equal(GRASSLAND_COINS_PER_STAGE, 1000);
+  assert.equal(STORY_GRASSLAND_STAGES.length, 15);
+
+  for (let i = 1; i <= 5; i += 1) {
+    const spec = getStoryStageSpec(i);
+    assert.ok(spec);
+    assert.equal(spec.available, true);
+    assert.equal(spec.rewardCoins, i * 1000);
+    assert.equal(getStoryStageRewardCoins(i), i * 1000);
+  }
+  assert.equal(getStoryStageSpec(5)?.isMiniBoss, true);
+
+  for (let i = 6; i <= 15; i += 1) {
+    const spec = getStoryStageSpec(i);
+    assert.ok(spec);
+    assert.equal(spec.available, false);
+    assert.equal(spec.rewardCoins, i * 1000);
+  }
+
+  assert.equal(resolveStoryChapterClickAction('chapter_1', []).action, 'open_map');
 });
 
-test('CHAPTER_1_SCENES progresses from peaceful town and playing to enemy invasion, Sponge Ball battle, and preparation ending', () => {
-  const scenes = getStoryScenesForChapter('chapter_1');
-  assert.equal(scenes.length, CHAPTER_1_SCENES.length);
-  assert.deepEqual(
-    scenes.map((s) => s.phase),
-    ['peace_town', 'playing_together', 'enemy_invasion', 'sponge_battle', 'to_be_continued']
-  );
-  assert.ok(scenes[0].cast.includes('sponge_ball'));
-  assert.ok(scenes[2].cast.includes('rival_ball'));
-  assert.ok(scenes[3].cast.includes('sponge_ball'));
-  assert.ok(scenes[3].cast.includes('rival_ball'));
-  assert.equal(scenes[4].durationMs, 0);
-  assert.deepEqual(getStoryScenesForChapter('chapter_2'), []);
+test('Grassland stages 1-5 expand to the exact requested enemies and levels', () => {
+  const s1 = expandStoryStageEnemies(1);
+  assert.equal(s1.length, 4);
+  assert.ok(s1.every((e) => e.ballId === 'sponge_ball' && e.level === 1));
+
+  const s2 = expandStoryStageEnemies(2);
+  assert.equal(s2.length, 8);
+  assert.ok(s2.every((e) => e.ballId === 'sponge_ball' && e.level === 1));
+
+  const s3 = expandStoryStageEnemies(3);
+  assert.equal(s3.length, 4);
+  assert.ok(s3.every((e) => e.ballId === 'sponge_ball' && e.level === 25));
+
+  const s4 = expandStoryStageEnemies(4);
+  assert.equal(s4.length, 6);
+  assert.ok(s4.every((e) => e.ballId === 'sponge_ball' && e.level === 25));
+
+  const s5 = expandStoryStageEnemies(5);
+  assert.equal(s5.length, 2);
+  assert.ok(s5.every((e) => e.ballId === 'titan_sponge_ball' && e.level === 15));
+
+  assert.deepEqual(expandStoryStageEnemies(6), []);
 });
 
-test('watched chapter state normalizes cleanly and drives first-click play vs repeat-click preparation prompt', () => {
-  assert.deepEqual(normalizeWatchedStoryChapters(null), []);
-  assert.deepEqual(
-    normalizeWatchedStoryChapters(['chapter_1', 'chapter_1', 'invalid_id', 'chapter_2']),
-    ['chapter_1', 'chapter_2']
-  );
+test('Story stages unlock sequentially and cannot be replayed after clearing', () => {
+  assert.deepEqual(normalizeClearedStoryStages([3, 1, 1, 99, 'bad', 0]), [1, 3]);
 
-  // First click plays story automatically
-  const firstAction = resolveStoryChapterClickAction('chapter_1', []);
-  assert.equal(firstAction.action, 'play_story');
-  assert.equal(firstAction.isFirstWatch, true);
+  assert.equal(getStoryStageStatus(1, []), 'available');
+  assert.equal(getStoryStageStatus(2, []), 'locked');
+  assert.equal(getStoryStageStatus(6, []), 'coming_soon');
+  assert.equal(canPlayStoryStage(1, []), true);
+  assert.equal(canPlayStoryStage(2, []), false);
 
-  // Mark watched
-  const updated = markStoryChapterWatched([], 'chapter_1');
-  assert.equal(hasWatchedStoryChapter(updated, 'chapter_1'), true);
-  assert.deepEqual(markStoryChapterWatched(updated, 'chapter_1'), ['chapter_1']);
+  const after1 = markStoryStageCleared([], 1);
+  assert.deepEqual(after1, [1]);
+  assert.equal(getStoryStageStatus(1, after1), 'cleared');
+  assert.equal(canPlayStoryStage(1, after1), false);
+  assert.equal(getStoryStageStatus(2, after1), 'available');
+  assert.equal(canPlayStoryStage(2, after1), true);
 
-  // Second click shows preparing screen
-  const repeatAction = resolveStoryChapterClickAction('chapter_1', updated);
-  assert.equal(repeatAction.action, 'show_preparing');
-  assert.equal(repeatAction.isFirstWatch, false);
-
-  // Chapters 2-4 return coming_soon
-  assert.equal(resolveStoryChapterClickAction('chapter_2', updated).action, 'coming_soon');
-});
-
-test('getStoryArchiveEntries returns watchable state for Chapter 1 and coming-soon for Chapters 2-4', () => {
-  const beforeEntries = getStoryArchiveEntries([]);
-  assert.equal(beforeEntries[0].canWatchNow, true);
-  assert.equal(beforeEntries[0].watched, false);
-  assert.equal(beforeEntries[1].canWatchNow, false);
-
-  const afterEntries = getStoryArchiveEntries(['chapter_1']);
-  assert.equal(afterEntries[0].canWatchNow, true);
-  assert.equal(afterEntries[0].watched, true);
-  assert.equal(afterEntries[2].canWatchNow, false);
+  // Clearing coming_soon stage is ignored
+  assert.deepEqual(markStoryStageCleared(after1, 6), [1]);
 });

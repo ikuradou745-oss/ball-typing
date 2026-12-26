@@ -533,12 +533,40 @@ test('legend rarity registers iron_ball, yellow_laser_ball, and frost_ball with 
     'frost_ball',
     'glitch_ball',
     'iron_ball',
+    'medic_ball',
     'present_elf_ball',
     'purple_laser_ball',
     'santa_ball',
     'titan_sponge_ball',
     'yellow_laser_ball',
   ]);
+});
+
+test('medic_ball and 4 upgraded titan mythic balls have exact stats, SVGs, and VS flags', () => {
+  const medic = BALL_CATALOG.medic_ball;
+  assert.ok(medic);
+  assert.equal(medic.rarity, 'legend');
+  assert.equal(medic.hp, 32);
+  assert.equal(medic.atk, 1.2);
+  assert.equal(Boolean(medic.excludeFromVs), false);
+  assert.ok(medic.svg.includes('<svg'));
+
+  const expectedMythics = [
+    ['upgraded_titan_sponge_ball', 45, 3],
+    ['upgraded_titan_rubber_ball', 40, 4],
+    ['upgraded_titan_plastic_ball', 46.5, 2.8],
+    ['upgraded_titan_medic_ball', 45, 2.2],
+  ] as const;
+
+  for (const [id, hp, atk] of expectedMythics) {
+    const ball = BALL_CATALOG[id];
+    assert.ok(ball, `missing ${id}`);
+    assert.equal(ball.rarity, 'mythic');
+    assert.equal(ball.hp, hp);
+    assert.equal(ball.atk, atk);
+    assert.equal(Boolean(ball.excludeFromVs), false);
+    assert.ok(ball.svg.includes('<svg'));
+  }
 });
 
 test('clone variant helpers separate cloned balls from original catalog entries', () => {

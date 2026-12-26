@@ -3,12 +3,16 @@ import assert from 'node:assert/strict';
 import { BALL_CATALOG, FLOWER_UNIT_SVG, WOOD_WALL_SVG, isBallAllowedInVs } from '../assets/ballImages.js';
 import {
   LEGEND_EVERY_MATCH_OWNED_THRESHOLD,
+  MYTHIC_GUARANTEED_WINS,
+  MYTHIC_REQUIRED_LEGEND_COUNT,
+  MYTHIC_VS_DROP_CHANCE,
   advancePityOnBattleWin,
   deserializeBattleState,
   getGuaranteedPityRarity,
   getNextBallGuideSummary,
   getRequiredWinsForRarity,
   pickVsEnemyBallForUnit,
+  rollVsMythicEnemy,
   serializeBattleState,
 } from '../lib/ballProgressHelpers.js';
 
@@ -496,4 +500,42 @@ test('isBallAllowedInVs blocks event, crate, fruit, godly, admin, and excludeFro
   assert.equal(isBallAllowedInVs({ id: 'sample_godly', rarity: 'godly' }), false);
   assert.equal(isBallAllowedInVs({ id: 'sample_admin', rarity: 'admin' }), false);
 });
+
+test('VS Mythic requires 20 Legends, uses 0.05% chance or 500-win pity, never spawns every match, and resets on win', () => {
+  assert.equal(MYTHIC_REQUIRED_LEGEND_COUNT, 20);
+  assert.equal(MYTHIC_GUARANTEED_WINS, 500);
+  assert.equal(MYTHIC_VS_DROP_CHANCE, 0.0005);
+
+  const under20 = {
+    ownedBalls: ['iron_ball'],
+    ballCounts: { iron_ball: 19 },
+    pityWins: { mythic: 500 },
+  };
+  assert.equal(rollVsMythicEnemy(under20, BALL_CATALOG, { rng: () => 0 }).triggered, false);
+
+  const at20NoLuck = {
+    ownedBalls: ['iron_ball', 'upgraded_titan_sponge_ball'],
+    ballCounts: { iron_ball: 20, upgraded_titan_sponge_ball: 50 },
+    pityWins: { mythic: 0 },
+  };
+  // Even owning 50 mythics does NOT force mythic spawn every match
+  assert.equal(rollVsMythicEnemy(at20NoLuck, BALL_CATALOG, { rng: () => 0.5 }).triggered, false);
+  assert.equal(rollVsMythicEnemy(at20NoLuck, BALL_CATALOG, { rng: () => 0.0004 }).triggered, true);
+
+  const atPity = {
+    ...at20NoLuck,
+    pityWins: { mythic: 500 },
+  };
+  const pityRes = rollVsMythicEnemy(atPity, BALL_CATALOG, { rng: () => 0.99 });
+  assert.equal(pityRes.triggered, true);
+  assert.equal(pityRes.guaranteed, true);
+  assert.equal(pityRes.ball.rarity, 'mythic');
+
+  const incremented = advancePityOnBattleWin(at20NoLuck, [BALL_CATALOG.sponge_ball], BALL_CATALOG);
+  assert.equal(incremented.mythic, 1);
+
+  const reset = advancePityOnBattleWin(atPity, [BALL_CATALOG.upgraded_titan_sponge_ball], BALL_CATALOG);
+  assert.equal(reset.mythic, 0);
+});
+
 

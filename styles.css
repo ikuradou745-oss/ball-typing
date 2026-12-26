@@ -6931,13 +6931,28 @@ body {
   gap: 2px;
 }
 
-.boost-coin-row:not(.hidden) + .boost-present-row {
+.boost-coin-row:not(.hidden) + .boost-present-row,
+.boost-timer-row:not(.hidden) + .boost-luck-row {
   border-top: 2px dashed rgba(15, 23, 42, 0.24);
   padding-top: 6px;
 }
 
 .boost-present-mult {
   color: #15803d;
+}
+
+.boost-luck-mult {
+  color: #047857;
+  background-color: #ecfdf5;
+}
+
+.boost-luck-count {
+  font-size: 16px;
+}
+
+.boost-luck-state {
+  background-color: #059669;
+  color: #ffffff;
 }
 
 .app-shell.has-button-keyboard-battle .boost-timer-widget {
@@ -11393,6 +11408,142 @@ body {
   background-color: #fffdf7;
 }
 
+.story-map-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(900px, 94vw);
+  padding: 20px;
+  background: linear-gradient(180deg, #bbf7d0 0%, #86efac 48%, #4ade80 100%);
+  border: 4px solid #14532d;
+  box-shadow: 0 8px 0 #14532d;
+}
+
+.story-map-board {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(255, 255, 255, 0.35), transparent 36%),
+    radial-gradient(circle at 80% 75%, rgba(22, 163, 74, 0.28), transparent 42%),
+    linear-gradient(160deg, #dcfce7 0%, #86efac 60%, #4ade80 100%);
+  border: 3px solid #166534;
+}
+
+.story-stage-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 118px;
+  padding: 10px 8px;
+  border: 3px solid #0f172a;
+  border-radius: 14px;
+  background: #fef9c3;
+  box-shadow: 0 4px 0 #0f172a;
+  color: #0f172a;
+  cursor: pointer;
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+  text-align: center;
+}
+
+.story-stage-node:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 #0f172a;
+}
+
+.story-stage-node:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #0f172a;
+}
+
+.story-stage-node.is-miniboss {
+  background: linear-gradient(180deg, #fed7aa 0%, #fb923c 100%);
+  border-color: #7c2d12;
+  box-shadow: 0 4px 0 #7c2d12;
+}
+
+.story-stage-node.is-cleared {
+  background: linear-gradient(180deg, #e2e8f0 0%, #cbd5e1 100%);
+  color: #475569;
+  cursor: not-allowed;
+  opacity: 0.9;
+}
+
+.story-stage-node.is-locked,
+.story-stage-node.is-coming-soon {
+  background: rgba(241, 245, 249, 0.72);
+  color: #64748b;
+  border-style: dashed;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.story-stage-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  border: 2.5px solid #0f172a;
+  border-radius: 999px;
+  background: #ffffff;
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.story-stage-node.is-miniboss .story-stage-num {
+  background: #fef08a;
+}
+
+.story-stage-title {
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.25;
+}
+
+.story-stage-enemy {
+  font-size: 10px;
+  font-weight: 800;
+  color: #1e293b;
+  line-height: 1.2;
+}
+
+.story-stage-reward {
+  font-size: 10px;
+  font-weight: 800;
+  color: #b45309;
+}
+
+.story-stage-status {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.12);
+}
+
+.story-stage-node.is-cleared .story-stage-status {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+@media (max-width: 720px) {
+  .story-map-board {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    padding: 10px;
+  }
+  .story-stage-node {
+    min-height: 102px;
+    padding: 8px 5px;
+  }
+}
+
 .story-hub-header {
   display: flex;
   flex-wrap: wrap;
@@ -11403,15 +11554,19 @@ body {
 
 .story-hub-lead {
   margin: 0;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 900;
-  color: #0f172a;
+  color: #14532d;
 }
 
 .story-hub-progress-text {
-  font-size: 13px;
+  padding: 4px 10px;
+  border: 2px solid #14532d;
+  border-radius: 999px;
+  background: #ffffff;
+  font-size: 12px;
   font-weight: 900;
-  color: #3730a3;
+  color: #14532d;
 }
 
 .story-chapters-grid {

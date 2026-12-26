@@ -1977,6 +1977,87 @@ export const BALL_CATALOG = {
     ability: 'あらゆる状態異常を1ターンで解除する。さらに2ターンに一度攻撃時、与えたダメージの25%をHPとして吸収回復する。',
     svg: createRioDarkBallSvg(),
   },
+  medic_ball: {
+    id: 'medic_ball',
+    name: 'メディックボール',
+    rarity: 'legend',
+    level: 1,
+    hp: 32,
+    atk: 1.2,
+    attributes: ['包帯4個所持', '控え4T毎: 先頭回復', '先頭3T毎: 自己回復'],
+    piercing: false,
+    isPhysical: false,
+    abilityTitle: '特殊能力（レジェンド・メディック）',
+    ability:
+      '包帯を4個所持。先頭以外の時、4ターンに一度「自分の攻撃力×2.5 × 先頭の最大HPの3%」分を回復。先頭にいる時、3ターンに一度「自分の攻撃力×2.5 × 自分の最大HPの3%」分を自己回復する。包帯が0個になると回復できなくなる。',
+    svg: createMedicBallSvg(),
+  },
+  upgraded_titan_sponge_ball: {
+    id: 'upgraded_titan_sponge_ball',
+    name: '吸収力をアップグレードしたタイタンスポンジボール',
+    rarity: 'mythic',
+    displaySlotRarity: 'legend',
+    level: 1,
+    hp: 45,
+    atk: 3,
+    sizeScale: 1.2,
+    attributes: ['ミシック', '1回復活(HP75%)'],
+    piercing: false,
+    isPhysical: true,
+    abilityTitle: '特殊能力（ミシック・タイタンスポンジ強化）',
+    ability: '1度だけ死亡しても、最大HPの75%を残して復活する。',
+    svg: createUpgradedTitanSpongeBallSvg(),
+  },
+  upgraded_titan_rubber_ball: {
+    id: 'upgraded_titan_rubber_ball',
+    name: 'アタックをアップグレードしたタイタンゴムボール',
+    rarity: 'mythic',
+    displaySlotRarity: 'legend',
+    level: 1,
+    hp: 40,
+    atk: 4,
+    sizeScale: 1.2,
+    attributes: ['ミシック', '4T毎 攻撃1.5倍', 'HP50%以下で攻1.25倍'],
+    piercing: false,
+    isPhysical: true,
+    abilityTitle: '特殊能力（ミシック・タイタンゴム強化）',
+    ability: '4ターンに一度、攻撃力を1.5倍にして攻撃する。さらにHPが半分以下になると常に攻撃力が1.25倍になる。',
+    svg: createUpgradedTitanRubberBallSvg(),
+  },
+  upgraded_titan_plastic_ball: {
+    id: 'upgraded_titan_plastic_ball',
+    name: '変形技術をアップグレードしたタイタンプラスチックボール',
+    rarity: 'mythic',
+    displaySlotRarity: 'legend',
+    level: 1,
+    hp: 46.5,
+    atk: 2.8,
+    sizeScale: 1.2,
+    attributes: ['ミシック', '5T毎 3形態変形'],
+    piercing: false,
+    isPhysical: true,
+    abilityTitle: '特殊能力（ミシック・タイタンプラスチック強化）',
+    ability:
+      '5ターンに一度、「プラスチックペットボトル」「プラスチックバット」「プラスチックボックス」のいずれかに変形して攻撃する（ボトル: 攻1.3倍＆最大HP3%回復 / バット: 攻1.45倍 / ボックス: 受けるダメージ75%カット）。',
+    svg: createUpgradedTitanPlasticBallSvg(),
+  },
+  upgraded_titan_medic_ball: {
+    id: 'upgraded_titan_medic_ball',
+    name: '医療キットをアップグレードしたタイタンメディックボール',
+    rarity: 'mythic',
+    displaySlotRarity: 'legend',
+    level: 1,
+    hp: 45,
+    atk: 2.2,
+    sizeScale: 1.2,
+    attributes: ['ミシック', '医療キット3個', '控え5T毎: 先頭回復', '死亡時 味方最大HP強化'],
+    piercing: false,
+    isPhysical: false,
+    abilityTitle: '特殊能力（ミシック・タイタンメディック強化）',
+    ability:
+      '医療キットを3個保持。先頭以外の時、5ターンに一度「自分の攻撃力×2.5 × 先頭の最大HPの10%」分を回復（自己回復は不可）。死亡時に残っている医療キットを味方に分け与え、味方全員の最大HPを1個につき+7.5%上げる（最大+22.5%）。',
+    svg: createUpgradedTitanMedicBallSvg(),
+  },
 };
 
 export const EVO_TITAN_RAID_MINION_SVG = `
@@ -2083,6 +2164,19 @@ export function getVsCatalogBallsByRarity(rarity) {
   if (!rarity || !VS_ALLOWED_RARITIES.has(rarity)) return [];
   return Object.values(BALL_CATALOG).filter(
     (ball) => ball && ball.rarity === rarity && isBallAllowedInVs(ball)
+  );
+}
+
+export function getVsMythicCatalogBalls() {
+  return Object.values(BALL_CATALOG).filter(
+    (ball) =>
+      ball &&
+      ball.rarity === 'mythic' &&
+      !ball.excludeFromVs &&
+      !ball.adminOnly &&
+      !ball.isEventBall &&
+      !ball.isCrateBall &&
+      !ball.isFruitBall
   );
 }
 
@@ -2376,6 +2470,77 @@ function createRioDarkBallSvg() {
       <!-- Fierce glowing eye looking LEFT -->
       <polygon points="15.5,15.2 21,14 20.2,17.3 16.5,17" fill="#EF4444" stroke="#000000" stroke-width="0.6" />
       <circle cx="17.6" cy="15.9" r="0.95" fill="#FEF08A" />
+    </svg>
+  `.trim();
+}
+
+function createMedicBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <circle cx="32" cy="32" r="27" fill="#F8FAFC" stroke="#000000" stroke-width="4" />
+      <path d="M10 38 A24 24 0 0 0 54 38 A26 22 0 0 1 10 38 Z" fill="#CBD5E1" opacity="0.6" />
+      <path d="M16 14 Q32 7 48 14 L46 21 Q32 16 18 21 Z" fill="#EF4444" stroke="#000000" stroke-width="2.4" stroke-linejoin="round" />
+      <rect x="27" y="21" width="10" height="26" rx="2" fill="#EF4444" stroke="#991B1B" stroke-width="1.5" />
+      <rect x="19" y="29" width="26" height="10" rx="2" fill="#EF4444" stroke="#991B1B" stroke-width="1.5" />
+      <ellipse cx="21" cy="15.5" rx="6.5" ry="3" transform="rotate(-24 21 15.5)" fill="#FFFFFF" opacity="0.88" />
+    </svg>
+  `.trim();
+}
+
+function createUpgradedTitanSpongeBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <circle cx="32" cy="32" r="29" fill="none" stroke="#EF4444" stroke-width="2.5" opacity="0.7" />
+      <circle cx="32" cy="32" r="26" fill="#FACC15" stroke="#000000" stroke-width="4" />
+      <path d="M10 38 A24 24 0 0 0 54 38 A26 22 0 0 1 10 38 Z" fill="#B45309" opacity="0.52" />
+      <circle cx="22" cy="24" r="4.4" fill="#92400E" opacity="0.6" />
+      <circle cx="42" cy="23" r="3.8" fill="#92400E" opacity="0.6" />
+      <circle cx="33" cy="39" r="5" fill="#92400E" opacity="0.6" />
+      <circle cx="19" cy="40" r="3.2" fill="#92400E" opacity="0.55" />
+      <path d="M21 11 L26 4 L32 10 L38 4 L43 11 Z" fill="#EF4444" stroke="#000000" stroke-width="2.4" stroke-linejoin="round" />
+      <ellipse cx="21" cy="16.5" rx="7" ry="3.2" transform="rotate(-24 21 16.5)" fill="#FEF9C3" opacity="0.9" />
+    </svg>
+  `.trim();
+}
+
+function createUpgradedTitanRubberBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <circle cx="32" cy="32" r="29" fill="none" stroke="#F97316" stroke-width="2.6" opacity="0.8" />
+      <circle cx="32" cy="32" r="26" fill="#DC2626" stroke="#000000" stroke-width="4" />
+      <path d="M10 38 A24 24 0 0 0 54 38 A26 22 0 0 1 10 38 Z" fill="#7F1D1D" opacity="0.65" />
+      <path d="M10 25 Q32 36 54 25" fill="none" stroke="#FEF08A" stroke-width="4.5" stroke-linecap="round" />
+      <path d="M12 40 Q32 29 52 40" fill="none" stroke="#FCA5A5" stroke-width="2.8" stroke-linecap="round" opacity="0.85" />
+      <polygon points="32,12 36,24 47,20 39,30 48,38 35,36 32,48 29,36 16,38 25,30 17,20 28,24" fill="#FDE047" stroke="#000000" stroke-width="1.4" opacity="0.32" />
+      <ellipse cx="21" cy="15.5" rx="7" ry="3.5" transform="rotate(-25 21 15.5)" fill="#FFFFFF" opacity="0.86" />
+    </svg>
+  `.trim();
+}
+
+function createUpgradedTitanPlasticBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <circle cx="32" cy="32" r="29" fill="none" stroke="#38BDF8" stroke-width="2.5" opacity="0.8" />
+      <circle cx="32" cy="32" r="26" fill="#0EA5E9" stroke="#000000" stroke-width="4" />
+      <path d="M10 38 A24 24 0 0 0 54 38 A26 22 0 0 1 10 38 Z" fill="#0369A1" opacity="0.6" />
+      <polygon points="32,14 48,24 48,40 32,50 16,40 16,24" fill="#E0F2FE" fill-opacity="0.35" stroke="#FFFFFF" stroke-width="2.4" stroke-linejoin="round" />
+      <circle cx="32" cy="32" r="8" fill="#EF4444" stroke="#000000" stroke-width="2" />
+      <ellipse cx="21" cy="15.5" rx="7.5" ry="3.6" transform="rotate(-26 21 15.5)" fill="#FFFFFF" opacity="0.92" />
+    </svg>
+  `.trim();
+}
+
+function createUpgradedTitanMedicBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <circle cx="32" cy="32" r="29" fill="none" stroke="#EF4444" stroke-width="2.8" opacity="0.85" />
+      <circle cx="32" cy="32" r="26" fill="#FFFFFF" stroke="#000000" stroke-width="4" />
+      <path d="M10 38 A24 24 0 0 0 54 38 A26 22 0 0 1 10 38 Z" fill="#CBD5E1" opacity="0.58" />
+      <rect x="17" y="19" width="30" height="28" rx="6" fill="#FEE2E2" stroke="#991B1B" stroke-width="2.6" />
+      <rect x="27" y="23" width="10" height="20" rx="2" fill="#EF4444" />
+      <rect x="22" y="28" width="20" height="10" rx="2" fill="#EF4444" />
+      <path d="M23 19 L23 14 Q32 10 41 14 L41 19" fill="none" stroke="#000000" stroke-width="3" stroke-linecap="round" />
+      <ellipse cx="21" cy="14.5" rx="5.5" ry="2.4" transform="rotate(-24 21 14.5)" fill="#FFFFFF" opacity="0.9" />
     </svg>
   `.trim();
 }

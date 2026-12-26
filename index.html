@@ -315,88 +315,19 @@
         </div>
       </main>
 
-      <!-- Story Mode Chapter Selection Screen -->
-      <main id="story-screen" class="story-stage hidden" aria-label="ストーリーモード画面">
+      <!-- Story Mode Grassland Map Screen -->
+      <main id="story-screen" class="story-stage hidden" aria-label="ストーリーモードマップ画面">
         <div class="title-wrap">
-          <h1 class="mode-title arcade-outline-white">ストーリーモード</h1>
+          <h1 class="mode-title arcade-outline-white">草原マップ</h1>
         </div>
 
-        <section class="arcade-card story-hub-panel" aria-label="チャプター選択">
+        <section class="arcade-card story-map-panel" aria-label="草原ステージ選択（1〜15）">
           <div class="story-hub-header">
-            <p class="story-hub-lead">チャプターを選んで物語を進めよう！</p>
-            <span class="story-hub-progress-text" id="story-progress-summary">チャプター1 公開中</span>
+            <p class="story-hub-lead">ステージを選んで戦おう！（報酬: ステージ数 × 1,000コイン・クリア済みは再挑戦不可）</p>
+            <span class="story-hub-progress-text" id="story-progress-summary">クリア: 0 / 5</span>
           </div>
 
-          <div id="story-chapters-grid" class="story-chapters-grid">
-            <button
-              id="story-chapter-1-btn"
-              type="button"
-              class="arcade-card story-chapter-card story-chapter-available"
-              data-story-chapter="chapter_1"
-            >
-              <div class="story-chapter-top">
-                <span class="story-chapter-num">チャプター1</span>
-                <span id="story-ch1-status-label" class="story-chapter-status">再生可能</span>
-              </div>
-              <h2 class="story-chapter-title">平和な街と突然の襲来</h2>
-              <p class="story-chapter-desc">スポンジボールたちが楽しく暮らす街に、ある日突然、敵が押し寄せてくる！</p>
-              <span class="story-chapter-cta" id="story-ch1-cta">🎬 ストーリーを開始</span>
-            </button>
-
-            <button
-              id="story-chapter-2-btn"
-              type="button"
-              class="arcade-card story-chapter-card story-chapter-locked"
-              data-story-chapter="chapter_2"
-              disabled
-            >
-              <div class="story-chapter-top">
-                <span class="story-chapter-num">チャプター2</span>
-                <span class="story-chapter-status">準備中</span>
-              </div>
-              <h2 class="story-chapter-title">準備中</h2>
-              <p class="story-chapter-desc">新たな仲間と冒険のステージを制作中です。</p>
-              <span class="story-chapter-cta">🔒 準備中</span>
-            </button>
-
-            <button
-              id="story-chapter-3-btn"
-              type="button"
-              class="arcade-card story-chapter-card story-chapter-locked"
-              data-story-chapter="chapter_3"
-              disabled
-            >
-              <div class="story-chapter-top">
-                <span class="story-chapter-num">チャプター3</span>
-                <span class="story-chapter-status">準備中</span>
-              </div>
-              <h2 class="story-chapter-title">準備中</h2>
-              <p class="story-chapter-desc">さらなる強敵との決戦を制作中です。</p>
-              <span class="story-chapter-cta">🔒 準備中</span>
-            </button>
-
-            <button
-              id="story-chapter-4-btn"
-              type="button"
-              class="arcade-card story-chapter-card story-chapter-locked"
-              data-story-chapter="chapter_4"
-              disabled
-            >
-              <div class="story-chapter-top">
-                <span class="story-chapter-num">チャプター4</span>
-                <span class="story-chapter-status">準備中</span>
-              </div>
-              <h2 class="story-chapter-title">準備中</h2>
-              <p class="story-chapter-desc">物語のクライマックスを制作中です。</p>
-              <span class="story-chapter-cta">🔒 準備中</span>
-            </button>
-          </div>
-
-          <div class="story-watch-row">
-            <button id="story-watch-btn" type="button" class="arcade-btn btn-blue story-watch-btn">
-              📖 ストーリーを見る
-            </button>
-          </div>
+          <div id="story-map-board" class="story-map-board" role="list" aria-label="ステージ1から15"></div>
         </section>
       </main>
 
@@ -1652,6 +1583,16 @@
           <div class="boost-timer-bottom">
             <span id="boost-present-clock" class="boost-timer-clock">30:00</span>
             <span id="boost-present-state" class="boost-timer-state">待機中</span>
+          </div>
+        </div>
+        <div id="boost-luck-row" class="boost-timer-row boost-luck-row hidden">
+          <div class="boost-timer-top">
+            <span id="boost-luck-mult" class="boost-timer-mult boost-luck-mult">🍀 ×1.5</span>
+            <span id="boost-luck-name" class="boost-timer-name">ミニラックブースト</span>
+          </div>
+          <div class="boost-timer-bottom">
+            <span id="boost-luck-count" class="boost-timer-clock boost-luck-count">残り10個</span>
+            <span id="boost-luck-state" class="boost-timer-state boost-luck-state">低レアUP</span>
           </div>
         </div>
       </div>
@@ -3069,6 +3010,12 @@
         <div class="modal-footer equip-item-detail-footer">
           <button id="equip-item-detail-action-btn" type="button" class="arcade-btn btn-green">
             使う
+          </button>
+          <button id="equip-item-detail-use-10-btn" type="button" class="arcade-btn btn-yellow hidden">
+            10個使う
+          </button>
+          <button id="equip-item-detail-use-100-btn" type="button" class="arcade-btn btn-blue hidden">
+            100個使う
           </button>
           <button id="equip-item-detail-close-btn" type="button" class="arcade-btn btn-gold">
             閉じる
