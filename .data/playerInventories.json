@@ -187,5 +187,320 @@
     "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
     "totalBalls": 1,
     "updatedAtMs": 1798278077826
+  },
+  "c1fd8870b1354a68287edacf": {
+    "visitorId": "c1fd8870b1354a68287edacf",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1},{\"id\":\"iron_ball\",\"c\":20,\"l\":1}]",
+    "totalBalls": 21,
+    "updatedAtMs": 1798344400808
+  },
+  "8d8389f8aecd3026c0e67f99": {
+    "visitorId": "8d8389f8aecd3026c0e67f99",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1},{\"id\":\"titan_tree_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 2,
+    "updatedAtMs": 1798345492393
+  },
+  "b82e5302b52d280d17769501": {
+    "visitorId": "b82e5302b52d280d17769501",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1},{\"id\":\"titan_tree_ball\",\"c\":1,\"l\":1},{\"id\":\"elf_camp_ball\",\"c\":1,\"l\":1},{\"id\":\"dj_ball\",\"c\":1,\"l\":1},{\"id\":\"frost_dj_ball\",\"c\":1,\"l\":1},{\"id\":\"radio_fanbot_ball\",\"c\":1,\"l\":1},{\"id\":\"announcer_fanbot_ball\",\"c\":1,\"l\":1},{\"id\":\"dj_fanbot_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 8,
+    "updatedAtMs": 1798347064153
+  },
+  "f27b57c678a95ef66446a7e9": {
+    "visitorId": "f27b57c678a95ef66446a7e9",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1},{\"id\":\"titan_tree_ball\",\"c\":1,\"l\":1},{\"id\":\"elf_camp_ball\",\"c\":1,\"l\":1},{\"id\":\"dj_ball\",\"c\":1,\"l\":1},{\"id\":\"frost_dj_ball\",\"c\":1,\"l\":1},{\"id\":\"radio_fanbot_ball\",\"c\":1,\"l\":1},{\"id\":\"announcer_fanbot_ball\",\"c\":1,\"l\":1},{\"id\":\"dj_fanbot_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 8,
+    "updatedAtMs": 1798347125283
+  },
+  "652c6d13fa06391ec2c201dd": {
+    "visitorId": "652c6d13fa06391ec2c201dd",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798347694527
+  },
+  "57e38aa7af8f8267611cc6dd": {
+    "visitorId": "57e38aa7af8f8267611cc6dd",
+    "username": "テスト勇者",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1},{\"id\":\"titan_tree_ball\",\"c\":1,\"l\":1},{\"id\":\"elf_camp_ball\",\"c\":1,\"l\":1},{\"id\":\"dj_ball\",\"c\":1,\"l\":1},{\"id\":\"lil_elite_sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 5,
+    "updatedAtMs": 1798347758605
+  },
+  "10f5f30df01f41e393f5421b": {
+    "visitorId": "10f5f30df01f41e393f5421b",
+    "username": "テスト勇者",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1},{\"id\":\"titan_tree_ball\",\"c\":1,\"l\":1},{\"id\":\"elf_camp_ball\",\"c\":1,\"l\":1},{\"id\":\"dj_ball\",\"c\":1,\"l\":1},{\"id\":\"lil_elite_sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 5,
+    "updatedAtMs": 1798347877909
+  },
+  "18068952d3133b98d050801b": {
+    "visitorId": "18068952d3133b98d050801b",
+    "username": "テスト勇者",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1},{\"id\":\"titan_tree_ball\",\"c\":1,\"l\":1},{\"id\":\"elf_camp_ball\",\"c\":1,\"l\":1},{\"id\":\"dj_ball\",\"c\":1,\"l\":1},{\"id\":\"lil_elite_sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 5,
+    "updatedAtMs": 1798348022130
+  },
+  "ccd229e5a848ae8263dc2a05": {
+    "visitorId": "ccd229e5a848ae8263dc2a05",
+    "username": "大丈夫、開発進めてる",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1},{\"id\":\"elf_camp_ball\",\"c\":1,\"l\":50},{\"id\":\"glitch_ball\",\"c\":1,\"l\":1},{\"id\":\"dj_ball__clone\",\"c\":3,\"l\":1},{\"id\":\"radio_fanbot_ball\",\"c\":943,\"l\":1},{\"id\":\"announcer_fanbot_ball\",\"c\":157,\"l\":1},{\"id\":\"upgraded_titan_medic_ball__clone\",\"c\":1,\"l\":50},{\"id\":\"titan_tree_ball__clone\",\"c\":40,\"l\":50}]",
+    "totalBalls": 1147,
+    "updatedAtMs": 1798348036589
+  },
+  "5eef17aeb8c22ef3cafc4207": {
+    "visitorId": "5eef17aeb8c22ef3cafc4207",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798348079605
+  },
+  "869d78bd00c05f8ddebda035": {
+    "visitorId": "869d78bd00c05f8ddebda035",
+    "username": "テスト勇者",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1},{\"id\":\"titan_tree_ball\",\"c\":1,\"l\":1},{\"id\":\"elf_camp_ball\",\"c\":1,\"l\":1},{\"id\":\"dj_ball\",\"c\":1,\"l\":1},{\"id\":\"lil_elite_sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 5,
+    "updatedAtMs": 1798348112527
+  },
+  "29189093ea1f819f49b4647d": {
+    "visitorId": "29189093ea1f819f49b4647d",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798348141419
+  },
+  "16635af06debd2f8356e6438": {
+    "visitorId": "16635af06debd2f8356e6438",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798348225916
+  },
+  "8623f4f67b1bc4d4ad42d365": {
+    "visitorId": "8623f4f67b1bc4d4ad42d365",
+    "username": "テスト勇者",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1},{\"id\":\"titan_tree_ball\",\"c\":1,\"l\":1},{\"id\":\"elf_camp_ball\",\"c\":1,\"l\":1},{\"id\":\"dj_ball\",\"c\":1,\"l\":1},{\"id\":\"lil_elite_sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 5,
+    "updatedAtMs": 1798348228100
+  },
+  "9fb692350b959a6b85a5523b": {
+    "visitorId": "9fb692350b959a6b85a5523b",
+    "username": "テスト勇者",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1},{\"id\":\"titan_tree_ball\",\"c\":1,\"l\":1},{\"id\":\"elf_camp_ball\",\"c\":1,\"l\":1},{\"id\":\"dj_ball\",\"c\":1,\"l\":1},{\"id\":\"lil_elite_sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 5,
+    "updatedAtMs": 1798348268917
+  },
+  "12eac2bdea0ce5b18aef3f06": {
+    "visitorId": "12eac2bdea0ce5b18aef3f06",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798348328284
+  },
+  "8401bdd461a14288d5e72097": {
+    "visitorId": "8401bdd461a14288d5e72097",
+    "username": "テスト勇者",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1},{\"id\":\"titan_tree_ball\",\"c\":1,\"l\":1},{\"id\":\"elf_camp_ball\",\"c\":1,\"l\":1},{\"id\":\"dj_ball\",\"c\":1,\"l\":1},{\"id\":\"lil_elite_sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 5,
+    "updatedAtMs": 1798348365768
+  },
+  "e57ef5c26508bb54b3f9583f": {
+    "visitorId": "e57ef5c26508bb54b3f9583f",
+    "username": "テスト勇者",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1},{\"id\":\"titan_tree_ball\",\"c\":1,\"l\":1},{\"id\":\"elf_camp_ball\",\"c\":1,\"l\":1},{\"id\":\"dj_ball\",\"c\":1,\"l\":1},{\"id\":\"lil_elite_sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 5,
+    "updatedAtMs": 1798348437387
+  },
+  "b6ede9bf9b4ec359e497c5a7": {
+    "visitorId": "b6ede9bf9b4ec359e497c5a7",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798348962641
+  },
+  "b08ccc723aed94ebac6461e6": {
+    "visitorId": "b08ccc723aed94ebac6461e6",
+    "username": "テスト勇者",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1},{\"id\":\"titan_tree_ball\",\"c\":1,\"l\":1},{\"id\":\"elf_camp_ball\",\"c\":1,\"l\":1},{\"id\":\"dj_ball\",\"c\":1,\"l\":1},{\"id\":\"lil_elite_sponge_ball\",\"c\":1,\"l\":1},{\"id\":\"upgraded_banhammer_titan_admin_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 6,
+    "updatedAtMs": 1798348964494
+  },
+  "968668db0a035a1e7222324e": {
+    "visitorId": "968668db0a035a1e7222324e",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798349068578
+  },
+  "297415d459e3a8a57b28ce4d": {
+    "visitorId": "297415d459e3a8a57b28ce4d",
+    "username": "テスト勇者",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1},{\"id\":\"titan_tree_ball\",\"c\":1,\"l\":1},{\"id\":\"elf_camp_ball\",\"c\":1,\"l\":1},{\"id\":\"dj_ball\",\"c\":1,\"l\":1},{\"id\":\"lil_elite_sponge_ball\",\"c\":1,\"l\":1},{\"id\":\"upgraded_banhammer_titan_admin_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 6,
+    "updatedAtMs": 1798349124682
+  },
+  "c292713cb9f2d377117ef65e": {
+    "visitorId": "c292713cb9f2d377117ef65e",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798349511841
+  },
+  "ffa1c09d3c31d07fc2826100": {
+    "visitorId": "ffa1c09d3c31d07fc2826100",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798349515073
+  },
+  "0c917ff7d27bb71df27a06ea": {
+    "visitorId": "0c917ff7d27bb71df27a06ea",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798349598585
+  },
+  "41c708ecd380cb1e6abee05f": {
+    "visitorId": "41c708ecd380cb1e6abee05f",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798349600717
+  },
+  "c2bdf078c11168405d594648": {
+    "visitorId": "c2bdf078c11168405d594648",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798349698237
+  },
+  "2df9c6b35089092341719d39": {
+    "visitorId": "2df9c6b35089092341719d39",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798349700189
+  },
+  "6c71c3b8a673316569473c62": {
+    "visitorId": "6c71c3b8a673316569473c62",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798349838436
+  },
+  "5d9886b7c34614593cf294bc": {
+    "visitorId": "5d9886b7c34614593cf294bc",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798349975929
+  },
+  "eb4ad4465d3e92fe5830015a": {
+    "visitorId": "eb4ad4465d3e92fe5830015a",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798350010077
+  },
+  "5a8762818ade80722f1e2382": {
+    "visitorId": "5a8762818ade80722f1e2382",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798350066128
+  },
+  "459c299afff4c1ed248e5aad": {
+    "visitorId": "459c299afff4c1ed248e5aad",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798350114673
+  },
+  "2b4efa5038869f7dbe005696": {
+    "visitorId": "2b4efa5038869f7dbe005696",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798350165292
+  },
+  "d8db3eba61d2e7d4c2006d75": {
+    "visitorId": "d8db3eba61d2e7d4c2006d75",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798350204347
+  },
+  "a84de867b605d25e2c4876b4": {
+    "visitorId": "a84de867b605d25e2c4876b4",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798350273868
+  },
+  "6f9c9daeb78d6364aee906d5": {
+    "visitorId": "6f9c9daeb78d6364aee906d5",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798350319316
+  },
+  "3cf4d38361c26af98532ec69": {
+    "visitorId": "3cf4d38361c26af98532ec69",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798350356163
+  },
+  "8bdcd33112f69d12b6498d01": {
+    "visitorId": "8bdcd33112f69d12b6498d01",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798350398400
+  },
+  "757af4846631a835f1e534e6": {
+    "visitorId": "757af4846631a835f1e534e6",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798350435722
+  },
+  "7760d18b7dfc955c2b0bec53": {
+    "visitorId": "7760d18b7dfc955c2b0bec53",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798350502796
+  },
+  "7b22162c170dd37fdc2ccadb": {
+    "visitorId": "7b22162c170dd37fdc2ccadb",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798350540999
+  },
+  "b1a430faec5aa6c49c5f5ba4": {
+    "visitorId": "b1a430faec5aa6c49c5f5ba4",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798350715118
+  },
+  "d5900f1b13c83e89b48fec8a": {
+    "visitorId": "d5900f1b13c83e89b48fec8a",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798350778890
+  },
+  "e726712a10e17961e10c1517": {
+    "visitorId": "e726712a10e17961e10c1517",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798350823693
   }
 }

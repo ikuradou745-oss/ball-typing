@@ -318,16 +318,42 @@
       <!-- Story Mode Grassland Map Screen -->
       <main id="story-screen" class="story-stage hidden" aria-label="ストーリーモードマップ画面">
         <div class="title-wrap">
-          <h1 class="mode-title arcade-outline-white">草原マップ</h1>
+          <h1 id="story-screen-title" class="mode-title arcade-outline-white">チャプター1：草原マップ</h1>
         </div>
 
         <section class="arcade-card story-map-panel" aria-label="草原ステージ選択（1〜15）">
           <div class="story-hub-header">
-            <p class="story-hub-lead">ステージを選んで戦おう！（報酬: ステージ数 × 1,000コイン・クリア済みは再挑戦不可）</p>
-            <span class="story-hub-progress-text" id="story-progress-summary">クリア: 0 / 5</span>
+            <div class="story-hub-header-left">
+              <p class="story-hub-lead">草原を進んでステージを選ぼう！（報酬: ステージ数 × 1,000コイン・クリア済みは再挑戦不可）</p>
+              <div class="story-reward-banner" id="story-reward-banner">
+                <span class="story-reward-tag">チャプター1 ハード報酬</span>
+                <span class="story-reward-name">「リル・エリートスポンジボール」</span>
+                <span class="story-reward-note">（ノーマル全15クリアでハード解放／敵HP×1.5・攻撃×1.25）</span>
+              </div>
+            </div>
+            <div class="story-map-header-right">
+              <div class="story-diff-toggle" role="tablist" aria-label="チャプター1難易度切り替え">
+                <button id="story-diff-normal-btn" type="button" role="tab" aria-selected="true" class="story-diff-btn is-active">ノーマル</button>
+                <button id="story-diff-hard-btn" type="button" role="tab" aria-selected="false" class="story-diff-btn is-hard-locked" disabled>🔒 ハード</button>
+              </div>
+              <span class="story-hub-progress-text" id="story-progress-summary">クリア: 0 / 15</span>
+              <div class="story-map-nav" aria-label="マップスクロール操作">
+                <button id="story-map-scroll-left" type="button" class="arcade-btn-sm story-map-nav-btn" aria-label="左へスクロール">◀</button>
+                <button id="story-map-scroll-right" type="button" class="arcade-btn-sm story-map-nav-btn" aria-label="右へスクロール">▶</button>
+              </div>
+            </div>
           </div>
 
-          <div id="story-map-board" class="story-map-board" role="list" aria-label="ステージ1から15"></div>
+          <div id="story-map-viewport" class="story-map-viewport" aria-label="横スクロール草原マップ">
+            <div id="story-map-board" class="story-map-board" role="list" aria-label="ステージ1から15"></div>
+          </div>
+          <div class="story-map-footer-row">
+            <p class="story-map-scroll-hint">↔ 横スクロールでステージ1〜15を見られます（ステージ11〜は激しい戦場！）</p>
+            <div id="story-chapter2-banner" class="story-chapter2-banner hidden">
+              <span class="story-ch2-badge">🔓 チャプター2 アンロック済み</span>
+              <span class="story-ch2-note">（近日公開・準備中）</span>
+            </div>
+          </div>
         </section>
       </main>
 
@@ -1404,6 +1430,47 @@
               <span class="hblock hblock-yellow"></span>
             </div>
 
+            <!-- War-torn Sunset Horizon (Shown for Story Stages 11-15 and Hard Mode) -->
+            <div class="battle-war-horizon" aria-hidden="true">
+              <div class="battle-war-sun"></div>
+              <div class="battle-war-smoke smoke-1"></div>
+              <div class="battle-war-smoke smoke-2"></div>
+              <div class="battle-war-smoke smoke-3"></div>
+              <svg class="battle-war-ruins-svg" viewBox="0 0 1200 180" preserveAspectRatio="none">
+                <!-- Distant ruined skyline -->
+                <path d="M0 180 L0 112 L40 112 L45 86 L78 86 L82 108 L120 108 L120 74 L165 74 L172 118 L215 118 L220 92 L248 102 L260 66 L300 72 L308 110 L360 110 L366 80 L405 84 L415 124 L465 124 L475 70 L515 70 L525 100 L565 92 L580 54 L618 68 L630 118 L695 118 L705 78 L750 86 L760 122 L815 122 L822 64 L870 76 L880 112 L928 112 L935 84 L982 90 L995 126 L1045 126 L1052 68 L1102 74 L1112 108 L1160 108 L1165 82 L1200 88 L1200 180 Z" fill="#2c1010" opacity="0.86" />
+                <!-- Closer jagged ruined buildings -->
+                <path d="M0 180 L0 132 L58 132 L64 96 L96 108 L108 142 L175 142 L182 88 L205 96 L220 78 L236 106 L252 146 L340 146 L352 102 L382 112 L396 138 L495 138 L508 92 L538 104 L554 148 L675 148 L690 96 L722 82 L740 114 L758 146 L865 146 L880 96 L915 108 L930 144 L1030 144 L1045 86 L1078 98 L1094 142 L1145 142 L1158 104 L1200 116 L1200 180 Z" fill="#18080a" />
+                <!-- Glowing burning windows & flames -->
+                <rect x="74" y="114" width="9" height="12" fill="#f97316" opacity="0.9" />
+                <rect x="190" y="106" width="11" height="14" fill="#ef4444" opacity="0.88" />
+                <rect x="210" y="114" width="9" height="12" fill="#facc15" opacity="0.86" />
+                <rect x="514" y="108" width="10" height="14" fill="#f97316" opacity="0.9" />
+                <rect x="702" y="108" width="11" height="13" fill="#facc15" opacity="0.82" />
+                <rect x="720" y="118" width="9" height="12" fill="#ef4444" opacity="0.88" />
+                <rect x="890" y="112" width="10" height="12" fill="#f97316" opacity="0.86" />
+                <rect x="1056" y="102" width="11" height="14" fill="#facc15" opacity="0.84" />
+                <rect x="1072" y="118" width="9" height="12" fill="#ef4444" opacity="0.88" />
+                <!-- Fire tongues rising behind ruins -->
+                <path d="M180 100 Q192 66 206 96 Q216 74 226 102 Z" fill="#f97316" opacity="0.85" />
+                <path d="M190 100 Q198 76 212 99 Z" fill="#fde047" opacity="0.88" />
+                <path d="M500 102 Q514 64 530 98 Q540 78 548 106 Z" fill="#ef4444" opacity="0.84" />
+                <path d="M512 102 Q522 76 534 101 Z" fill="#fde047" opacity="0.84" />
+                <path d="M878 104 Q892 66 908 102 Q918 82 926 108 Z" fill="#f97316" opacity="0.86" />
+                <path d="M890 104 Q900 78 914 103 Z" fill="#fde047" opacity="0.82" />
+                <path d="M1044 96 Q1058 58 1074 96 Q1084 74 1092 100 Z" fill="#ef4444" opacity="0.86" />
+                <path d="M1054 96 Q1064 72 1078 96 Z" fill="#fde047" opacity="0.84" />
+              </svg>
+              <div class="battle-war-embers">
+                <span class="war-ember e1"></span>
+                <span class="war-ember e2"></span>
+                <span class="war-ember e3"></span>
+                <span class="war-ember e4"></span>
+                <span class="war-ember e5"></span>
+                <span class="war-ember e6"></span>
+              </div>
+            </div>
+
             <!-- Christmas Horizon Trees (Shown in Christmas UI instead of building blocks) -->
             <div class="battle-christmas-horizon-trees" aria-hidden="true">
               <div class="tree-item tree-1">
@@ -2232,6 +2299,9 @@
         </div>
 
         <div id="battle-result-footer" class="modal-footer modal-footer-center">
+          <button id="battle-result-next-btn" type="button" class="arcade-btn btn-green battle-result-btn hidden">
+            次へ
+          </button>
           <button id="battle-retry-btn" type="button" class="arcade-btn btn-gold battle-result-btn">
             もう一度戦う
           </button>

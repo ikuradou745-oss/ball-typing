@@ -538,11 +538,12 @@ test('legend rarity registers iron_ball, yellow_laser_ball, and frost_ball with 
     'purple_laser_ball',
     'santa_ball',
     'titan_sponge_ball',
+    'titan_tree_ball',
     'yellow_laser_ball',
   ]);
 });
 
-test('medic_ball and 4 upgraded titan mythic balls have exact stats, SVGs, and VS flags', () => {
+test('medic_ball, titan_tree_ball, and 4 upgraded titan mythic balls have exact stats, SVGs, and VS flags', () => {
   const medic = BALL_CATALOG.medic_ball;
   assert.ok(medic);
   assert.equal(medic.rarity, 'legend');
@@ -551,16 +552,26 @@ test('medic_ball and 4 upgraded titan mythic balls have exact stats, SVGs, and V
   assert.equal(Boolean(medic.excludeFromVs), false);
   assert.ok(medic.svg.includes('<svg'));
 
+  const titanTree = BALL_CATALOG.titan_tree_ball;
+  assert.ok(titanTree);
+  assert.equal(titanTree.name, 'タイタンツリーボール');
+  assert.equal(titanTree.rarity, 'legend');
+  assert.equal(titanTree.hp, 35);
+  assert.equal(titanTree.atk, 2);
+  assert.equal(Boolean(titanTree.excludeFromVs), false);
+  assert.ok(titanTree.svg.includes('<svg'));
+
   const expectedMythics = [
-    ['upgraded_titan_sponge_ball', 45, 3],
-    ['upgraded_titan_rubber_ball', 40, 4],
-    ['upgraded_titan_plastic_ball', 46.5, 2.8],
-    ['upgraded_titan_medic_ball', 45, 2.2],
+    ['upgraded_titan_sponge_ball', 'アップグレードタイタンスポンジボール', 45, 3],
+    ['upgraded_titan_rubber_ball', 'アップグレードタイタンゴムボール', 40, 4],
+    ['upgraded_titan_plastic_ball', 'アップグレードタイタンプラスチックボール', 46.5, 2.8],
+    ['upgraded_titan_medic_ball', 'アップグレードタイタンメディックボール', 45, 2.2],
   ] as const;
 
-  for (const [id, hp, atk] of expectedMythics) {
+  for (const [id, name, hp, atk] of expectedMythics) {
     const ball = BALL_CATALOG[id];
     assert.ok(ball, `missing ${id}`);
+    assert.equal(ball.name, name);
     assert.equal(ball.rarity, 'mythic');
     assert.equal(ball.hp, hp);
     assert.equal(ball.atk, atk);
@@ -936,4 +947,42 @@ test('dj_ball is legend (HP 35, ATK 2.8) with 5-turn frontline cycle and 6-turn 
   assert.equal(frontAlly.atkBuffMultiplier, 1.5);
   assert.equal(frontAlly.atkBuffTurns, 2);
 });
+
+test('boss rarity style and elite_sponge_ball / lil_elite_sponge_ball are registered and excluded from VS', () => {
+  assert.equal(RARITY_ORDER.includes('boss'), false);
+  assert.ok(RARITY_STYLES.boss);
+  assert.equal(RARITY_STYLES.boss.label, 'ボス');
+  assert.equal(RARITY_STYLES.boss.isBoss, true);
+  assert.ok(RARITY_STYLES.boss.cardBg.includes('linear-gradient'));
+
+  const elite = BALL_CATALOG.elite_sponge_ball;
+  assert.ok(elite);
+  assert.equal(elite.name, 'エリートスポンジボール');
+  assert.equal(elite.rarity, 'boss');
+  assert.equal(elite.hp, 120);
+  assert.equal(elite.atk, 4);
+  assert.equal(elite.excludeFromVs, true);
+  assert.ok(elite.svg.includes('<svg'));
+
+  const lil = BALL_CATALOG.lil_elite_sponge_ball;
+  assert.ok(lil);
+  assert.equal(lil.name, 'リル・エリートスポンジボール');
+  assert.equal(lil.rarity, 'boss');
+  assert.equal(lil.hp, 40);
+  assert.equal(lil.atk, 3.5);
+  assert.equal(lil.excludeFromVs, true);
+  assert.ok(lil.svg.includes('<svg'));
+});
+
+test('all ball catalog SVGs avoid duplicate-prone <defs>/url(#) gradients', () => {
+  for (const [id, ball] of Object.entries(BALL_CATALOG)) {
+    const svg = String(ball.svg || '');
+    assert.ok(svg.includes('<svg'), `${id} should have an SVG`);
+    assert.equal(svg.includes('<defs'), false, `${id} SVG must not contain <defs>`);
+    assert.equal(svg.includes('url(#'), false, `${id} SVG must not contain url(#...)`);
+  }
+  assert.equal(TITAN_RAID_BOSS_SPEC.svg.includes('<defs'), false);
+  assert.equal(TITAN_RAID_BOSS_SPEC.svg.includes('url(#'), false);
+});
+
 

@@ -25,6 +25,17 @@ import {
   rollUpgradedTitanPlasticForm,
   tryUseMedicHeal,
   tryUseTitanMedicBenchHeal,
+  computeFlowerFieldStats,
+  TITAN_TREE_FLOWER_FIELD_TURNS,
+  TITAN_TREE_FLOWER_FIELD_MAX_COUNT,
+  advanceTitanTreeFlowerField,
+  triggerTitanTreeWitherOnDeath,
+  tickWitheredTitanTrees,
+  ELITE_SPONGE_ABSORB_INTERVAL,
+  isEliteSpongeBall,
+  triggerEliteSpongeRevive,
+  advanceEliteSpongeAbsorbCharge,
+  consumeEliteSpongeAbsorb,
 } from '../lib/ballCombatHelpers.js';
 
 test('computeScaledStatsForLevel increases HP by 1.85% per level and ATK by 40% every 10 levels', () => {
@@ -342,5 +353,147 @@ test('4 upgraded titan mythic balls perform their exact abilities', () => {
   assert.equal(shareAlly.hp, 115);
   assert.equal(tMedic.medkitCount, 0);
 });
+
+test('titan_tree_ball builds a Flower Field every 8 turns (max 2) and withers to the back to revive after 8 turns', () => {
+  assert.equal(TITAN_TREE_FLOWER_FIELD_TURNS, 8);
+  assert.equal(TITAN_TREE_FLOWER_FIELD_MAX_COUNT, 2);
+
+  const tree = {
+    uid: 'tt1',
+    ballId: 'titan_tree_ball',
+    maxHp: 35,
+    hp: 35,
+    atk: 2,
+    titanTreeCharge: 0,
+    flowerFieldCount: 0,
+    titanTreeWitherUsed: false,
+    isWithered: false,
+    witheredTurns: 0,
+    dead: false,
+    isWall: false,
+  };
+  const ally = { uid: 'a1', hp: 20, maxHp: 20, atk: 1, dead: false, isWall: false };
+  const team = [tree, ally];
+
+  // Exact Flower Field stats: 35% maxHp, 75% atk
+  assert.deepEqual(computeFlowerFieldStats(tree), { hp: 12.25, maxHp: 12.25, atk: 1.5 });
+
+  // Cycle 1: 7 turns charge without spawning; 8th turn spawns Flower Field #1
+  for (let i = 1; i <= 7; i += 1) {
+    const r = advanceTitanTreeFlowerField(tree);
+    assert.equal(r.shouldSpawnFlowerField, false);
+    assert.equal(r.charge, i);
+  }
+  const spawn1 = advanceTitanTreeFlowerField(tree);
+  assert.equal(spawn1.shouldSpawnFlowerField, true);
+  assert.equal(spawn1.count, 1);
+  assert.equal(spawn1.maxCount, 2);
+  assert.equal(tree.titanTreeCharge, 0);
+
+  // Cycle 2: 8th turn spawns Flower Field #2
+  for (let i = 1; i <= 7; i += 1) {
+    assert.equal(advanceTitanTreeFlowerField(tree).shouldSpawnFlowerField, false);
+  }
+  const spawn2 = advanceTitanTreeFlowerField(tree);
+  assert.equal(spawn2.shouldSpawnFlowerField, true);
+  assert.equal(spawn2.count, 2);
+
+  // Cycle 3: exhausted after 2 Flower Fields
+  const afterMax = advanceTitanTreeFlowerField(tree);
+  assert.equal(afterMax.shouldSpawnFlowerField, false);
+  assert.equal(afterMax.exhausted, true);
+
+  // First defeat withers tree and moves it to the back of team
+  const wRes = triggerTitanTreeWitherOnDeath(tree, team);
+  assert.equal(wRes.triggered, true);
+  assert.equal(wRes.witheredTurns, 8);
+  assert.equal(tree.isWithered, true);
+  assert.equal(tree.dead, false);
+  assert.equal(team[team.length - 1].uid, 'tt1');
+
+  // Front target/attacker skips withered tree and targets ally
+  assert.equal(findFrontTarget(team)?.uid, 'a1');
+  assert.equal(findFrontAttacker(team)?.uid, 'a1');
+
+  // Second death cannot wither again
+  assert.equal(triggerTitanTreeWitherOnDeath(tree, team).triggered, false);
+
+  // Survive 7 turns: still withered
+  for (let i = 0; i < 7; i += 1) {
+    const ticks = tickWitheredTitanTrees(team);
+    assert.equal(ticks[0].revived, false);
+    assert.equal(tree.isWithered, true);
+  }
+
+  // 8th turn: revives at 50% HP (17.5)
+  const finalTick = tickWitheredTitanTrees(team);
+  assert.equal(finalTick[0].revived, true);
+  assert.equal(tree.isWithered, false);
+  assert.equal(tree.hp, 17.5);
+});
+
+test('computeScaledStatsForLevel allows enemy Lv.100 when maxLevel is raised', () => {
+  const lv100 = computeScaledStatsForLevel(10, 1, 100, 999);
+  assert.equal(lv100.level, 100);
+  assert.ok(lv100.hp > 50);
+  assert.ok(lv100.atk >= 4.6);
+});
+
+test('elite_sponge_ball and lil_elite_sponge_ball revive once at 50% HP / 1.5x ATK and absorb every 6 turns', () => {
+  assert.equal(isEliteSpongeBall('elite_sponge_ball'), true);
+  assert.equal(isEliteSpongeBall('lil_elite_sponge_ball'), true);
+  assert.equal(isEliteSpongeBall('sponge_ball'), false);
+  assert.equal(ELITE_SPONGE_ABSORB_INTERVAL, 6);
+
+  const boss: any = {
+    uid: 'eb1',
+    ballId: 'elite_sponge_ball',
+    maxHp: 120,
+    hp: 0,
+    baseAtk: 4,
+    atk: 4,
+    turnCounter: 0,
+    revived: false,
+    dead: true,
+    eliteAbsorbReady: false,
+  };
+
+  // First defeat revives at 50% HP (60) with 1.5x ATK (6)
+  const rev1 = triggerEliteSpongeRevive(boss);
+  assert.equal(rev1.triggered, true);
+  assert.equal(boss.dead, false);
+  assert.equal(boss.hp, 60);
+  assert.equal(boss.baseAtk, 6);
+  assert.equal(boss.atk, 6);
+
+  // Second defeat cannot revive again
+  boss.dead = true;
+  assert.equal(triggerEliteSpongeRevive(boss).triggered, false);
+  boss.dead = false;
+
+  // Turn 6 arms absorb barrier
+  for (let i = 1; i <= 5; i += 1) {
+    boss.turnCounter = i;
+    assert.equal(advanceEliteSpongeAbsorbCharge(boss).activated, false);
+  }
+  boss.turnCounter = 6;
+  assert.equal(advanceEliteSpongeAbsorbCharge(boss).activated, true);
+  assert.equal(boss.eliteAbsorbReady, true);
+
+  // Absorbs 40 damage -> heals 25% = 10 HP (60 -> 70), clears flag
+  const ab1 = consumeEliteSpongeAbsorb(boss, 40);
+  assert.equal(ab1.absorbed, true);
+  assert.equal(ab1.healed, 10);
+  assert.equal(boss.hp, 70);
+  assert.equal(boss.eliteAbsorbReady, false);
+
+  // Caps heal at 15 HP for huge hits (e.g. 100 damage -> 25 capped to 15)
+  boss.eliteAbsorbReady = true;
+  const ab2 = consumeEliteSpongeAbsorb(boss, 100);
+  assert.equal(ab2.absorbed, true);
+  assert.equal(ab2.healed, 15);
+  assert.equal(boss.hp, 85);
+});
+
 
 

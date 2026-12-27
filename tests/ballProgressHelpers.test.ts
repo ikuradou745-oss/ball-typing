@@ -417,6 +417,22 @@ test('Legend enemies require 6+ owned Legend balls to spawn every match; < 6 use
   );
   assert.equal(guideAtSix.legendEveryMatchUnlocked, true);
   assert.equal(guideAtSix.nextRarity, null);
+  assert.equal(guideAtSix.mythic.unlocked, false);
+  assert.equal(guideAtSix.mythic.legendOwnedCount, 6);
+  assert.equal(guideAtSix.mythic.requiredLegendCount, 20);
+  assert.equal(guideAtSix.mythic.dropChancePercent, 0.05);
+  assert.equal(guideAtSix.mythic.requiredWins, 500);
+  assert.equal(guideAtSix.mythic.remainingWins, 500);
+
+  const guideAtTwenty = getNextBallGuideSummary(
+    ['iron_ball'],
+    { iron_ball: 20 },
+    { mythic: 120 },
+    BALL_CATALOG
+  );
+  assert.equal(guideAtTwenty.mythic.unlocked, true);
+  assert.equal(guideAtTwenty.mythic.currentWins, 120);
+  assert.equal(guideAtTwenty.mythic.remainingWins, 380);
 });
 
 test('serializeBattleState and deserializeBattleState preserve cloned ballIds and shield/axe/chill/synergy state', () => {

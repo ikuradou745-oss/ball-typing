@@ -50,6 +50,12 @@ export const RARITY_STYLES = {
     tier: 8,
     isAdmin: true,
   },
+  boss: {
+    label: 'ボス',
+    cardBg: 'linear-gradient(135deg, #DC2626 0%, #F97316 55%, #EA580C 100%)',
+    tier: 9,
+    isBoss: true,
+  },
 };
 
 function createSpongeBallSvg() {
@@ -301,6 +307,62 @@ export const FLOWER_UNIT_SVG = `
     <circle cx="29" cy="24" r="2.2" fill="#FFFFFF" opacity="0.85" />
   </svg>
 `.trim();
+
+export const FLOWER_FIELD_UNIT_SVG = `
+  <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+    <ellipse cx="32" cy="43" rx="27" ry="15" fill="#22C55E" stroke="#14532D" stroke-width="3.5" />
+    <ellipse cx="32" cy="40" rx="23" ry="11" fill="#4ADE80" />
+    <path d="M13 42 Q15 33 17 42 M25 47 Q27 36 29 47 M41 46 Q43 35 45 46 M51 41 Q53 33 55 41" stroke="#15803D" stroke-width="2.4" fill="none" stroke-linecap="round" />
+    <!-- Left pink blossom -->
+    <circle cx="19" cy="29" r="5" fill="#F472B6" stroke="#000" stroke-width="2.2" />
+    <circle cx="19" cy="29" r="2.2" fill="#FDE047" />
+    <!-- Back sky blossom -->
+    <circle cx="33" cy="21" r="6" fill="#38BDF8" stroke="#000" stroke-width="2.2" />
+    <circle cx="33" cy="21" r="2.6" fill="#FEF08A" />
+    <!-- Right coral blossom -->
+    <circle cx="46" cy="28" r="5.5" fill="#FB7185" stroke="#000" stroke-width="2.2" />
+    <circle cx="46" cy="28" r="2.4" fill="#FDE047" />
+    <!-- Center hero sunflower -->
+    <circle cx="32" cy="34" r="7.5" fill="#FACC15" stroke="#000" stroke-width="2.6" />
+    <circle cx="32" cy="34" r="3.4" fill="#92400E" />
+    <circle cx="23" cy="39" r="3.8" fill="#FFFFFF" stroke="#000" stroke-width="1.8" />
+    <circle cx="23" cy="39" r="1.5" fill="#FACC15" />
+    <circle cx="41" cy="39" r="3.8" fill="#C084FC" stroke="#000" stroke-width="1.8" />
+    <circle cx="41" cy="39" r="1.5" fill="#FEF08A" />
+  </svg>
+`.trim();
+
+function createTitanTreeBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <!-- Massive dark ancient bark body -->
+      <circle cx="32" cy="36" r="23.5" fill="#78350F" stroke="#000000" stroke-width="4" />
+      <path d="M12 41 A21 21 0 0 0 52 41 A22 18 0 0 1 12 41 Z" fill="#451A03" opacity="0.78" />
+      <ellipse cx="26" cy="34" rx="13" ry="10" fill="#92400E" opacity="0.55" />
+      <path d="M22 36 V54 M32 38 V57 M42 36 V54" stroke="#451A03" stroke-width="2.6" stroke-linecap="round" opacity="0.65" />
+      <!-- Layered Titan canopy crown (self-contained solid fills, no defs/url) -->
+      <circle cx="17" cy="24" r="12" fill="#15803D" stroke="#000000" stroke-width="3.2" />
+      <circle cx="16" cy="21" r="8" fill="#22C55E" />
+      <circle cx="14.5" cy="18.5" r="4.2" fill="#86EFAC" opacity="0.78" />
+      <circle cx="47" cy="24" r="12" fill="#15803D" stroke="#000000" stroke-width="3.2" />
+      <circle cx="46" cy="21" r="8" fill="#22C55E" />
+      <circle cx="44.5" cy="18.5" r="4.2" fill="#86EFAC" opacity="0.75" />
+      <circle cx="32" cy="18" r="15" fill="#14532D" stroke="#000000" stroke-width="3.5" />
+      <circle cx="32" cy="16.5" r="12.2" fill="#16A34A" />
+      <ellipse cx="29" cy="13.5" rx="9" ry="7" fill="#4ADE80" opacity="0.88" />
+      <ellipse cx="26" cy="11" rx="4.8" ry="3" transform="rotate(-18 26 11)" fill="#BBF7D0" opacity="0.85" />
+      <!-- Golden blossoms tucked into the canopy -->
+      <circle cx="20" cy="19" r="3.4" fill="#F472B6" stroke="#000" stroke-width="1.6" />
+      <circle cx="44" cy="18" r="3.4" fill="#38BDF8" stroke="#000" stroke-width="1.6" />
+      <circle cx="32" cy="11" r="4" fill="#FDE047" stroke="#000" stroke-width="1.8" />
+      <!-- Glowing titan eyes -->
+      <rect x="21" y="34" width="7" height="5" rx="2" fill="#FEF08A" stroke="#000" stroke-width="1.8" />
+      <rect x="36" y="34" width="7" height="5" rx="2" fill="#FEF08A" stroke="#000" stroke-width="1.8" />
+      <!-- Emerald bark crest -->
+      <polygon points="32,41 36,46 32,51 28,46" fill="#4ADE80" stroke="#000" stroke-width="1.8" />
+    </svg>
+  `.trim();
+}
 
 function createSpearBallSvg() {
   return `
@@ -761,19 +823,12 @@ function createUpgradedBanhammerTitanAdminBallSvg() {
 function createElfCampBallSvg() {
   return `
     <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
-      <defs>
-        <radialGradient id="elfCampNight" cx="50%" cy="35%" r="65%">
-          <stop offset="0%" stop-color="#1E3A8A" />
-          <stop offset="65%" stop-color="#0F172A" />
-          <stop offset="100%" stop-color="#020617" />
-        </radialGradient>
-        <radialGradient id="elfCampLantern" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stop-color="#FEF08A" />
-          <stop offset="60%" stop-color="#F59E0B" stop-opacity="0.65" />
-          <stop offset="100%" stop-color="#F59E0B" stop-opacity="0" />
-        </radialGradient>
-      </defs>
-      <circle cx="32" cy="32" r="27" fill="url(#elfCampNight)" stroke="#000000" stroke-width="4" />
+      <circle cx="32" cy="32" r="27" fill="#0F172A" stroke="#000000" stroke-width="4" />
+      <circle cx="32" cy="26" r="21" fill="#1E3A8A" opacity="0.72" />
+      <circle cx="32" cy="20" r="13" fill="#2563EB" opacity="0.34" />
+      <circle cx="19" cy="17" r="1.4" fill="#FEF08A" />
+      <circle cx="46" cy="15" r="1.3" fill="#FFFFFF" />
+      <circle cx="41" cy="22" r="1" fill="#FEF08A" opacity="0.85" />
       <!-- Snowy ground -->
       <path d="M8 42 Q32 37 56 42 A26 26 0 0 1 8 42 Z" fill="#E2E8F0" stroke="#000000" stroke-width="1.6" />
       <!-- Pine trees -->
@@ -786,7 +841,8 @@ function createElfCampBallSvg() {
       <path d="M28 43 L32 31 L36 43 Z" fill="#FDE047" stroke="#000000" stroke-width="1.4" />
       <!-- Snow cap & star finial -->
       <polygon points="32,10 34,15 39,15 35,18 36,22 32,19 28,22 29,18 25,15 30,15" fill="#FACC15" stroke="#000000" stroke-width="1.2" />
-      <circle cx="32" cy="36" r="10" fill="url(#elfCampLantern)" />
+      <circle cx="32" cy="37" r="9.5" fill="#F59E0B" opacity="0.28" />
+      <circle cx="32" cy="37" r="5" fill="#FEF08A" opacity="0.38" />
       <!-- Small gift beside tent -->
       <rect x="40" y="38" width="7" height="6" rx="1" fill="#FACC15" stroke="#000000" stroke-width="1.2" />
       <rect x="43" y="38" width="1.4" height="6" fill="#EF4444" />
@@ -822,18 +878,13 @@ function createElfMinionSvg() {
 function createGlitchBallSvg() {
   return `
     <svg viewBox="0 0 64 64" class="ball-vector-svg glitch-ball-svg" aria-hidden="true">
-      <defs>
-        <linearGradient id="glitchCoreGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#0f172a" />
-          <stop offset="50%" stop-color="#311042" />
-          <stop offset="100%" stop-color="#020617" />
-        </linearGradient>
-      </defs>
       <!-- Chromatic aberration ghost circles -->
       <circle cx="28" cy="33" r="24" fill="#22d3ee" opacity="0.45" />
       <circle cx="36" cy="35" r="24" fill="#f43f5e" opacity="0.45" />
       <!-- Core glitched sphere -->
-      <circle cx="32" cy="34" r="24" fill="url(#glitchCoreGrad)" stroke="#000000" stroke-width="4" />
+      <circle cx="32" cy="34" r="24" fill="#180a29" stroke="#000000" stroke-width="4" />
+      <ellipse cx="28" cy="27" rx="16" ry="14" fill="#311042" opacity="0.72" />
+      <path d="M12 40 A21 21 0 0 0 52 40 A22 18 0 0 1 12 40 Z" fill="#020617" opacity="0.78" />
       <!-- Horizontal glitch tear bands -->
       <rect x="7" y="19" width="38" height="4.5" fill="#22d3ee" opacity="0.85" />
       <rect x="20" y="29" width="39" height="3.8" fill="#f43f5e" opacity="0.85" />
@@ -858,27 +909,17 @@ function createGlitchBallSvg() {
 function createDjBallSvg() {
   return `
     <svg viewBox="0 0 64 64" class="ball-vector-svg dj-ball-svg" aria-hidden="true">
-      <defs>
-        <radialGradient id="djCoreGrad" cx="36%" cy="30%" r="68%">
-          <stop offset="0%" stop-color="#fef08a" />
-          <stop offset="35%" stop-color="#f59e0b" />
-          <stop offset="72%" stop-color="#7c3aed" />
-          <stop offset="100%" stop-color="#1e1b4b" />
-        </radialGradient>
-        <linearGradient id="djVisorGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stop-color="#22d3ee" />
-          <stop offset="50%" stop-color="#f472b6" />
-          <stop offset="100%" stop-color="#facc15" />
-        </linearGradient>
-      </defs>
       <!-- Outer beat shockwave arcs -->
       <path d="M6 20 A28 28 0 0 0 6 44" fill="none" stroke="#facc15" stroke-width="2.6" stroke-linecap="round" opacity="0.9" />
       <path d="M58 20 A28 28 0 0 1 58 44" fill="none" stroke="#22d3ee" stroke-width="2.6" stroke-linecap="round" opacity="0.9" />
       <!-- Vinyl base disc -->
       <ellipse cx="32" cy="54" rx="22" ry="5.5" fill="#0f172a" stroke="#000000" stroke-width="2.6" />
       <ellipse cx="32" cy="53.6" rx="15.5" ry="3.2" fill="none" stroke="#facc15" stroke-width="1.5" stroke-dasharray="5 3" />
-      <!-- Main DJ sphere -->
-      <circle cx="32" cy="33" r="20.5" fill="url(#djCoreGrad)" stroke="#000000" stroke-width="3.6" />
+      <!-- Main DJ sphere (self-contained solid layers) -->
+      <circle cx="32" cy="33" r="20.5" fill="#7c3aed" stroke="#000000" stroke-width="3.6" />
+      <path d="M14 40 A19 19 0 0 0 50 40 A20 17 0 0 1 14 40 Z" fill="#1e1b4b" opacity="0.72" />
+      <circle cx="29" cy="28" r="14" fill="#f59e0b" opacity="0.78" />
+      <ellipse cx="26" cy="22" rx="9" ry="6" fill="#fef08a" opacity="0.72" />
       <!-- Headphones band & ear cups -->
       <path d="M12 31 A20 20 0 0 1 52 31" fill="none" stroke="#111827" stroke-width="5.2" stroke-linecap="round" />
       <path d="M14 29 A18 18 0 0 1 50 29" fill="none" stroke="#facc15" stroke-width="2" stroke-linecap="round" />
@@ -894,7 +935,8 @@ function createDjBallSvg() {
       <rect x="34.6" y="28.4" width="3.2" height="6.4" rx="1" fill="#4ade80" />
       <rect x="39.3" y="29.6" width="3.2" height="5.2" rx="1" fill="#22d3ee" />
       <!-- Smile groove -->
-      <path d="M24 41.5 Q32 46.5 40 41.5" fill="none" stroke="url(#djVisorGrad)" stroke-width="2.8" stroke-linecap="round" />
+      <path d="M24 41.5 Q32 46.5 40 41.5" fill="none" stroke="#f472b6" stroke-width="2.8" stroke-linecap="round" />
+      <path d="M26 42.6 Q32 45.6 38 42.6" fill="none" stroke="#fde047" stroke-width="1.3" stroke-linecap="round" />
       <!-- Floating note -->
       <g transform="translate(45, 4)">
         <path d="M5 10 V2 L12 0 V8" fill="none" stroke="#facc15" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
@@ -908,24 +950,6 @@ function createDjBallSvg() {
 function createFrostDjBallSvg() {
   return `
     <svg viewBox="0 0 64 64" class="ball-vector-svg frost-dj-ball-svg" aria-hidden="true">
-      <defs>
-        <radialGradient id="frostDjCoreGrad" cx="38%" cy="32%" r="65%">
-          <stop offset="0%" stop-color="#e0f2fe" />
-          <stop offset="42%" stop-color="#38bdf8" />
-          <stop offset="78%" stop-color="#0284c7" />
-          <stop offset="100%" stop-color="#1e1b4b" />
-        </radialGradient>
-        <linearGradient id="frostDjVisorGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stop-color="#f472b6" />
-          <stop offset="50%" stop-color="#22d3ee" />
-          <stop offset="100%" stop-color="#a855f7" />
-        </linearGradient>
-        <linearGradient id="frostDjBandGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#f8fafc" />
-          <stop offset="55%" stop-color="#38bdf8" />
-          <stop offset="100%" stop-color="#0369a1" />
-        </linearGradient>
-      </defs>
       <!-- Outer neon soundwave arcs -->
       <path d="M7 22 A26 26 0 0 0 7 44" fill="none" stroke="#67e8f9" stroke-width="2.6" stroke-linecap="round" opacity="0.85" />
       <path d="M11 26 A21 21 0 0 0 11 40" fill="none" stroke="#e879f9" stroke-width="2" stroke-linecap="round" opacity="0.9" />
@@ -939,12 +963,16 @@ function createFrostDjBallSvg() {
       <ellipse cx="32" cy="54" rx="22" ry="6" fill="#0f172a" stroke="#000000" stroke-width="2.6" />
       <ellipse cx="32" cy="53.5" rx="16.5" ry="3.6" fill="none" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="6 4" />
       <!-- Main icy DJ sphere -->
-      <circle cx="33" cy="34" r="20.5" fill="url(#frostDjCoreGrad)" stroke="#000000" stroke-width="3.6" />
+      <circle cx="33" cy="34" r="20.5" fill="#0284c7" stroke="#000000" stroke-width="3.6" />
+      <path d="M15 41 A19 19 0 0 0 51 41 A20 17 0 0 1 15 41 Z" fill="#1e1b4b" opacity="0.65" />
+      <circle cx="30" cy="28" r="14" fill="#38bdf8" opacity="0.88" />
+      <ellipse cx="26" cy="22" rx="8.5" ry="5.5" fill="#e0f2fe" opacity="0.72" />
       <!-- Frost crystal shine -->
       <path d="M23 19 Q31 15 41 19" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.72" />
       <path d="M44 42 L48 44 L46 48" fill="none" stroke="#e0f2fe" stroke-width="1.8" stroke-linecap="round" opacity="0.7" />
       <!-- Left-facing neon DJ visor / sunglasses -->
-      <path d="M13 28 L33 27 Q37 27 36 32 L34 36 Q32 38 28 38 L15 37 Q12 36 13 32 Z" fill="url(#frostDjVisorGrad)" stroke="#000000" stroke-width="2.8" />
+      <path d="M13 28 L33 27 Q37 27 36 32 L34 36 Q32 38 28 38 L15 37 Q12 36 13 32 Z" fill="#22d3ee" stroke="#000000" stroke-width="2.8" />
+      <path d="M13 28 L23 27.5 L20 37.3 L15 37 Q12 36 13 32 Z" fill="#f472b6" opacity="0.85" />
       <path d="M15.5 31 L24 30.5" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.88" />
       <!-- Equalizer smile bar -->
       <rect x="19" y="42" width="3" height="4.5" rx="1" fill="#e0f2fe" stroke="#000000" stroke-width="1.1" />
@@ -953,7 +981,7 @@ function createFrostDjBallSvg() {
       <rect x="31" y="42.5" width="3" height="4" rx="1" fill="#e0f2fe" stroke="#000000" stroke-width="1.1" />
       <!-- Headphones band -->
       <path d="M22 15 Q36 5 50 18 Q54 24 53 33" fill="none" stroke="#000000" stroke-width="7.2" stroke-linecap="round" />
-      <path d="M22 15 Q36 5 50 18 Q54 24 53 33" fill="none" stroke="url(#frostDjBandGrad)" stroke-width="4" stroke-linecap="round" />
+      <path d="M22 15 Q36 5 50 18 Q54 24 53 33" fill="none" stroke="#7dd3fc" stroke-width="4" stroke-linecap="round" />
       <!-- Headphone earcup -->
       <ellipse cx="47" cy="34" rx="6.8" ry="9.5" fill="#0f172a" stroke="#000000" stroke-width="3" />
       <ellipse cx="46.2" cy="34" rx="3.8" ry="6.2" fill="#22d3ee" stroke="#000000" stroke-width="1.6" />
@@ -967,13 +995,6 @@ function createFrostDjBallSvg() {
 function createRadioFanbotBallSvg() {
   return `
     <svg viewBox="0 0 64 64" class="ball-vector-svg fanbot-ball-svg" aria-hidden="true">
-      <defs>
-        <radialGradient id="radioFanbotGrad" cx="38%" cy="30%" r="70%">
-          <stop offset="0%" stop-color="#e0f2fe" />
-          <stop offset="48%" stop-color="#38bdf8" />
-          <stop offset="100%" stop-color="#1e3a8a" />
-        </radialGradient>
-      </defs>
       <!-- Antenna -->
       <line x1="38" y1="14" x2="48" y2="4" stroke="#0f172a" stroke-width="4.4" stroke-linecap="round" />
       <line x1="38" y1="14" x2="48" y2="4" stroke="#facc15" stroke-width="2" stroke-linecap="round" />
@@ -981,7 +1002,9 @@ function createRadioFanbotBallSvg() {
       <!-- Signal waves -->
       <path d="M54 9 A8 8 0 0 1 56 18" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round" />
       <!-- Main body -->
-      <circle cx="32" cy="34" r="22" fill="url(#radioFanbotGrad)" stroke="#000000" stroke-width="3.6" />
+      <circle cx="32" cy="34" r="22" fill="#38bdf8" stroke="#000000" stroke-width="3.6" />
+      <path d="M12 40 A20 20 0 0 0 52 40 A21 18 0 0 1 12 40 Z" fill="#1e3a8a" opacity="0.68" />
+      <ellipse cx="26" cy="21" rx="9" ry="5" fill="#e0f2fe" opacity="0.65" />
       <!-- Robot ear knobs -->
       <rect x="6" y="29" width="6" height="11" rx="2.5" fill="#475569" stroke="#000000" stroke-width="2.2" />
       <rect x="52" y="29" width="6" height="11" rx="2.5" fill="#475569" stroke="#000000" stroke-width="2.2" />
@@ -1004,20 +1027,15 @@ function createRadioFanbotBallSvg() {
 function createAnnouncerFanbotBallSvg() {
   return `
     <svg viewBox="0 0 64 64" class="ball-vector-svg fanbot-ball-svg" aria-hidden="true">
-      <defs>
-        <radialGradient id="announcerFanbotGrad" cx="38%" cy="30%" r="70%">
-          <stop offset="0%" stop-color="#fef9c3" />
-          <stop offset="48%" stop-color="#f59e0b" />
-          <stop offset="100%" stop-color="#7c2d12" />
-        </radialGradient>
-      </defs>
       <!-- Dual broadcast waves -->
       <path d="M6 19 A28 28 0 0 0 6 45" fill="none" stroke="#facc15" stroke-width="2.4" stroke-linecap="round" />
       <path d="M58 19 A28 28 0 0 1 58 45" fill="none" stroke="#facc15" stroke-width="2.4" stroke-linecap="round" />
       <!-- Top crown antenna -->
       <polygon points="24,14 27,5 32,11 37,5 40,14" fill="#facc15" stroke="#000000" stroke-width="2.2" stroke-linejoin="round" />
       <!-- Main body -->
-      <circle cx="32" cy="34" r="21.5" fill="url(#announcerFanbotGrad)" stroke="#000000" stroke-width="3.6" />
+      <circle cx="32" cy="34" r="21.5" fill="#f59e0b" stroke="#000000" stroke-width="3.6" />
+      <path d="M12 40 A20 20 0 0 0 52 40 A21 18 0 0 1 12 40 Z" fill="#7c2d12" opacity="0.68" />
+      <ellipse cx="26" cy="21" rx="9" ry="5" fill="#fef9c3" opacity="0.72" />
       <!-- Broadcast headset -->
       <path d="M11 32 A21 21 0 0 1 53 32" fill="none" stroke="#1e293b" stroke-width="4.4" stroke-linecap="round" />
       <rect x="6" y="27" width="8" height="14" rx="3.5" fill="#1e293b" stroke="#000000" stroke-width="2.2" />
@@ -1037,19 +1055,6 @@ function createAnnouncerFanbotBallSvg() {
 function createDjFanbotBallSvg() {
   return `
     <svg viewBox="0 0 64 64" class="ball-vector-svg fanbot-ball-svg" aria-hidden="true">
-      <defs>
-        <radialGradient id="djFanbotGrad" cx="38%" cy="30%" r="70%">
-          <stop offset="0%" stop-color="#f5d0fe" />
-          <stop offset="40%" stop-color="#a855f7" />
-          <stop offset="76%" stop-color="#2563eb" />
-          <stop offset="100%" stop-color="#09090b" />
-        </radialGradient>
-        <linearGradient id="djFanbotNeon" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stop-color="#22d3ee" />
-          <stop offset="50%" stop-color="#f472b6" />
-          <stop offset="100%" stop-color="#facc15" />
-        </linearGradient>
-      </defs>
       <!-- Neon beat arcs -->
       <path d="M5 17 A30 30 0 0 0 5 47" fill="none" stroke="#22d3ee" stroke-width="2.6" stroke-linecap="round" />
       <path d="M59 17 A30 30 0 0 1 59 47" fill="none" stroke="#f472b6" stroke-width="2.6" stroke-linecap="round" />
@@ -1059,23 +1064,27 @@ function createDjFanbotBallSvg() {
       <line x1="42" y1="14" x2="48" y2="5" stroke="#000000" stroke-width="4" stroke-linecap="round" />
       <circle cx="49" cy="5" r="3" fill="#f472b6" stroke="#000000" stroke-width="1.8" />
       <!-- Main body -->
-      <circle cx="32" cy="34" r="21.5" fill="url(#djFanbotGrad)" stroke="#000000" stroke-width="3.6" />
+      <circle cx="32" cy="34" r="21.5" fill="#2563eb" stroke="#000000" stroke-width="3.6" />
+      <path d="M12 41 A20 20 0 0 0 52 41 A21 18 0 0 1 12 41 Z" fill="#09090b" opacity="0.65" />
+      <circle cx="30" cy="28" r="14" fill="#a855f7" opacity="0.86" />
+      <ellipse cx="26" cy="21" rx="8.5" ry="5" fill="#f5d0fe" opacity="0.72" />
       <!-- Oversized DJ headphones -->
       <path d="M11 31 A21 21 0 0 1 53 31" fill="none" stroke="#09090b" stroke-width="5.6" stroke-linecap="round" />
-      <path d="M13 29 A19 19 0 0 1 51 29" fill="none" stroke="url(#djFanbotNeon)" stroke-width="2.2" stroke-linecap="round" />
+      <path d="M13 29 A19 19 0 0 1 51 29" fill="none" stroke="#22d3ee" stroke-width="2.2" stroke-linecap="round" />
       <rect x="4" y="25" width="9.5" height="17" rx="4.2" fill="#09090b" stroke="#000000" stroke-width="2.4" />
       <rect x="6.5" y="28.5" width="4.4" height="10" rx="2" fill="#22d3ee" />
       <rect x="50.5" y="25" width="9.5" height="17" rx="4.2" fill="#09090b" stroke="#000000" stroke-width="2.4" />
       <rect x="53.1" y="28.5" width="4.4" height="10" rx="2" fill="#f472b6" />
       <!-- LED equalizer visor -->
-      <rect x="16" y="24" width="32" height="13" rx="4.5" fill="#09090b" stroke="url(#djFanbotNeon)" stroke-width="2.2" />
+      <rect x="16" y="24" width="32" height="13" rx="4.5" fill="#09090b" stroke="#f472b6" stroke-width="2.2" />
       <rect x="19.5" y="30" width="3.2" height="5" rx="1" fill="#22d3ee" />
       <rect x="24.5" y="26.8" width="3.2" height="8.2" rx="1" fill="#f472b6" />
       <rect x="29.5" y="26" width="3.2" height="9" rx="1" fill="#facc15" />
       <rect x="34.5" y="27.4" width="3.2" height="7.6" rx="1" fill="#4ade80" />
       <rect x="39.5" y="29.5" width="3.2" height="5.5" rx="1" fill="#22d3ee" />
       <!-- Robotic equalizer smile -->
-      <path d="M22 43 Q32 49 42 43" fill="none" stroke="url(#djFanbotNeon)" stroke-width="3" stroke-linecap="round" />
+      <path d="M22 43 Q32 49 42 43" fill="none" stroke="#22d3ee" stroke-width="3" stroke-linecap="round" />
+      <path d="M25 44.3 Q32 47.7 39 44.3" fill="none" stroke="#facc15" stroke-width="1.3" stroke-linecap="round" />
       <!-- Turntable base -->
       <ellipse cx="32" cy="56" rx="21" ry="4.6" fill="#09090b" stroke="#000000" stroke-width="2.4" />
       <ellipse cx="32" cy="55.6" rx="14" ry="2.4" fill="none" stroke="#22d3ee" stroke-width="1.4" stroke-dasharray="5 3" />
@@ -1992,9 +2001,25 @@ export const BALL_CATALOG = {
       '包帯を4個所持。先頭以外の時、4ターンに一度「自分の攻撃力×2.5 × 先頭の最大HPの3%」分を回復。先頭にいる時、3ターンに一度「自分の攻撃力×2.5 × 自分の最大HPの3%」分を自己回復する。包帯が0個になると回復できなくなる。',
     svg: createMedicBallSvg(),
   },
+  titan_tree_ball: {
+    id: 'titan_tree_ball',
+    name: 'タイタンツリーボール',
+    rarity: 'legend',
+    level: 1,
+    hp: 35,
+    atk: 2,
+    sizeScale: 1.2,
+    attributes: ['花畑召喚(8T・最大2回)', '枯れ復活(8T後HP50%)'],
+    piercing: false,
+    isPhysical: true,
+    abilityTitle: '特殊能力（レジェンド・タイタンツリー）',
+    ability:
+      '8ターンかけて「花畑」を作る（最大2回まで・HPはタイタンツリーボールの最大HPの35%、攻撃力は攻撃力の75%）。1回倒されると枯れて最後尾へ移動し、8ターン耐えるとHP50%で後ろで復活する。',
+    svg: createTitanTreeBallSvg(),
+  },
   upgraded_titan_sponge_ball: {
     id: 'upgraded_titan_sponge_ball',
-    name: '吸収力をアップグレードしたタイタンスポンジボール',
+    name: 'アップグレードタイタンスポンジボール',
     rarity: 'mythic',
     displaySlotRarity: 'legend',
     level: 1,
@@ -2010,7 +2035,7 @@ export const BALL_CATALOG = {
   },
   upgraded_titan_rubber_ball: {
     id: 'upgraded_titan_rubber_ball',
-    name: 'アタックをアップグレードしたタイタンゴムボール',
+    name: 'アップグレードタイタンゴムボール',
     rarity: 'mythic',
     displaySlotRarity: 'legend',
     level: 1,
@@ -2026,7 +2051,7 @@ export const BALL_CATALOG = {
   },
   upgraded_titan_plastic_ball: {
     id: 'upgraded_titan_plastic_ball',
-    name: '変形技術をアップグレードしたタイタンプラスチックボール',
+    name: 'アップグレードタイタンプラスチックボール',
     rarity: 'mythic',
     displaySlotRarity: 'legend',
     level: 1,
@@ -2043,7 +2068,7 @@ export const BALL_CATALOG = {
   },
   upgraded_titan_medic_ball: {
     id: 'upgraded_titan_medic_ball',
-    name: '医療キットをアップグレードしたタイタンメディックボール',
+    name: 'アップグレードタイタンメディックボール',
     rarity: 'mythic',
     displaySlotRarity: 'legend',
     level: 1,
@@ -2057,6 +2082,42 @@ export const BALL_CATALOG = {
     ability:
       '医療キットを3個保持。先頭以外の時、5ターンに一度「自分の攻撃力×2.5 × 先頭の最大HPの10%」分を回復（自己回復は不可）。死亡時に残っている医療キットを味方に分け与え、味方全員の最大HPを1個につき+7.5%上げる（最大+22.5%）。',
     svg: createUpgradedTitanMedicBallSvg(),
+  },
+  elite_sponge_ball: {
+    id: 'elite_sponge_ball',
+    name: 'エリートスポンジボール',
+    rarity: 'boss',
+    level: 1,
+    hp: 120,
+    atk: 4,
+    sizeScale: 1.38,
+    attributes: ['復活(HP50%+攻1.5倍)', '6T毎 ダメ吸収＆25%回復'],
+    piercing: false,
+    isPhysical: true,
+    excludeFromVs: true,
+    isBossBall: true,
+    abilityTitle: '特殊能力（ボス・エリートスポンジ）',
+    ability:
+      '死亡時、1度だけ最大HPの50%で復活し攻撃力を1.5倍にする。さらに6ターンに一度ダメージを吸収し、その吸収した分の25%自分のHPを回復する（最大15まで）。',
+    svg: createEliteSpongeBallSvg(),
+  },
+  lil_elite_sponge_ball: {
+    id: 'lil_elite_sponge_ball',
+    name: 'リル・エリートスポンジボール',
+    rarity: 'boss',
+    level: 1,
+    hp: 40,
+    atk: 3.5,
+    sizeScale: 1.0,
+    attributes: ['復活(HP50%+攻1.5倍)', '6T毎 ダメ吸収＆25%回復'],
+    piercing: false,
+    isPhysical: true,
+    excludeFromVs: true,
+    isStoryRewardBall: true,
+    abilityTitle: '特殊能力（ボス・チャプター1ハード報酬）',
+    ability:
+      'エリートスポンジボールと同じ能力を持つ。死亡時、1度だけ最大HPの50%で復活し攻撃力を1.5倍にする。さらに6ターンに一度ダメージを吸収し、吸収分の25%自分のHPを回復する（最大15まで）。',
+    svg: createLilEliteSpongeBallSvg(),
   },
 };
 
@@ -2088,29 +2149,16 @@ export const TITAN_RAID_BOSS_SPEC = Object.freeze({
   ability: 'HP2500・4時間ごとに更新される個人レイドボス。倒すとレイドクレートを25個獲得できます。3ターンに1度攻撃力が3倍になり、6ターンに1度貫き攻撃で先頭と1つ後ろのボールにもダメージを与えます。',
   svg: `
     <svg viewBox="0 0 80 80" class="ball-vector-svg titan-raid-boss-svg" aria-hidden="true">
-      <defs>
-        <radialGradient id="titanRaidGlow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stop-color="#facc15" stop-opacity="0.75"/>
-          <stop offset="65%" stop-color="#dc2626" stop-opacity="0.32"/>
-          <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
-        </radialGradient>
-        <linearGradient id="titanRaidCrown" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#fef08a"/>
-          <stop offset="50%" stop-color="#f59e0b"/>
-          <stop offset="100%" stop-color="#b45309"/>
-        </linearGradient>
-        <linearGradient id="titanRaidBody" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="#4c1d95"/>
-          <stop offset="48%" stop-color="#7e22ce"/>
-          <stop offset="100%" stop-color="#1e1b4b"/>
-        </linearGradient>
-      </defs>
-      <circle cx="40" cy="42" r="35" fill="url(#titanRaidGlow)"/>
-      <path d="M20 25 L27 7 L40 17 L53 7 L60 25 Z" fill="url(#titanRaidCrown)" stroke="#000000" stroke-width="3" stroke-linejoin="round"/>
+      <circle cx="40" cy="42" r="35" fill="#dc2626" opacity="0.22"/>
+      <circle cx="40" cy="42" r="29" fill="#facc15" opacity="0.24"/>
+      <path d="M20 25 L27 7 L40 17 L53 7 L60 25 Z" fill="#f59e0b" stroke="#000000" stroke-width="3" stroke-linejoin="round"/>
+      <polygon points="27,7 34,20 22,22" fill="#fef08a" opacity="0.65"/>
       <circle cx="27" cy="7" r="3.2" fill="#ef4444" stroke="#000000" stroke-width="1.5"/>
       <circle cx="40" cy="17" r="3.5" fill="#38bdf8" stroke="#000000" stroke-width="1.5"/>
       <circle cx="53" cy="7" r="3.2" fill="#ef4444" stroke="#000000" stroke-width="1.5"/>
-      <circle cx="40" cy="45" r="28" fill="url(#titanRaidBody)" stroke="#000000" stroke-width="4"/>
+      <circle cx="40" cy="45" r="28" fill="#6b21a8" stroke="#000000" stroke-width="4"/>
+      <path d="M16 52 A25 25 0 0 0 64 52 A26 22 0 0 1 16 52 Z" fill="#1e1b4b" opacity="0.78"/>
+      <ellipse cx="34" cy="33" rx="14" ry="8" fill="#a855f7" opacity="0.52"/>
       <path d="M13 38 L22 31 L58 31 L67 38" fill="none" stroke="#facc15" stroke-width="3.2" stroke-linecap="round"/>
       <rect x="20" y="37" width="40" height="14" rx="7" fill="#09090b" stroke="#facc15" stroke-width="2.6"/>
       <circle cx="30" cy="44" r="4.5" fill="#ef4444"/>
@@ -2230,14 +2278,8 @@ const CRATE_SVGS = Object.freeze({
   `.trim(),
   admin_kotaro_crate: `
     <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
-      <defs>
-        <linearGradient id="adminKotaroCrateBg" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#1E1B4B" />
-          <stop offset="50%" stop-color="#F59E0B" />
-          <stop offset="100%" stop-color="#0F172A" />
-        </linearGradient>
-      </defs>
-      <rect x="10" y="20" width="44" height="36" rx="5" fill="url(#adminKotaroCrateBg)" stroke="#EC4899" stroke-width="3" />
+      <rect x="10" y="20" width="44" height="36" rx="5" fill="#1E1B4B" stroke="#EC4899" stroke-width="3" />
+      <polygon points="10,20 54,20 10,56" fill="#F59E0B" opacity="0.52" />
       <rect x="7" y="14" width="50" height="10" rx="4" fill="#18181B" stroke="#3B82F6" stroke-width="3" />
       <rect x="27" y="14" width="10" height="42" fill="#EF4444" stroke="#000000" stroke-width="2" />
       <rect x="10" y="34" width="44" height="9" fill="#3B82F6" stroke="#000000" stroke-width="2" />
@@ -2248,14 +2290,9 @@ const CRATE_SVGS = Object.freeze({
   `.trim(),
   admin_ramo_crate: `
     <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
-      <defs>
-        <linearGradient id="adminRamoCrateBg" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#EF4444" />
-          <stop offset="52%" stop-color="#2563EB" />
-          <stop offset="100%" stop-color="#EC4899" />
-        </linearGradient>
-      </defs>
-      <rect x="10" y="20" width="44" height="36" rx="5" fill="url(#adminRamoCrateBg)" stroke="#000000" stroke-width="3.2" />
+      <rect x="10" y="20" width="44" height="36" rx="5" fill="#2563EB" stroke="#000000" stroke-width="3.2" />
+      <polygon points="10,20 38,20 10,48" fill="#EF4444" opacity="0.82" />
+      <polygon points="54,28 54,56 26,56" fill="#EC4899" opacity="0.82" />
       <rect x="7" y="14" width="50" height="10" rx="4" fill="#0F172A" stroke="#EC4899" stroke-width="3" />
       <rect x="27" y="14" width="10" height="42" fill="#0F172A" stroke="#38BDF8" stroke-width="2" />
       <rect x="10" y="34" width="44" height="9" fill="#0F172A" stroke="#F43F5E" stroke-width="2" />
@@ -2267,14 +2304,9 @@ const CRATE_SVGS = Object.freeze({
   `.trim(),
   admin_dragon_crate: `
     <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
-      <defs>
-        <linearGradient id="adminDragonCrateBg" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#09090B" />
-          <stop offset="55%" stop-color="#1E1B4B" />
-          <stop offset="100%" stop-color="#4C0519" />
-        </linearGradient>
-      </defs>
-      <rect x="10" y="20" width="44" height="36" rx="5" fill="url(#adminDragonCrateBg)" stroke="#EF4444" stroke-width="3" />
+      <rect x="10" y="20" width="44" height="36" rx="5" fill="#1E1B4B" stroke="#EF4444" stroke-width="3" />
+      <polygon points="10,20 34,20 10,44" fill="#09090B" opacity="0.85" />
+      <polygon points="54,32 54,56 30,56" fill="#4C0519" opacity="0.88" />
       <rect x="7" y="14" width="50" height="10" rx="4" fill="#09090B" stroke="#2563EB" stroke-width="3" />
       <rect x="27" y="14" width="10" height="42" fill="#EC4899" stroke="#000000" stroke-width="2" />
       <rect x="10" y="34" width="44" height="9" fill="#EF4444" stroke="#000000" stroke-width="2" />
@@ -2285,16 +2317,11 @@ const CRATE_SVGS = Object.freeze({
   `.trim(),
   fanbot_crate: `
     <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
-      <defs>
-        <linearGradient id="fanbotCrateBg" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#0EA5E9" />
-          <stop offset="50%" stop-color="#6366F1" />
-          <stop offset="100%" stop-color="#A855F7" />
-        </linearGradient>
-      </defs>
       <line x1="32" y1="14" x2="32" y2="5" stroke="#000000" stroke-width="4" stroke-linecap="round" />
       <circle cx="32" cy="5" r="3.2" fill="#FACC15" stroke="#000000" stroke-width="1.8" />
-      <rect x="10" y="20" width="44" height="36" rx="5" fill="url(#fanbotCrateBg)" stroke="#000000" stroke-width="3.2" />
+      <rect x="10" y="20" width="44" height="36" rx="5" fill="#6366F1" stroke="#000000" stroke-width="3.2" />
+      <polygon points="10,20 38,20 10,48" fill="#0EA5E9" opacity="0.72" />
+      <polygon points="54,28 54,56 26,56" fill="#A855F7" opacity="0.72" />
       <rect x="7" y="14" width="50" height="10" rx="4" fill="#1E293B" stroke="#000000" stroke-width="3" />
       <rect x="27" y="14" width="10" height="42" fill="#FACC15" stroke="#000000" stroke-width="2" />
       <rect x="10" y="34" width="44" height="9" fill="#22D3EE" stroke="#000000" stroke-width="2" />
@@ -2312,14 +2339,9 @@ export function getCrateSvg(crateId = 'christmas_crate') {
 function createHoneyBallSvg() {
   return `
     <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
-      <defs>
-        <linearGradient id="honeyBallBody" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="#FEF08A" />
-          <stop offset="48%" stop-color="#F59E0B" />
-          <stop offset="100%" stop-color="#B45309" />
-        </linearGradient>
-      </defs>
-      <circle cx="32" cy="32" r="27" fill="url(#honeyBallBody)" stroke="#000000" stroke-width="4" />
+      <circle cx="32" cy="32" r="27" fill="#F59E0B" stroke="#000000" stroke-width="4" />
+      <path d="M10 38 A24 24 0 0 0 54 38 A26 22 0 0 1 10 38 Z" fill="#B45309" opacity="0.62" />
+      <ellipse cx="26" cy="22" rx="14" ry="9" fill="#FEF08A" opacity="0.48" />
       <path d="M12 20 Q18 32 22 25 Q26 19 30 34 Q33 42 37 29 Q41 20 45 27 Q49 34 53 20 A27 27 0 0 0 12 20 Z" fill="#FDE047" stroke="#78350F" stroke-width="1.8" />
       <circle cx="22" cy="38" r="2.8" fill="#FEF9C3" opacity="0.7" />
       <circle cx="42" cy="41" r="3.5" fill="#78350F" opacity="0.32" />
@@ -2544,4 +2566,64 @@ function createUpgradedTitanMedicBallSvg() {
     </svg>
   `.trim();
 }
+
+function createEliteSpongeBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg elite-sponge-svg" aria-hidden="true">
+      <!-- Boss fiery outer aura -->
+      <circle cx="32" cy="34" r="29" fill="#EF4444" opacity="0.28" />
+      <circle cx="32" cy="34" r="25" fill="#F97316" opacity="0.32" />
+      <!-- Boss flame crown -->
+      <polygon points="15,17 21,4 28,13 32,2 36,13 43,4 49,17 44,21 20,21" fill="#F97316" stroke="#000000" stroke-width="2.8" stroke-linejoin="round" />
+      <polygon points="22,15 26,8 32,14 38,8 42,15" fill="#FEF08A" opacity="0.82" />
+      <!-- Crimson-gold elite sponge body -->
+      <circle cx="32" cy="36" r="24" fill="#F59E0B" stroke="#000000" stroke-width="4" />
+      <path d="M10 41 A23 23 0 0 0 54 41 A24 20 0 0 1 10 41 Z" fill="#B91C1C" opacity="0.68" />
+      <ellipse cx="27" cy="27" rx="14" ry="10" fill="#FDE047" opacity="0.58" />
+      <!-- Sponge pores (darker amber/red) -->
+      <circle cx="19" cy="34" r="3.4" fill="#991B1B" opacity="0.55" />
+      <circle cx="45" cy="31" r="2.8" fill="#991B1B" opacity="0.55" />
+      <circle cx="23" cy="48" r="2.8" fill="#7F1D1D" opacity="0.55" />
+      <circle cx="41" cy="46" r="3.5" fill="#7F1D1D" opacity="0.55" />
+      <!-- Fierce boss eyes -->
+      <polygon points="18,30 29,34 20,38" fill="#09090B" stroke="#FEF08A" stroke-width="1.4" stroke-linejoin="round" />
+      <polygon points="46,30 35,34 44,38" fill="#09090B" stroke="#FEF08A" stroke-width="1.4" stroke-linejoin="round" />
+      <circle cx="23.5" cy="34.5" r="2" fill="#EF4444" />
+      <circle cx="40.5" cy="34.5" r="2" fill="#EF4444" />
+      <!-- Scarred grin -->
+      <path d="M23 45 Q32 51 41 45" fill="none" stroke="#450A0A" stroke-width="3" stroke-linecap="round" />
+      <path d="M26 46 L27 48.5 M32 48 L32 50 M38 46 L37 48.5" stroke="#FEF08A" stroke-width="1.6" stroke-linecap="round" />
+      <!-- Specular highlight -->
+      <ellipse cx="21" cy="21" rx="6" ry="2.8" transform="rotate(-24 21 21)" fill="#FFFFFF" opacity="0.82" />
+    </svg>
+  `.trim();
+}
+
+function createLilEliteSpongeBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg lil-elite-sponge-svg" aria-hidden="true">
+      <!-- Mini fiery rim -->
+      <circle cx="32" cy="35" r="26" fill="#F97316" opacity="0.24" />
+      <!-- Mini boss crown -->
+      <polygon points="20,18 25,7 32,14 39,7 44,18 40,21 24,21" fill="#FB923C" stroke="#000000" stroke-width="2.6" stroke-linejoin="round" />
+      <polygon points="25,17 28,11 32,15 36,11 39,17" fill="#FEF08A" opacity="0.85" />
+      <!-- Body -->
+      <circle cx="32" cy="36" r="21" fill="#FACC15" stroke="#000000" stroke-width="3.8" />
+      <path d="M13 40 A20 20 0 0 0 51 40 A21 17 0 0 1 13 40 Z" fill="#EA580C" opacity="0.62" />
+      <ellipse cx="27" cy="27" rx="12" ry="8.5" fill="#FEF9C3" opacity="0.56" />
+      <!-- Pores -->
+      <circle cx="20" cy="40" r="2.8" fill="#B91C1C" opacity="0.48" />
+      <circle cx="44" cy="39" r="2.6" fill="#B91C1C" opacity="0.48" />
+      <circle cx="34" cy="48" r="2.4" fill="#9A3412" opacity="0.48" />
+      <!-- Cute fierce eyes -->
+      <circle cx="24" cy="34" r="3.6" fill="#09090B" />
+      <circle cx="24.8" cy="33.2" r="1.4" fill="#F97316" />
+      <circle cx="40" cy="34" r="3.6" fill="#09090B" />
+      <circle cx="39.2" cy="33.2" r="1.4" fill="#F97316" />
+      <path d="M27 42 Q32 46 37 42" fill="none" stroke="#7C2D12" stroke-width="2.6" stroke-linecap="round" />
+      <ellipse cx="22" cy="23" rx="5.2" ry="2.4" transform="rotate(-24 22 23)" fill="#FFFFFF" opacity="0.86" />
+    </svg>
+  `.trim();
+}
+
 
