@@ -1706,6 +1706,24 @@
         </div>
       </div>
     </div>
+    <script>
+      (function () {
+        var modal = document.getElementById('notice-modal');
+        var btn = document.getElementById('notice-close-btn');
+        if (!modal || !btn) return;
+        var closeEarly = function () {
+          modal.classList.add('hidden');
+        };
+        btn.addEventListener('click', function () {
+          if (window.__btAppInitialized) return;
+          closeEarly();
+        });
+        modal.addEventListener('click', function (e) {
+          if (window.__btAppInitialized) return;
+          if (e.target === modal) closeEarly();
+        });
+      })();
+    </script>
 
     <!-- Christmas Difficulty Modal -->
     <div id="xmas-difficulty-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="クリスマス難易度選択">

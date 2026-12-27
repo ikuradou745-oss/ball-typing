@@ -5,24 +5,58 @@ import {
   onWsEvent,
   registerWsClient,
 } from './lib/wsClient.js';
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
-import {
-  collection,
-  doc,
-  getDocFromServer,
-  getDocs,
-  getFirestore,
-  initializeFirestore,
-  limit,
-  onSnapshot,
-  query,
-  runTransaction,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-  writeBatch,
-} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+let initializeApp;
+let collection;
+let doc;
+let getDocFromServer;
+let getDocs;
+let getFirestore;
+let initializeFirestore;
+let limit;
+let onSnapshot;
+let query;
+let runTransaction;
+let serverTimestamp;
+let setDoc;
+let updateDoc;
+let where;
+let writeBatch;
+let firebaseSdkLoadPromise = null;
+
+async function ensureFirebaseSdkLoaded() {
+  if (initializeApp && initializeFirestore && doc) {
+    return;
+  }
+  if (!firebaseSdkLoadPromise) {
+    firebaseSdkLoadPromise = Promise.all([
+      import('https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js'),
+      import('https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js'),
+    ])
+      .then(([appMod, fsMod]) => {
+        initializeApp = appMod.initializeApp;
+        collection = fsMod.collection;
+        doc = fsMod.doc;
+        getDocFromServer = fsMod.getDocFromServer;
+        getDocs = fsMod.getDocs;
+        getFirestore = fsMod.getFirestore;
+        initializeFirestore = fsMod.initializeFirestore;
+        limit = fsMod.limit;
+        onSnapshot = fsMod.onSnapshot;
+        query = fsMod.query;
+        runTransaction = fsMod.runTransaction;
+        serverTimestamp = fsMod.serverTimestamp;
+        setDoc = fsMod.setDoc;
+        updateDoc = fsMod.updateDoc;
+        where = fsMod.where;
+        writeBatch = fsMod.writeBatch;
+      })
+      .catch((err) => {
+        firebaseSdkLoadPromise = null;
+        throw err;
+      });
+  }
+  return firebaseSdkLoadPromise;
+}
 import { BALL_CATALOG } from './assets/ballImages.js';
 import {
   PARTY_CHAT_HISTORY_LIMIT,
@@ -572,7 +606,10 @@ export async function ensureFirebase() {
   }
   if (!initPromise) {
     initPromise = (async () => {
-      const resp = await fetch('./firebase-applet-config.json', { cache: 'no-store' });
+      const [resp] = await Promise.all([
+        fetch('./firebase-applet-config.json', { cache: 'no-store' }),
+        ensureFirebaseSdkLoaded(),
+      ]);
       if (!resp.ok) {
         throw new Error('Firebase設定ファイルが見つかりません。');
       }
@@ -1797,7 +1834,7 @@ export function sendPresenceLeave() {
     }
   }
 
-  if (knownPresenceExistsInFirestore && presenceId && dbInstance) {
+  if (knownPresenceExistsInFirestore && presenceId && dbInstance && updateDoc && doc && serverTimestamp) {
     const jstDay = knownPresenceDayKey || getJstDateParts(getSyncedNowMs()).dayKey;
     return updateDoc(doc(dbInstance, 'presence', presenceId), {
       dayKey: jstDay,
@@ -3894,20 +3931,20 @@ export async function sendPartyChatMessage(roomId, text, memberInfo = {}) {
       : Boolean(memberInfo?.isAdminVerified || knownAdminAuthenticated || isStaticAdminClientActive());
   const msgId = `msg_${generateRandomHexId24().slice(0, 12)}`;
   const createdAtMs = Date.now();
-  const docPayload = {
-    msgId,
-    roomId: cleanRoomId,
-    memberId: selfId,
-    username,
-    isAdminVerified,
-    text: cleanText,
-    createdAtMs,
-    serverAuth: FIRESTORE_SERVER_AUTH,
-    createdAt: serverTimestamp(),
-  };
 
   try {
     const { db } = await ensureFirebase();
+    const docPayload = {
+      msgId,
+      roomId: cleanRoomId,
+      memberId: selfId,
+      username,
+      isAdminVerified,
+      text: cleanText,
+      createdAtMs,
+      serverAuth: FIRESTORE_SERVER_AUTH,
+      createdAt: serverTimestamp(),
+    };
     await setDoc(doc(db, 'partyRooms', cleanRoomId, 'messages', msgId), docPayload);
     return {
       ok: true,

@@ -13646,10 +13646,25 @@ function closeSettingsModal() {
 }
 
 // Event Listeners
-noticeCloseBtn.addEventListener('click', () => {
+function closeNoticeModal() {
+  if (!noticeModal || noticeModal.classList.contains('hidden')) return;
   playClickSound(profile.volume);
   noticeModal.classList.add('hidden');
-});
+}
+
+if (noticeCloseBtn) {
+  noticeCloseBtn.addEventListener('click', closeNoticeModal);
+}
+if (noticeModal) {
+  noticeModal.addEventListener('click', (e) => {
+    if (e.target === noticeModal) {
+      closeNoticeModal();
+    }
+  });
+}
+if (typeof window !== 'undefined') {
+  window.__btAppInitialized = true;
+}
 
 document.querySelectorAll('[data-menu-btn]').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -14445,7 +14460,7 @@ window.addEventListener('keydown', (e) => {
       return;
     }
     if (noticeModal && !noticeModal.classList.contains('hidden')) {
-      noticeModal.classList.add('hidden');
+      closeNoticeModal();
       return;
     }
   }

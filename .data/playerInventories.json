@@ -502,5 +502,26 @@
     "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
     "totalBalls": 1,
     "updatedAtMs": 1798350823693
+  },
+  "7f44afb09d645ee599380e4d": {
+    "visitorId": "7f44afb09d645ee599380e4d",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798351139445
+  },
+  "95749db14e6cc2fc599c7b91": {
+    "visitorId": "95749db14e6cc2fc599c7b91",
+    "username": "テスト",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798351309622
+  },
+  "17c3e9522d214bb04beed431": {
+    "visitorId": "17c3e9522d214bb04beed431",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798351470843
   }
 }
