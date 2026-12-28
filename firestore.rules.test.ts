@@ -238,14 +238,6 @@ export const DIRTY_DOZEN_CASES = [
   },
   {
     id: 30,
-    name: 'RaidBoss HP Increase Or Early Reward Claim Rejected',
-    operation: 'update',
-    path: '/raidBosses/2026-12-17-12',
-    payload: { hp: 5000, status: 'active' },
-    expected: 'PERMISSION_DENIED',
-  },
-  {
-    id: 31,
     name: 'NewsPost Unverified Author Rejected',
     operation: 'create',
     path: '/newsPosts/news_forged',

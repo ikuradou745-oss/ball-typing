@@ -1639,109 +1639,38 @@ export const BALL_CATALOG = {
       </svg>
     `.trim(),
   },
-  raid_sponge_ball: {
-    id: 'raid_sponge_ball',
-    name: 'レイドスポンジボール',
-    rarity: 'super_rare',
-    level: 1,
-    hp: 30,
-    atk: 1,
-    attributes: ['確定火傷', '復活25%'],
-    piercing: false,
-    isPhysical: true,
-    excludeFromVs: true,
-    abilityTitle: '特殊能力（レイドスポンジ）',
-    ability: '攻撃した敵を必ず火状態にします。死亡時、1度だけ最大HPの25%で復活します。',
-    svg: `
-      <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
-        <circle cx="32" cy="32" r="27" fill="#FB923C" stroke="#000000" stroke-width="4" />
-        <path d="M10 38 A24 24 0 0 0 54 38 A26 22 0 0 1 10 38 Z" fill="#C2410C" opacity="0.62" />
-        <circle cx="20" cy="24" r="3.5" fill="#9A3412" opacity="0.55" />
-        <circle cx="44" cy="22" r="2.8" fill="#9A3412" opacity="0.55" />
-        <circle cx="25" cy="45" r="3.2" fill="#9A3412" opacity="0.55" />
-        <circle cx="43" cy="41" r="4" fill="#9A3412" opacity="0.55" />
-        <path d="M24 25 L32 14 L40 25 L36 33 L28 33 Z" fill="#FEF08A" stroke="#000000" stroke-width="2.2" stroke-linejoin="round" />
-        <ellipse cx="19" cy="14.5" rx="6.5" ry="2.8" transform="rotate(-24 19 14.5)" fill="#FFFFFF" opacity="0.82" />
-      </svg>
-    `.trim(),
-  },
-  raid_laser_ball: {
-    id: 'raid_laser_ball',
-    name: 'レイドレーザーボール',
+  dragon_glider_ball: {
+    id: 'dragon_glider_ball',
+    name: 'ドラゴングライダーボール',
     rarity: 'super_rare',
     level: 1,
     hp: 25,
-    atk: 2.5,
-    attributes: ['貫通', '5Tハイパー6連射'],
-    piercing: true,
-    isPhysical: false,
-    excludeFromVs: true,
-    abilityTitle: '特殊能力（属性：貫通）',
-    ability: '5ターンに1度、攻撃力の半分（0.5倍）を6回連射するハイパー攻撃を行います。',
-    svg: `
-      <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
-        <circle cx="32" cy="32" r="27" fill="#0EA5E9" stroke="#000000" stroke-width="4" />
-        <path d="M10 38 A24 24 0 0 0 54 38 A26 22 0 0 1 10 38 Z" fill="#0369A1" opacity="0.68" />
-        <circle cx="32" cy="32" r="18" fill="#0F172A" stroke="#38BDF8" stroke-width="2.5" />
-        <circle cx="32" cy="32" r="10.5" fill="#22D3EE" stroke="#FFFFFF" stroke-width="2" />
-        <path d="M8 32 H20 M44 32 H56 M32 8 V20 M32 44 V56" stroke="#FEF08A" stroke-width="3.2" stroke-linecap="round" />
-        <circle cx="32" cy="32" r="4" fill="#FFFFFF" />
-        <ellipse cx="20" cy="14" rx="6.5" ry="2.8" transform="rotate(-24 20 14)" fill="#FFFFFF" opacity="0.82" />
-      </svg>
-    `.trim(),
-  },
-  raid_magician_ball: {
-    id: 'raid_magician_ball',
-    name: 'レイドマジシャンボール',
-    rarity: 'super_rare',
-    level: 1,
-    hp: 22,
-    atk: 2.2,
-    attributes: ['4T大火傷'],
-    piercing: false,
-    isPhysical: false,
-    excludeFromVs: true,
-    abilityTitle: '特殊能力（レイド魔導）',
-    ability: '4ターンに1度、敵を大火傷にします（1ターンスタン＋次のターン50%で行動不能＋火のダメージ）。',
-    svg: `
-      <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
-        <circle cx="32" cy="36" r="24" fill="#DC2626" stroke="#000000" stroke-width="4" />
-        <path d="M12 41 A22 22 0 0 0 52 41 A23 19 0 0 1 12 41 Z" fill="#7F1D1D" opacity="0.7" />
-        <polygon points="18,20 32,3 46,20" fill="#4C1D95" stroke="#000000" stroke-width="3" stroke-linejoin="round" />
-        <rect x="13" y="18" width="38" height="6" rx="3" fill="#FACC15" stroke="#000000" stroke-width="2.4" />
-        <path d="M32 29 C38 35 42 40 39 48 C35 53 29 53 25 48 C22 40 26 35 32 29 Z" fill="#FDE047" stroke="#000000" stroke-width="2" />
-        <circle cx="32" cy="43" r="4" fill="#F97316" />
-        <ellipse cx="21" cy="28" rx="4.5" ry="2" transform="rotate(-24 21 28)" fill="#FFFFFF" opacity="0.75" />
-      </svg>
-    `.trim(),
-  },
-  evo_titan_raid_ball: {
-    id: 'evo_titan_raid_ball',
-    name: 'エボタイタンレイドボール',
-    rarity: 'unique',
-    displaySlotRarity: 'legend',
-    level: 1,
-    hp: 35,
-    atk: 2.2,
-    sizeScale: 1.25,
-    attributes: ['5Tミニガン16連射', 'HP25%で子分2体召喚'],
+    atk: 2.8,
+    attributes: ['SASUKE', '4T毎 ドラゴングライダー(1.75倍+1Tスタン)'],
     piercing: false,
     isPhysical: true,
     excludeFromVs: true,
-    abilityTitle: '特殊能力（ユニーク・進化タイタン）',
-    ability: '通常より1.25倍の大型サイズ。HP35、攻撃力2.2。5ターンに1度ミニガンで攻撃力÷4（0.25倍）を16連射。HPが最大HPの25%以下になると子分を2体召喚する（HP 1/6・攻撃 1/3・2T毎2回連続攻撃）。',
+    isShopBall: true,
+    abilityTitle: '特殊能力（スーパーレア・SASUKE）',
+    ability:
+      '4ターンに1度「ドラゴングライダー」のカットシーンが発動し、バーからバーへの飛び移りに失敗して水没！その絶望感を敵に投げつけ、攻撃力×1.75倍ダメージ＋1ターンスタンを与えます。',
     svg: `
       <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
-        <polygon points="16,13 23,3 32,10 41,3 48,13 44,19 20,19" fill="#FACC15" stroke="#000000" stroke-width="2.6" stroke-linejoin="round" />
-        <circle cx="32" cy="36" r="24" fill="#7C3AED" stroke="#000000" stroke-width="4" />
-        <path d="M11 41 A22 22 0 0 0 53 41 A23 19 0 0 1 11 41 Z" fill="#4C1D95" opacity="0.72" />
-        <rect x="13" y="27" width="38" height="12" rx="6" fill="#09090B" stroke="#FACC15" stroke-width="2.5" />
-        <circle cx="24" cy="33" r="3.4" fill="#F97316" />
-        <circle cx="40" cy="33" r="3.4" fill="#F97316" />
-        <rect x="46" y="40" width="14" height="8" rx="3" fill="#475569" stroke="#000000" stroke-width="2.2" />
-        <line x1="52" y1="42" x2="60" y2="42" stroke="#FACC15" stroke-width="1.8" />
-        <line x1="52" y1="46" x2="60" y2="46" stroke="#FACC15" stroke-width="1.8" />
-        <ellipse cx="20" cy="22" rx="5" ry="2.2" transform="rotate(-24 20 22)" fill="#FFFFFF" opacity="0.78" />
+        <rect x="6" y="7" width="52" height="5" rx="2" fill="#334155" stroke="#000000" stroke-width="2" />
+        <line x1="12" y1="12" x2="12" y2="23" stroke="#94A3B8" stroke-width="2.6" stroke-linecap="round" />
+        <line x1="52" y1="12" x2="52" y2="23" stroke="#94A3B8" stroke-width="2.6" stroke-linecap="round" />
+        <line x1="9" y1="23" x2="19" y2="23" stroke="#FACC15" stroke-width="3.2" stroke-linecap="round" />
+        <line x1="45" y1="23" x2="55" y2="23" stroke="#FACC15" stroke-width="3.2" stroke-linecap="round" />
+        <path d="M5 50 Q16 45 27 50 T49 50 T59 50 L59 60 L5 60 Z" fill="#0284C7" opacity="0.82" />
+        <path d="M6 52 Q18 47 30 52 T58 52" fill="none" stroke="#7DD3FC" stroke-width="2.2" stroke-linecap="round" />
+        <circle cx="32" cy="34" r="22" fill="#DC2626" stroke="#000000" stroke-width="4" />
+        <path d="M13 38 A20 20 0 0 0 51 38 A21 17 0 0 1 13 38 Z" fill="#7F1D1D" opacity="0.72" />
+        <path d="M22 25 C27 19 37 19 42 25 L38 31 L26 31 Z" fill="#FACC15" stroke="#000000" stroke-width="2" stroke-linejoin="round" />
+        <rect x="19" y="31" width="26" height="8" rx="4" fill="#0F172A" stroke="#FACC15" stroke-width="2" />
+        <circle cx="26" cy="35" r="2.3" fill="#38BDF8" />
+        <circle cx="38" cy="35" r="2.3" fill="#38BDF8" />
+        <path d="M26 44 Q32 41 38 44" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" />
+        <ellipse cx="22" cy="21" rx="5.2" ry="2.2" transform="rotate(-24 22 21)" fill="#FFFFFF" opacity="0.82" />
       </svg>
     `.trim(),
   },
@@ -2121,55 +2050,6 @@ export const BALL_CATALOG = {
   },
 };
 
-export const EVO_TITAN_RAID_MINION_SVG = `
-  <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
-    <circle cx="32" cy="34" r="23" fill="#6366F1" stroke="#000000" stroke-width="4" />
-    <path d="M12 38 A21 21 0 0 0 52 38 A22 18 0 0 1 12 38 Z" fill="#312E81" opacity="0.65" />
-    <polygon points="21,13 32,4 43,13" fill="#FACC15" stroke="#000000" stroke-width="2.6" stroke-linejoin="round" />
-    <rect x="17" y="27" width="30" height="10" rx="5" fill="#0F172A" stroke="#F97316" stroke-width="2.2" />
-    <circle cx="25.5" cy="32" r="2.6" fill="#FDE047" />
-    <circle cx="38.5" cy="32" r="2.6" fill="#FDE047" />
-    <ellipse cx="21" cy="20" rx="4.5" ry="2" transform="rotate(-24 21 20)" fill="#FFFFFF" opacity="0.72" />
-  </svg>
-`.trim();
-
-export const TITAN_RAID_BOSS_SPEC = Object.freeze({
-  id: 'titan_raid_ball',
-  name: 'タイタンレイドボール',
-  rarity: 'unique',
-  level: 1,
-  hp: 2500,
-  atk: 5,
-  sizeScale: 1.38,
-  attributes: ['ソロレイドボス', '3T攻撃3倍', '6T貫き2体攻撃'],
-  piercing: false,
-  isPhysical: true,
-  excludeFromVs: true,
-  abilityTitle: 'ソロレイドボス能力',
-  ability: 'HP2500・4時間ごとに更新される個人レイドボス。倒すとレイドクレートを25個獲得できます。3ターンに1度攻撃力が3倍になり、6ターンに1度貫き攻撃で先頭と1つ後ろのボールにもダメージを与えます。',
-  svg: `
-    <svg viewBox="0 0 80 80" class="ball-vector-svg titan-raid-boss-svg" aria-hidden="true">
-      <circle cx="40" cy="42" r="35" fill="#dc2626" opacity="0.22"/>
-      <circle cx="40" cy="42" r="29" fill="#facc15" opacity="0.24"/>
-      <path d="M20 25 L27 7 L40 17 L53 7 L60 25 Z" fill="#f59e0b" stroke="#000000" stroke-width="3" stroke-linejoin="round"/>
-      <polygon points="27,7 34,20 22,22" fill="#fef08a" opacity="0.65"/>
-      <circle cx="27" cy="7" r="3.2" fill="#ef4444" stroke="#000000" stroke-width="1.5"/>
-      <circle cx="40" cy="17" r="3.5" fill="#38bdf8" stroke="#000000" stroke-width="1.5"/>
-      <circle cx="53" cy="7" r="3.2" fill="#ef4444" stroke="#000000" stroke-width="1.5"/>
-      <circle cx="40" cy="45" r="28" fill="#6b21a8" stroke="#000000" stroke-width="4"/>
-      <path d="M16 52 A25 25 0 0 0 64 52 A26 22 0 0 1 16 52 Z" fill="#1e1b4b" opacity="0.78"/>
-      <ellipse cx="34" cy="33" rx="14" ry="8" fill="#a855f7" opacity="0.52"/>
-      <path d="M13 38 L22 31 L58 31 L67 38" fill="none" stroke="#facc15" stroke-width="3.2" stroke-linecap="round"/>
-      <rect x="20" y="37" width="40" height="14" rx="7" fill="#09090b" stroke="#facc15" stroke-width="2.6"/>
-      <circle cx="30" cy="44" r="4.5" fill="#ef4444"/>
-      <circle cx="30" cy="44" r="2" fill="#fef08a"/>
-      <circle cx="50" cy="44" r="4.5" fill="#ef4444"/>
-      <circle cx="50" cy="44" r="2" fill="#fef08a"/>
-      <path d="M28 58 L34 62 L40 57 L46 62 L52 58" fill="none" stroke="#fef08a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-    </svg>
-  `.trim(),
-});
-
 export const ELF_MINION_SPEC = Object.freeze({
   id: 'elf_minion',
   name: 'エルフ',
@@ -2204,7 +2084,8 @@ export function isBallAllowedInVs(ball) {
       !ball.adminOnly &&
       !ball.isEventBall &&
       !ball.isCrateBall &&
-      !ball.isFruitBall
+      !ball.isFruitBall &&
+      !ball.isShopBall
   );
 }
 
@@ -2224,7 +2105,8 @@ export function getVsMythicCatalogBalls() {
       !ball.adminOnly &&
       !ball.isEventBall &&
       !ball.isCrateBall &&
-      !ball.isFruitBall
+      !ball.isFruitBall &&
+      !ball.isShopBall
   );
 }
 
@@ -2265,15 +2147,6 @@ const CRATE_SVGS = Object.freeze({
       <rect x="27" y="14" width="10" height="42" fill="#E0F2FE" stroke="#000000" stroke-width="2.6" />
       <rect x="10" y="34" width="44" height="9" fill="#E0F2FE" stroke="#000000" stroke-width="2.6" />
       <polygon points="32,4 35,11 42,11 36,15 38,21 32,17 26,21 28,15 22,11 29,11" fill="#BAE6FD" stroke="#000000" stroke-width="2.2" stroke-linejoin="round" />
-    </svg>
-  `.trim(),
-  raid_crate: `
-    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
-      <rect x="10" y="20" width="44" height="36" rx="5" fill="#7C3AED" stroke="#000000" stroke-width="3.2" />
-      <rect x="7" y="14" width="50" height="10" rx="4" fill="#9333EA" stroke="#000000" stroke-width="3.2" />
-      <rect x="27" y="14" width="10" height="42" fill="#FACC15" stroke="#000000" stroke-width="2.6" />
-      <rect x="10" y="34" width="44" height="9" fill="#FACC15" stroke="#000000" stroke-width="2.6" />
-      <polygon points="22,14 27,4 32,10 37,4 42,14" fill="#FACC15" stroke="#000000" stroke-width="2.4" stroke-linejoin="round" />
     </svg>
   `.trim(),
   admin_kotaro_crate: `

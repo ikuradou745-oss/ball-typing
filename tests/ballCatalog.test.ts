@@ -3,43 +3,43 @@ import assert from 'node:assert/strict';
 import {
   BALL_CATALOG,
   CLONE_BALL_ID_SUFFIX,
-  EVO_TITAN_RAID_MINION_SVG,
   FLOWER_UNIT_SVG,
   PRESENT_BOX_SVGS,
   RARITY_ORDER,
   RARITY_STYLES,
   SEED_UNIT_SVG,
   SPROUT_UNIT_SVG,
-  TITAN_RAID_BOSS_SPEC,
   WOOD_WALL_SVG,
   getBaseBallId,
   getCatalogBallsByRarity,
   getPresentBoxSvg,
   getVsCatalogBallsByRarity,
+  isBallAllowedInVs,
   isClonedBallId,
   resolveBallSpec,
   toClonedBallId,
 } from '../assets/ballImages.js';
+import { CRATE_SPECS } from '../lib/christmasEventHelpers.js';
 import {
   DJ_BALL_BENCH_INTERVAL,
   DJ_BALL_CYCLE_LEN,
+  DRAGON_GLIDER_DMG_MULT,
+  DRAGON_GLIDER_INTERVAL,
+  DRAGON_GLIDER_STUN_TURNS,
   MAGICIAN_SPELLS,
   MAGICIAN_SPELL_ORDER,
   advanceTreeBallGrowth,
   applyDjBallBenchBuff,
   applyDjBallFrontTurnAbility,
+  applyDragonGliderDespairDebuff,
   applyGlitchDebuff,
   applyHealToUnit,
   applyOneShotMistake,
   applyOneShotPerfect,
-  applyRaidMagicianGreatBurn,
-  checkAndSpawnEvoTitanMinions,
   clearTreeGrowthOnDefeat,
   computeBandageAllyHeal,
   computeBandageSelfHeal,
-  computeRaidSpongeReviveHp,
   computeSpearDeathStrike,
-  createEvoTitanMinionUnitsData,
   createGlitchCopyUnitData,
   doesFrontAbilitySkipAttack,
   getDjBallCyclePhase,
@@ -53,14 +53,9 @@ import {
   resolveParryOnDefender,
   roundStat,
   shouldTriggerDjBallBenchBuff,
-  shouldTriggerEvoMinionDoubleHit,
-  shouldTriggerEvoTitanMinigun,
+  shouldTriggerDragonGlider,
   shouldTriggerGlitchAttack,
   shouldTriggerMagicianSpell,
-  shouldTriggerRaidLaserHyper,
-  shouldTriggerRaidMagicianGreatBurn,
-  shouldTriggerTitanRaidPierce,
-  shouldTriggerTitanRaidTripleAtk,
 } from '../lib/ballCombatHelpers.js';
 import { createPartyBattleState, simulatePartyCombatRound } from '../lib/partyHelpers.js';
 
@@ -299,6 +294,7 @@ test('super_rare rarity follows rare in yellow-green and registers red_laser_bal
   const superRares = getCatalogBallsByRarity('super_rare').map((b) => b.id).sort();
   assert.deepEqual(superRares, [
     'axe_ball',
+    'dragon_glider_ball',
     'honey_ball',
     'icicle_ball',
     'lamb_meat_ball',
@@ -306,9 +302,6 @@ test('super_rare rarity follows rare in yellow-green and registers red_laser_bal
     'moyomoto_cube',
     'one_shot_ball',
     'radio_fanbot_ball',
-    'raid_laser_ball',
-    'raid_magician_ball',
-    'raid_sponge_ball',
     'red_laser_ball',
     'shield_ball',
   ]);
@@ -682,127 +675,74 @@ test('present_ball (uncommon) and upgraded_titan_present_ball (mythic) have exac
   assert.equal(vsUncommon.includes('present_ball'), false);
 });
 
-test('TITAN_RAID_BOSS_SPEC, Raid Crate balls, and legacy Christmas Raid removals work accurately', () => {
-  // Legacy Christmas Raid entities must be absent
+test('Raid entities are removed and dragon_glider_ball triggers 4T cutscene, 1.75x dmg, and 1T stun', () => {
+  // All Raid balls & crate must be completely removed
   assert.equal(BALL_CATALOG.christmas_raid_laser_ball, undefined);
   assert.equal(BALL_CATALOG.christmas_mini_raid_boss, undefined);
   assert.equal(BALL_CATALOG.christmas_raid_boss, undefined);
-
-  // Titan Raid Boss spec
   assert.equal(BALL_CATALOG.titan_raid_ball, undefined);
-  assert.equal(TITAN_RAID_BOSS_SPEC.id, 'titan_raid_ball');
-  assert.equal(TITAN_RAID_BOSS_SPEC.name, 'タイタンレイドボール');
-  assert.equal(TITAN_RAID_BOSS_SPEC.rarity, 'unique');
-  assert.equal(TITAN_RAID_BOSS_SPEC.hp, 2500);
-  assert.equal(TITAN_RAID_BOSS_SPEC.atk, 5);
-  assert.ok(TITAN_RAID_BOSS_SPEC.svg.includes('<svg'));
+  assert.equal(BALL_CATALOG.evo_titan_raid_ball, undefined);
+  assert.equal(BALL_CATALOG.evo_titan_raid_minion, undefined);
+  assert.equal(BALL_CATALOG.raid_sponge_ball, undefined);
+  assert.equal(BALL_CATALOG.raid_laser_ball, undefined);
+  assert.equal(BALL_CATALOG.raid_magician_ball, undefined);
+  assert.equal(CRATE_SPECS.raid_crate, undefined);
 
-  assert.equal(shouldTriggerTitanRaidTripleAtk({ ballId: 'titan_raid_ball', turnCounter: 3, dead: false }), true);
-  assert.equal(shouldTriggerTitanRaidTripleAtk({ ballId: 'titan_raid_ball', turnCounter: 2, dead: false }), false);
-  assert.equal(shouldTriggerTitanRaidPierce({ ballId: 'titan_raid_ball', turnCounter: 6, dead: false }), true);
-  assert.equal(shouldTriggerTitanRaidPierce({ ballId: 'titan_raid_ball', turnCounter: 3, dead: false }), false);
+  // Dragon Glider Ball catalog specs & VS exclusion
+  const dg = BALL_CATALOG.dragon_glider_ball;
+  assert.ok(dg);
+  assert.equal(dg.name, 'ドラゴングライダーボール');
+  assert.equal(dg.rarity, 'super_rare');
+  assert.equal(dg.hp, 25);
+  assert.equal(dg.atk, 2.8);
+  assert.equal(dg.isShopBall, true);
+  assert.equal(dg.excludeFromVs, true);
+  assert.ok(Array.isArray(dg.attributes) && dg.attributes.includes('SASUKE'));
+  assert.equal(isBallAllowedInVs(dg), false);
+  assert.equal(getVsCatalogBallsByRarity('super_rare').some((b) => b.id === 'dragon_glider_ball'), false);
 
-  // Raid Sponge Ball: HP 30, ATK 1, revives once at 25% (7.5 HP)
-  const sponge = BALL_CATALOG.raid_sponge_ball;
-  assert.ok(sponge);
-  assert.equal(sponge.rarity, 'super_rare');
-  assert.equal(sponge.hp, 30);
-  assert.equal(sponge.atk, 1);
-  assert.equal(sponge.excludeFromVs, true);
-  assert.equal(computeRaidSpongeReviveHp(30), 7.5);
+  // Combat helper rules: every 4th turn -> 1.75x damage + 1T stun
+  assert.equal(DRAGON_GLIDER_INTERVAL, 4);
+  assert.equal(DRAGON_GLIDER_DMG_MULT, 1.75);
+  assert.equal(DRAGON_GLIDER_STUN_TURNS, 1);
+  assert.equal(shouldTriggerDragonGlider({ ballId: 'dragon_glider_ball', turnCounter: 0, dead: false }), false);
+  assert.equal(shouldTriggerDragonGlider({ ballId: 'dragon_glider_ball', turnCounter: 1, dead: false }), false);
+  assert.equal(shouldTriggerDragonGlider({ ballId: 'dragon_glider_ball', turnCounter: 3, dead: false }), false);
+  assert.equal(shouldTriggerDragonGlider({ ballId: 'dragon_glider_ball', turnCounter: 4, dead: false }), true);
+  assert.equal(shouldTriggerDragonGlider({ ballId: 'dragon_glider_ball', turnCounter: 8, dead: false }), true);
+  assert.equal(shouldTriggerDragonGlider({ ballId: 'dragon_glider_ball', turnCounter: 4, dead: true }), false);
 
-  // Raid Laser Ball: HP 25, ATK 2.5, hyper 6 shots @ 0.5x on turn 5
-  const laser = BALL_CATALOG.raid_laser_ball;
-  assert.ok(laser);
-  assert.equal(laser.rarity, 'super_rare');
-  assert.equal(laser.hp, 25);
-  assert.equal(laser.atk, 2.5);
-  assert.equal(shouldTriggerRaidLaserHyper({ ballId: 'raid_laser_ball', turnCounter: 5, dead: false }), true);
-  assert.deepEqual(
-    getTurnShotCountAndMult({ ballId: 'raid_laser_ball', turnCounter: 5, dead: false }),
-    { shotCount: 6, dmgMult: 0.5, mode: 'raid_hyper_laser' }
-  );
-
-  // Raid Magician Ball: HP 22, ATK 2.2, 4T 大火傷 (1T stun + 1T 50% incapacitate + 2T burn)
-  const mage = BALL_CATALOG.raid_magician_ball;
-  assert.ok(mage);
-  assert.equal(mage.rarity, 'super_rare');
-  assert.equal(mage.hp, 22);
-  assert.equal(mage.atk, 2.2);
-  assert.equal(shouldTriggerRaidMagicianGreatBurn({ ballId: 'raid_magician_ball', turnCounter: 4, dead: false }), true);
-  const victim = { hp: 20, maxHp: 20, stunTurns: 0, heavyBurnChanceTurns: 0, burnTurns: 0, iceTurns: 0, dead: false };
-  applyRaidMagicianGreatBurn(victim);
+  const victim = { hp: 30, maxHp: 30, stunTurns: 0, dead: false };
+  const debuffRes = applyDragonGliderDespairDebuff(victim);
+  assert.equal(debuffRes.applied, true);
   assert.equal(victim.stunTurns, 1);
-  assert.equal(victim.heavyBurnChanceTurns, 1);
-  assert.equal(victim.burnTurns, 2);
-  const t1 = processStartOfTurnStatuses(victim, 0.99, 0.99);
-  assert.equal(t1.incapacitated, true);
-  assert.equal(t1.stunned, true);
-  assert.equal(t1.burnDamage, 1);
-  const t2Skip = processStartOfTurnStatuses(victim, 0.99, 0.49);
-  assert.equal(t2Skip.heavyBurnStunned, true);
-  assert.equal(t2Skip.incapacitated, true);
-  assert.equal(t2Skip.burnDamage, 1);
+  const statusOutcome = processStartOfTurnStatuses(victim, 0.99, 0.99);
+  assert.equal(statusOutcome.stunned, true);
+  assert.equal(statusOutcome.incapacitated, true);
 
-  // Evo Titan Raid Ball: Unique, HP 35, ATK 2.2, 5T 16x 0.25 minigun, <=25% HP spawns 2 minions
-  const evo = BALL_CATALOG.evo_titan_raid_ball;
-  assert.ok(evo);
-  assert.equal(evo.rarity, 'unique');
-  assert.equal(evo.hp, 35);
-  assert.equal(evo.atk, 2.2);
-  assert.equal(shouldTriggerEvoTitanMinigun({ ballId: 'evo_titan_raid_ball', turnCounter: 5, dead: false }), true);
-  assert.deepEqual(
-    getTurnShotCountAndMult({ ballId: 'evo_titan_raid_ball', turnCounter: 5, dead: false }),
-    { shotCount: 16, dmgMult: 0.25, mode: 'evo_minigun' }
-  );
-  assert.ok(EVO_TITAN_RAID_MINION_SVG.includes('<svg'));
-
-  const evoUnit = {
-    uid: 'evo_1',
-    ballId: 'evo_titan_raid_ball',
-    rarity: 'unique',
-    level: 1,
-    maxHp: 35,
-    hp: 8.75,
-    baseAtk: 2.2,
-    atk: 2.2,
-    spawnedMinions: false,
-  };
-  const team = [evoUnit];
-  const spawnRes = checkAndSpawnEvoTitanMinions(evoUnit, team);
-  assert.equal(spawnRes.triggered, true);
-  assert.equal(team.length, 3);
-  const minions = createEvoTitanMinionUnitsData(evoUnit);
-  assert.equal(minions[0].maxHp, roundStat(35 / 6));
-  assert.equal(minions[0].baseAtk, roundStat(2.2 / 3));
-  assert.equal(shouldTriggerEvoMinionDoubleHit({ ...minions[0], turnCounter: 2, dead: false }), true);
-
-  // Party simulation: Raid Sponge revives at 25% HP and Evo Titan spawns 2 minions when <= 25% HP
+  // Party simulation verifies Turn 4 Dragon Glider event, 1.75x damage, and 1T stun skipping enemy attack
   const battle = createPartyBattleState(
-    { members: [{ memberId: 'm1', username: 'P1', equippedBalls: ['raid_sponge_ball'] }] },
+    { members: [{ memberId: 'm1', username: 'P1', equippedBalls: ['dragon_glider_ball'] }] },
     BALL_CATALOG,
-    'pb_raid_new',
+    'pb_dragon_glider',
     () => 0
   );
-  battle.playerTeam[0].hp = 1;
-  battle.enemyTeam[0].ballId = 'evo_titan_raid_ball';
-  battle.enemyTeam[0].name = evo.name;
-  battle.enemyTeam[0].maxHp = 35;
-  battle.enemyTeam[0].hp = 8.75;
-  battle.enemyTeam[0].baseAtk = 2.2;
-  battle.enemyTeam[0].atk = 2.2;
-  battle.enemyTeam[0].spawnedMinions = false;
-  battle.playerTeam[0].atk = 1;
+  battle.enemyTeam[0].maxHp = 200;
+  battle.enemyTeam[0].hp = 200;
+  battle.enemyTeam[0].atk = 1;
 
-  const r1 = simulatePartyCombatRound(battle, { typingMultiplier: 1, hadMistake: false, rng: () => 0.99 });
-  assert.equal(
-    r1.events.some((e) => e.type === 'attack_hit' && Array.isArray(e.evoTitanMinionsSpawned) && e.evoTitanMinionsSpawned.length === 2),
-    true
-  );
-  assert.equal(battle.enemyTeam.length, 3);
-  assert.equal(r1.events.some((e) => e.type === 'raid_sponge_revive'), true);
-  assert.equal(battle.playerTeam[0].revived, true);
-  assert.equal(battle.playerTeam[0].hp, 7.5);
+  for (let i = 1; i <= 3; i += 1) {
+    const r = simulatePartyCombatRound(battle, { typingMultiplier: 1, hadMistake: false, rng: () => 0.99 });
+    assert.equal(r.events.some((e) => e.type === 'attack_hit' && e.isDragonGlider), false);
+  }
+  const hpBeforeTurn4 = battle.enemyTeam[0].hp;
+  const r4 = simulatePartyCombatRound(battle, { typingMultiplier: 1, hadMistake: false, rng: () => 0.99 });
+  const dgHit = r4.events.find((e) => e.type === 'attack_hit' && e.isDragonGlider);
+  assert.ok(dgHit);
+  assert.equal(dgHit.dragonGliderApplied, true);
+  assert.equal(roundStat(hpBeforeTurn4 - battle.enemyTeam[0].hp), roundStat(2.8 * 1.75));
+  // Enemy stunned on turn 4 so it skipped attacking back
+  assert.equal(r4.events.some((e) => e.type === 'attack_hit' && !e.isPlayerAttacker), false);
 });
 
 test('glitch_ball is command-only legend (HP 40, ATK 3.5), applies glitch debuff every 3T, and copies enemy on death', () => {
@@ -981,8 +921,6 @@ test('all ball catalog SVGs avoid duplicate-prone <defs>/url(#) gradients', () =
     assert.equal(svg.includes('<defs'), false, `${id} SVG must not contain <defs>`);
     assert.equal(svg.includes('url(#'), false, `${id} SVG must not contain url(#...)`);
   }
-  assert.equal(TITAN_RAID_BOSS_SPEC.svg.includes('<defs'), false);
-  assert.equal(TITAN_RAID_BOSS_SPEC.svg.includes('url(#'), false);
 });
 
 

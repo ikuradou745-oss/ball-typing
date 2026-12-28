@@ -6991,6 +6991,30 @@ body {
   font-weight: 900;
 }
 
+.shop-ball-svg-thumb {
+  width: 52px;
+  height: 52px;
+  padding: 4px;
+  background: radial-gradient(circle at 50% 45%, #e2e8f0 0%, #cbd5e1 100%);
+}
+
+.shop-ball-svg-thumb svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.shop-item-badge-sasuke {
+  background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%);
+  color: #fef08a;
+  letter-spacing: 0.04em;
+}
+
+.shop-item-badge-super-rare {
+  background-color: #a3e635;
+  color: #0f172a;
+}
+
 .shop-coming-soon {
   padding: 40px 20px;
   border: 3px dashed #64748b;
@@ -10661,340 +10685,6 @@ body {
   border-radius: 6px !important;
 }
 
-/* Raid Mode Button & Hub Screen */
-.mode-btn-raid {
-  background: linear-gradient(135deg, #dc2626 0%, #991b1b 55%, #7f1d1d 100%);
-  color: #ffffff;
-  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55);
-}
-
-.raid-stage {
-  position: relative;
-  z-index: 10;
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 18px;
-  padding: 12px 16px 32px;
-}
-
-.raid-layout {
-  display: grid;
-  grid-template-columns: minmax(300px, 1.12fr) minmax(300px, 0.96fr);
-  gap: 18px;
-  width: 100%;
-  max-width: 1060px;
-  align-items: stretch;
-}
-
-.raid-boss-panel,
-.raid-lb-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 18px;
-  background-color: #fffdf7;
-}
-
-.raid-boss-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.raid-hour-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.raid-hour-pill {
-  padding: 4px 10px;
-  border: 2px solid #000000;
-  border-radius: 999px;
-  background-color: #fef3c7;
-  color: #78350f;
-  font-size: 11px;
-  font-weight: 900;
-}
-
-.raid-countdown-pill {
-  padding: 4px 10px;
-  border: 2px solid #000000;
-  border-radius: 999px;
-  background-color: #e0f2fe;
-  color: #0c4a6e;
-  font-size: 11px;
-  font-weight: 900;
-}
-
-.raid-status-pill {
-  padding: 4px 12px;
-  border: 2px solid #000000;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 900;
-}
-
-.raid-status-active {
-  background-color: #dcfce7;
-  color: #166534;
-}
-
-.raid-status-cleared {
-  background-color: #fee2e2;
-  color: #991b1b;
-}
-
-.raid-boss-showcase {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 18px 16px;
-  border: 3px solid #000000;
-  border-radius: 16px;
-  background: radial-gradient(circle at 50% 35%, #450a0a 0%, #1e1b4b 58%, #0f172a 100%);
-  box-shadow: 0 4px 0 #000000;
-  text-align: center;
-}
-
-.raid-boss-art {
-  width: 148px;
-  height: 148px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.55));
-}
-
-.raid-boss-art svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.raid-boss-identity {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-}
-
-.raid-rarity-badge {
-  padding: 2px 10px;
-  border: 2px solid #000000;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #f43f5e 0%, #f59e0b 100%);
-  color: #ffffff;
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.05em;
-}
-
-.raid-boss-name {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 900;
-  color: #ffffff;
-  text-shadow: 0 2px 0 #000000;
-}
-
-.raid-boss-stats-line {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 800;
-  color: #cbd5e1;
-}
-
-.raid-hp-box {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 14px;
-  border: 3px solid #000000;
-  border-radius: 14px;
-  background-color: #f8fafc;
-}
-
-.raid-hp-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.raid-hp-label {
-  font-size: 12px;
-  font-weight: 900;
-  color: #334155;
-}
-
-.raid-hp-value {
-  font-family: var(--font-mono);
-  font-size: 18px;
-  font-weight: 900;
-  color: #b91c1c;
-  font-variant-numeric: tabular-nums;
-}
-
-.raid-hp-track {
-  width: 100%;
-  height: 20px;
-  border: 3px solid #000000;
-  border-radius: 999px;
-  background-color: #cbd5e1;
-  overflow: hidden;
-}
-
-.raid-hp-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #ef4444 0%, #f97316 55%, #facc15 100%);
-  transition: width 220ms ease;
-}
-
-.raid-cleared-banner {
-  padding: 12px 14px;
-  border: 3px solid #000000;
-  border-radius: 14px;
-  background: linear-gradient(135deg, #fef08a 0%, #fde047 100%);
-  text-align: center;
-}
-
-.raid-cleared-title {
-  margin: 0 0 4px;
-  font-size: 15px;
-  font-weight: 900;
-  color: #78350f;
-}
-
-.raid-cleared-sub {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 800;
-  color: #92400e;
-}
-
-.raid-actions-row {
-  display: flex;
-  justify-content: center;
-}
-
-.raid-challenge-btn {
-  width: 100%;
-  min-height: 56px;
-  font-size: 22px;
-  border-radius: 14px;
-}
-
-.raid-challenge-btn:disabled {
-  opacity: 0.65;
-  cursor: not-allowed;
-  filter: grayscale(0.35);
-}
-
-.raid-rules-box {
-  margin-top: auto;
-  padding: 12px 14px;
-  border: 2.5px solid #000000;
-  border-radius: 12px;
-  background-color: #f8fafc;
-}
-
-.raid-rules-title {
-  margin: 0 0 6px;
-  font-size: 13px;
-  font-weight: 900;
-  color: #0f172a;
-}
-
-.raid-rules-list {
-  margin: 0;
-  padding-left: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #334155;
-  line-height: 1.45;
-}
-
-.raid-leaderboard-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  max-height: 350px;
-  overflow-y: auto;
-}
-
-.raid-rewards-section {
-  margin-top: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border: 2.5px solid #000000;
-  border-radius: 14px;
-  background-color: #fef9c3;
-}
-
-.raid-reward-tiers-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.raid-reward-tier-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 8px 10px;
-  border: 2px solid #000000;
-  border-radius: 10px;
-  background-color: #ffffff;
-  font-size: 12px;
-  font-weight: 900;
-  color: #0f172a;
-}
-
-.raid-tier-1 {
-  background: linear-gradient(135deg, #fef08a 0%, #fde047 100%);
-}
-
-.raid-tier-2 {
-  background-color: #f1f5f9;
-}
-
-.raid-tier-3 {
-  background-color: #ffedd5;
-}
-
-.raid-tier-rank {
-  white-space: nowrap;
-}
-
-.raid-tier-prize {
-  color: #991b1b;
-  white-space: nowrap;
-}
-
-.raid-crate-drop-token {
-  display: inline-block;
-  white-space: nowrap;
-}
-
 /* News Modal & Reaction Bar */
 .news-dialog {
   display: flex;
@@ -11580,22 +11270,7 @@ body {
   }
 }
 
-@media (max-width: 900px) {
-  .raid-layout {
-    grid-template-columns: 1fr;
-  }
-}
-
 @media (max-width: 560px) {
-  .raid-reward-tiers-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .raid-boss-art {
-    width: 124px;
-    height: 124px;
-  }
-
   .news-body {
     padding: 14px;
   }
@@ -14692,11 +14367,6 @@ body:has(#boost-timer-widget:not(.hidden)) .ramo-admin-effect-fab {
   color: #ffffff;
 }
 
-/* ===== Solo Raid Reward Grid ===== */
-.raid-reward-solo-grid {
-  grid-template-columns: 1fr;
-}
-
 /* ===== Vacuum Space Upgrade Skill Tree Screen ===== */
 .app-shell.is-upgrade-active,
 .app-shell[data-theme='classic'].is-upgrade-active,
@@ -15141,6 +14811,151 @@ body:has(#boost-timer-widget:not(.hidden)) .ramo-admin-effect-fab {
   flex-direction: column;
   max-height: calc(100dvh - 24px);
 }
+
+/* ===== Dragon Glider (SASUKE) Cutscene Overlay ===== */
+.dragon-glider-cutscene {
+  position: absolute;
+  inset: 0;
+  z-index: 48;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(2, 6, 23, 0.8);
+  backdrop-filter: blur(2px);
+  pointer-events: none;
+}
+
+.dragon-glider-stage {
+  width: min(540px, 100%);
+  padding: 12px 16px;
+  border: 4px solid #facc15;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #1e1b4b 0%, #0f172a 100%);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+  color: #ffffff;
+  text-align: center;
+}
+
+.dragon-glider-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.dragon-glider-tag {
+  flex-shrink: 0;
+  padding: 2px 10px;
+  border: 2px solid #000000;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%);
+  color: #fef08a;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+}
+
+.dragon-glider-actor {
+  font-size: 15px;
+  line-height: 1.3;
+  font-weight: 900;
+  color: #fef08a;
+  text-shadow: 0 2px 0 #000000;
+}
+
+.dragon-glider-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  border: 3px solid #000000;
+  border-radius: 10px;
+}
+
+.dragon-glider-caption {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 900;
+  color: #fda4af;
+  text-shadow: 0 2px 0 #000000;
+}
+
+.dragon-glider-cutscene.is-playing .dragon-glider-runner {
+  animation: dragonGliderJumpFail 1450ms ease-in forwards;
+}
+
+.dragon-glider-cutscene.is-playing .dragon-glider-splash {
+  opacity: 0;
+  animation: dragonGliderSplash 1450ms ease-out forwards;
+}
+
+.dragon-glider-cutscene.is-playing .dragon-glider-fail-text {
+  opacity: 0;
+  animation: dragonGliderFailBanner 1450ms ease-out forwards;
+}
+
+@keyframes dragonGliderJumpFail {
+  0% {
+    transform: translate(88px, 76px) rotate(0deg);
+    opacity: 1;
+  }
+  24% {
+    transform: translate(135px, 64px) rotate(-14deg);
+    opacity: 1;
+  }
+  48% {
+    transform: translate(226px, 50px) rotate(12deg);
+    opacity: 1;
+  }
+  68% {
+    transform: translate(234px, 95px) rotate(48deg);
+    opacity: 1;
+  }
+  84% {
+    transform: translate(232px, 146px) rotate(95deg);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(232px, 168px) rotate(110deg);
+    opacity: 0;
+  }
+}
+
+@keyframes dragonGliderSplash {
+  0%,
+  72% {
+    opacity: 0;
+    transform: translate(232px, 134px) scale(0.4);
+  }
+  84% {
+    opacity: 1;
+    transform: translate(232px, 134px) scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(232px, 130px) scale(1.35);
+  }
+}
+
+@keyframes dragonGliderFailBanner {
+  0%,
+  55% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  70%,
+  95% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+}
+
 
 
 

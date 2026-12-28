@@ -4,8 +4,12 @@ import {
   BG_THEMES,
   DEFAULT_BG_THEME,
   DEFAULT_SCREEN_SCALE,
+  DRAGON_GLIDER_BALL_ID,
+  DRAGON_GLIDER_BALL_PRICE,
   MAX_SCREEN_SCALE,
   MIN_SCREEN_SCALE,
+  SHOP_BALL_ITEMS,
+  SHOP_BALL_LIST,
   SHOP_BOOST_ITEMS,
   activateBoostItem,
   activateLuckBoostItem,
@@ -17,6 +21,7 @@ import {
   normalizeActiveLuckBoost,
   normalizeBgTheme,
   normalizeBoostInventory,
+  purchaseShopBall,
   purchaseShopBoost,
   sanitizeOperatorClonedBalls,
   tickActiveCoinBoost,
@@ -296,4 +301,32 @@ test('activateBoostItem and activateLuckBoostItem support 10x and 100x bulk acti
   assert.equal(coin10.activeCoinBoost.remainingMs, SHOP_BOOST_ITEMS.mini_coin_boost.durationMs * 10);
 });
 
+test('purchaseShopBall sells dragon_glider_ball for 500000 coins with SASUKE tag and stacks copies', () => {
+  assert.equal(DRAGON_GLIDER_BALL_ID, 'dragon_glider_ball');
+  assert.equal(DRAGON_GLIDER_BALL_PRICE, 500000);
+  assert.equal(SHOP_BALL_LIST.length >= 1, true);
+  assert.ok(SHOP_BALL_ITEMS.dragon_glider_ball.tags.includes('SASUKE'));
+  assert.equal(SHOP_BALL_ITEMS.dragon_glider_ball.rarity, 'super_rare');
 
+  const poor = purchaseShopBall(
+    { coins: 499999, ownedBalls: ['sponge_ball'], ballCounts: { sponge_ball: 1 }, ballLevels: { sponge_ball: 1 } },
+    'dragon_glider_ball'
+  );
+  assert.equal(poor.ok, false);
+  assert.equal(poor.reason, 'insufficient_coins');
+
+  const first = purchaseShopBall(
+    { coins: 1200000, ownedBalls: ['sponge_ball'], ballCounts: { sponge_ball: 1 }, ballLevels: { sponge_ball: 1 } },
+    'dragon_glider_ball'
+  );
+  assert.equal(first.ok, true);
+  assert.equal(first.coins, 700000);
+  assert.equal(first.ownedBalls.includes('dragon_glider_ball'), true);
+  assert.equal(first.ballCounts.dragon_glider_ball, 1);
+  assert.equal(first.ballLevels.dragon_glider_ball, 1);
+
+  const second = purchaseShopBall(first.nextProfile, 'dragon_glider_ball');
+  assert.equal(second.ok, true);
+  assert.equal(second.coins, 200000);
+  assert.equal(second.ballCounts.dragon_glider_ball, 2);
+});

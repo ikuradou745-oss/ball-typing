@@ -531,11 +531,6 @@
             <span class="mode-btn-sub">1waveごとに強化・週間ランキング</span>
           </button>
 
-          <button id="mode-raid-btn" type="button" class="arcade-btn mode-btn mode-btn-raid">
-            <span class="mode-btn-main">レイド</span>
-            <span class="mode-btn-sub">毎時更新・全員協力タイタン討伐（ソロ専用）</span>
-          </button>
-
           <button id="mode-party-btn" type="button" class="arcade-btn mode-btn mode-btn-party">
             <span class="mode-btn-main">パーティー</span>
             <span class="mode-btn-sub">最大4人で協力対戦</span>
@@ -670,88 +665,6 @@
               </div>
               <p class="endless-rewards-note">※リセット後、画面右上の🎁ボタンから受け取れます。</p>
             </section>
-          </section>
-        </div>
-      </main>
-
-      <!-- Raid Mode Hub Screen -->
-      <main id="raid-screen" class="raid-stage hidden" aria-label="ソロレイド画面">
-        <div class="title-wrap">
-          <h1 class="mode-title arcade-outline-white">ソロレイド</h1>
-        </div>
-
-        <div class="raid-layout">
-          <!-- Left: Personal Boss Showcase & HP + Challenge CTA -->
-          <section class="arcade-card raid-boss-panel" aria-label="タイタンレイドボール情報">
-            <div class="raid-boss-header">
-              <div class="raid-hour-meta">
-                <span id="raid-hour-label" class="raid-hour-pill">4時間ごと更新 (日本時間)</span>
-                <span class="raid-countdown-pill">
-                  次回更新まで <strong id="raid-countdown-text">--:--:--</strong>
-                </span>
-              </div>
-              <span id="raid-boss-status-pill" class="raid-status-pill raid-status-active">討伐可能</span>
-            </div>
-
-            <div class="raid-boss-showcase">
-              <div id="raid-boss-art" class="raid-boss-art" role="img" aria-label="タイタンレイドボール"></div>
-              <div class="raid-boss-identity">
-                <span class="raid-rarity-badge">SOLO BOSS</span>
-                <h2 class="raid-boss-name">タイタンレイドボール</h2>
-                <p class="raid-boss-stats-line">初期HP 2,500 / 攻撃力 5 / 3T毎攻撃3倍 / 6T毎貫き攻撃</p>
-              </div>
-            </div>
-
-            <div class="raid-hp-box" aria-label="個人レイドボス残りHP">
-              <div class="raid-hp-head">
-                <span class="raid-hp-label">残りHP（個人専用）</span>
-                <span id="raid-hp-text" class="raid-hp-value tabular-nums">2,500 / 2,500</span>
-              </div>
-              <div class="raid-hp-track" role="progressbar" aria-valuemin="0" aria-valuemax="2500" aria-valuenow="2500">
-                <div id="raid-hp-fill" class="raid-hp-fill" style="width: 100%"></div>
-              </div>
-            </div>
-
-            <div id="raid-cleared-banner" class="raid-cleared-banner hidden" role="status">
-              <p class="raid-cleared-title">🎉 この時間のタイタンレイドボールを討伐しました！</p>
-              <p class="raid-cleared-sub">レイドクレート ×25 を獲得しました。次の4時間更新をお待ちください。</p>
-            </div>
-
-            <div class="raid-actions-row">
-              <button id="raid-challenge-btn" type="button" class="arcade-btn btn-gold raid-challenge-btn">
-                ⚔️ 挑戦する
-              </button>
-            </div>
-          </section>
-
-          <!-- Right: Solo Progress, Reward Summary & Rules -->
-          <section class="arcade-card raid-lb-panel" aria-label="ソロレイド報酬とルール">
-            <div class="endless-lb-header">
-              <h2 class="endless-lb-title">ソロレイド報酬</h2>
-              <span class="endless-week-pill">4時間ごとリセット</span>
-            </div>
-
-            <div class="raid-rewards-section">
-              <div class="raid-reward-tiers-grid raid-reward-solo-grid">
-                <div class="raid-reward-tier-item raid-tier-1">
-                  <span class="raid-tier-rank">🏆 討伐報酬</span>
-                  <span class="raid-tier-prize">レイドクレート ×25</span>
-                </div>
-              </div>
-              <p id="raid-self-rank-note" class="endless-self-rank-note">与ダメージ: 0 / 2,500</p>
-              <p class="endless-rewards-note">
-                レイドクレート：<span class="raid-crate-drop-token">レイドスポンジ(33%)</span>・<span class="raid-crate-drop-token">レイドレーザー(33%)</span>・<span class="raid-crate-drop-token">レイドマジシャン(33%)</span>・<span class="raid-crate-drop-token">エボタイタンレイド(1%)</span>
-              </p>
-            </div>
-
-            <div class="raid-rules-box">
-              <p class="raid-rules-title">ソロレイドのルール</p>
-              <ul class="raid-rules-list">
-                <li>個人専用（オフライン対応）で、4時間ごと（0/4/8/12/16/20時・日本時間）にHP 2,500にリセット</li>
-                <li>与えたダメージは次回挑戦に引き継がれ、討伐するとレイドクレート25個を即座に獲得</li>
-                <li>ボスは3ターン毎に攻撃力3倍、6ターン毎に先頭と2番目への貫き攻撃</li>
-              </ul>
-            </div>
           </section>
         </div>
       </main>
@@ -1022,10 +935,7 @@
           </section>
 
           <section id="shop-panel-ball" role="tabpanel" aria-label="ボールショップ" class="shop-panel hidden">
-            <div class="shop-coming-soon">
-              <p class="shop-coming-soon-title">ボールショップは準備中です</p>
-              <p class="shop-coming-soon-desc">まだ利用できません。今後のアップデートをお楽しみに！</p>
-            </div>
+            <div id="shop-ball-grid" class="shop-items-grid"></div>
           </section>
 
           <section id="shop-panel-item" role="tabpanel" aria-label="アイテムショップ" class="shop-panel hidden">
@@ -1584,6 +1494,63 @@
           <!-- Ground Asphalt Road -->
           <div class="battle-ground" aria-hidden="true">
             <div class="battle-road-dashes"></div>
+          </div>
+
+          <!-- Dragon Glider (SASUKE) Cutscene Overlay -->
+          <div
+            id="dragon-glider-cutscene"
+            class="dragon-glider-cutscene hidden"
+            role="status"
+            aria-live="assertive"
+            aria-label="ドラゴングライダー カットシーン"
+          >
+            <div class="dragon-glider-stage">
+              <div class="dragon-glider-header">
+                <span class="dragon-glider-tag">SASUKE</span>
+                <span id="dragon-glider-actor-label" class="dragon-glider-actor">ドラゴングライダー</span>
+              </div>
+              <svg viewBox="0 0 420 180" class="dragon-glider-svg" aria-hidden="true">
+                <!-- Night / Stadium Sky -->
+                <rect x="0" y="0" width="420" height="180" rx="12" fill="#0f172a" />
+                <!-- Overhead Steel Truss & Rail -->
+                <rect x="20" y="18" width="380" height="10" rx="3" fill="#334155" stroke="#64748b" stroke-width="2" />
+                <line x1="88" y1="28" x2="88" y2="58" stroke="#94a3b8" stroke-width="3" />
+                <line x1="300" y1="28" x2="300" y2="58" stroke="#94a3b8" stroke-width="3" />
+                <!-- Bar 1 (Left Start Bar) -->
+                <rect x="64" y="55" width="48" height="7" rx="3.5" fill="#facc15" stroke="#000000" stroke-width="2" />
+                <!-- Bar 2 (Target Bar Right) -->
+                <rect x="276" y="55" width="48" height="7" rx="3.5" fill="#facc15" stroke="#000000" stroke-width="2" />
+                <!-- Water Pool at Bottom -->
+                <rect x="0" y="136" width="420" height="44" fill="#0284c7" />
+                <path d="M0 136 Q35 129 70 136 T140 136 T210 136 T280 136 T350 136 T420 136 L420 148 L0 148 Z" fill="#38bdf8" opacity="0.85" />
+                <!-- Animated Runner Jumping Bar -> Bar, Missing, and Falling into Water -->
+                <g class="dragon-glider-runner">
+                  <!-- Head & SASUKE Bandana -->
+                  <circle cx="0" cy="-16" r="8.5" fill="#fde68a" stroke="#000000" stroke-width="2.2" />
+                  <rect x="-8" y="-21" width="16" height="4" rx="1.5" fill="#ef4444" stroke="#000000" stroke-width="1.2" />
+                  <!-- Torso -->
+                  <line x1="0" y1="-7" x2="0" y2="14" stroke="#f8fafc" stroke-width="5" stroke-linecap="round" />
+                  <!-- Reaching Arms -->
+                  <line x1="-1" y1="-4" x2="-12" y2="-19" stroke="#f8fafc" stroke-width="3.6" stroke-linecap="round" />
+                  <line x1="1" y1="-4" x2="14" y2="-18" stroke="#f8fafc" stroke-width="3.6" stroke-linecap="round" />
+                  <!-- Legs -->
+                  <line x1="0" y1="14" x2="-9" y2="29" stroke="#e2e8f0" stroke-width="4" stroke-linecap="round" />
+                  <line x1="0" y1="14" x2="10" y2="27" stroke="#e2e8f0" stroke-width="4" stroke-linecap="round" />
+                </g>
+                <!-- Water Splash Effect on Impact -->
+                <g class="dragon-glider-splash" transform="translate(232, 134)">
+                  <ellipse cx="0" cy="4" rx="34" ry="8" fill="#bae6fd" opacity="0.9" />
+                  <path d="M-24 2 L-34 -22 L-14 -8 L-4 -30 L6 -10 L20 -26 L26 2 Z" fill="#e0f2fe" stroke="#38bdf8" stroke-width="1.8" />
+                </g>
+                <!-- Despair Aura Text inside SVG -->
+                <text x="232" y="108" text-anchor="middle" fill="#f43f5e" font-size="16" font-weight="900" stroke="#000000" stroke-width="3" paint-order="stroke" class="dragon-glider-fail-text">
+                  飛び移り失敗!! 水没…!
+                </text>
+              </svg>
+              <div class="dragon-glider-caption">
+                絶望感を敵に投げつけた！（攻撃×1.75倍 ＋ 1ターンスタン）
+              </div>
+            </div>
           </div>
         </div>
 

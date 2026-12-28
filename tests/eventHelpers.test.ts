@@ -310,13 +310,15 @@ test('mutated ball helpers and compact inventory serialization round-trip cleanl
   assert.deepEqual(parseCompactInventory('invalid-json'), []);
 });
 
-test('parseAdminCommandScript parses /remove list and BALL_CATALOG has nerfed evo_titan_raid_ball stats', () => {
+test('parseAdminCommandScript parses /remove list and BALL_CATALOG includes dragon_glider_ball without raid balls', () => {
   const parsed = parseAdminCommandScript('/start true\n/remove list', BALL_CATALOG);
   assert.equal(parsed.ok, true);
   assert.equal(parsed.commands.length, 1);
   assert.equal(parsed.commands[0].type, 'remove_list');
 
-  assert.equal(BALL_CATALOG.evo_titan_raid_ball.hp, 35);
-  assert.equal(BALL_CATALOG.evo_titan_raid_ball.atk, 2.2);
+  assert.equal(BALL_CATALOG.evo_titan_raid_ball, undefined);
+  assert.equal(BALL_CATALOG.dragon_glider_ball.rarity, 'super_rare');
+  assert.equal(BALL_CATALOG.dragon_glider_ball.hp, 25);
+  assert.equal(BALL_CATALOG.dragon_glider_ball.atk, 2.8);
 });
 

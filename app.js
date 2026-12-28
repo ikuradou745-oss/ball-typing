@@ -2,7 +2,6 @@ import './lib/consoleGuard.js';
 import {
   BALL_CATALOG,
   CLONE_BALL_ID_SUFFIX,
-  EVO_TITAN_RAID_MINION_SVG,
   FLOWER_FIELD_UNIT_SVG,
   FLOWER_UNIT_SVG,
   NPC_ENEMY_BALLS,
@@ -11,7 +10,6 @@ import {
   SEED_UNIT_SVG,
   ELF_MINION_SPEC,
   SPROUT_UNIT_SVG,
-  TITAN_RAID_BOSS_SPEC,
   WOOD_WALL_SVG,
   createBlackOreBallSvg,
   getBaseBallId,
@@ -32,7 +30,6 @@ import {
   buyMarketListing,
   cancelMarketListing,
   claimMarketSaleProceeds,
-  claimRaidHourReward,
   cleanupStaleStaticPartyOnBoot,
   connectPartyStream,
   createMarketListing,
@@ -145,7 +142,6 @@ import {
   FROST_HEAL_CRATE_DROPS,
   FROST_HEAL_CRATE_ID,
   FROST_HEAL_CRATE_PRICE,
-  RAID_CRATE_ID,
   claimAdventCalendarDay,
   formatAdventRewardDisplay,
   getCrateSpec,
@@ -216,17 +212,14 @@ import {
   applyOneShotMistake,
   applyOneShotPerfect,
   applyPresentColorSkillToTarget,
-  applyRaidMagicianGreatBurn,
   applySantaDeathMaxHpBoost,
   applySwallowToUnit,
   applyTitanPresentDebuff,
-  checkAndSpawnEvoTitanMinions,
   clearTitanPresentDebuffsBySource,
   clearTreeGrowthOnDefeat,
   computeBandageAllyHeal,
   computeBandageSelfHeal,
   computeIronSpikeStrikes,
-  computeRaidSpongeReviveHp,
   computeScaledStatsForLevel,
   computeSnowBallRecoilDamage,
   computeSnowSpongeReviveHp,
@@ -270,8 +263,6 @@ import {
   killElvesOwnedByCamp,
   shouldTriggerElfCampSpawn,
   shouldTriggerElfPresentHeal,
-  shouldTriggerEvoMinionDoubleHit,
-  shouldTriggerEvoTitanMinigun,
   shouldTriggerFireBallAll,
   shouldTriggerFireBallSingle,
   shouldTriggerGlitchAttack,
@@ -283,12 +274,14 @@ import {
   shouldTriggerMagicianSpell,
   shouldTriggerPresentBox,
   shouldTriggerPresentColorSkill,
-  shouldTriggerRaidLaserHyper,
-  shouldTriggerRaidMagicianGreatBurn,
   shouldTriggerSnowSpongeFreeze,
   shouldTriggerTitanEat,
   shouldTriggerTitanPresentDebuff,
-  shouldTriggerTitanRaidPierce,
+  DRAGON_GLIDER_INTERVAL,
+  DRAGON_GLIDER_DMG_MULT,
+  DRAGON_GLIDER_STUN_TURNS,
+  shouldTriggerDragonGlider,
+  applyDragonGliderDespairDebuff,
   accumulateHoneyOnAttack,
   applyAdminRamoDeathHijack,
   applyAdminRamoHackerTool,
@@ -314,7 +307,6 @@ import {
   shouldTriggerFrostDjDoubleAction,
   shouldTriggerFrostDjMusic,
   shouldTriggerRioDarkLifesteal,
-  shouldTriggerTitanRaidTripleAtk,
   shouldTriggerYellowLaserStun,
   spawnOrStackElfForCamp,
   syncPresentStackAfterDamage,
@@ -420,6 +412,8 @@ import {
 import {
   DEFAULT_BG_THEME,
   DEFAULT_SCREEN_SCALE,
+  DRAGON_GLIDER_BALL_ID,
+  SHOP_BALL_LIST,
   SHOP_BOOST_ITEMS,
   SHOP_BOOST_LIST,
   activateBoostItem,
@@ -428,20 +422,11 @@ import {
   normalizeActiveCoinBoost,
   normalizeBgTheme,
   normalizeBoostInventory,
+  purchaseShopBall,
   purchaseShopBoost,
   sanitizeOperatorClonedBalls,
   tickActiveCoinBoost,
 } from './lib/shopBoostHelpers.js';
-import {
-  RAID_BOSS_MAX_HP,
-  RAID_SOLO_CLEAR_CRATES,
-  createDefaultSoloRaidState,
-  formatRaidCountdown,
-  getJstRaidHourKey,
-  getJstRaidHourWindowLabel,
-  getMsUntilNextJstHour,
-  normalizeSoloRaidState,
-} from './lib/raidHelpers.js';
 import {
   BASE_MAX_EQUIPPED_SLOTS,
   UPGRADE_DEFS,
@@ -703,7 +688,6 @@ function normalizeParsedProfile(raw) {
       playerXp: 0,
       upgradeCores: 0,
       upgrades: createDefaultUpgrades(),
-      soloRaid: createDefaultSoloRaidState(getJstRaidHourKey(Date.now())),
     };
   }
   const parsed = raw;
@@ -738,13 +722,33 @@ function normalizeParsedProfile(raw) {
   const playerLevel = normalizePlayerLevel(parsed.playerLevel);
   const playerXp = normalizePlayerXp(parsed.playerXp);
   const upgradeCores = normalizeUpgradeCores(parsed.upgradeCores);
-  const soloRaid = normalizeSoloRaidState(parsed.soloRaid, getJstRaidHourKey(Date.now()));
-  let ownedBalls = normalizeOwnedBalls(parsed.ownedBalls);
+  const LEGACY_REMOVED_BALL_IDS = new Set([
+    'raid_sponge_ball',
+    'raid_laser_ball',
+    'raid_magician_ball',
+    'evo_titan_raid_ball',
+    'evo_titan_raid_minion',
+    'titan_raid_ball',
+  ]);
+  const filterRemovedBalls = (arr) =>
+    Array.isArray(arr) ? arr.filter((id) => !LEGACY_REMOVED_BALL_IDS.has(getBaseBallId(id))) : arr;
+  let ownedBalls = normalizeOwnedBalls(filterRemovedBalls(parsed.ownedBalls));
+  if (ownedBalls.length === 0) ownedBalls = [DEFAULT_BALL_ID];
   let ballCounts = normalizeBallCounts(parsed.ballCounts, ownedBalls);
-  let equippedBalls = normalizeEquippedBalls(parsed.equippedBalls, ownedBalls, ballCounts, maxEquippedSlots);
+  let equippedBalls = normalizeEquippedBalls(
+    filterRemovedBalls(parsed.equippedBalls),
+    ownedBalls,
+    ballCounts,
+    maxEquippedSlots
+  );
+  if (equippedBalls.length === 0) equippedBalls = [ownedBalls[0] || DEFAULT_BALL_ID];
   const pityWins = normalizePityWins(parsed.pityWins);
   const coins = typeof parsed.coins === 'number' ? Math.max(0, Math.floor(parsed.coins)) : 0;
   const ballLevels = parsed.ballLevels && typeof parsed.ballLevels === 'object' ? { ...parsed.ballLevels } : {};
+  LEGACY_REMOVED_BALL_IDS.forEach((removedId) => {
+    delete ballLevels[removedId];
+    delete ballLevels[toClonedBallId(removedId)];
+  });
 
   // Migrate legacy clonedBalls map into distinct `${ballId}__clone` IDs so originals & clones stay separate
   if (parsed.clonedBalls && typeof parsed.clonedBalls === 'object') {
@@ -844,7 +848,6 @@ function normalizeParsedProfile(raw) {
     playerXp,
     upgradeCores,
     upgrades,
-    soloRaid,
   };
   return sanitizeOperatorClonedBalls(cleanProfile, {
     isOperator: isOperatorMode,
@@ -1317,12 +1320,6 @@ let disconnectPartySse = null;
 let allEndlessScores = [];
 let unsubscribeEndlessLb = null;
 let unclaimedGiftRewards = [];
-let unclaimedRaidRewards = [];
-let unsubscribeRaidSub = null;
-let raidSubscribedHourKey = '';
-let raidCountdownTimer = null;
-let pendingRaidBossHp = RAID_BOSS_MAX_HP;
-let pendingRaidHourKey = '';
 let selectedUpgradeId = 'slot_add';
 let upgradeInspectorFeedback = '';
 let newsPosts = [];
@@ -1400,7 +1397,6 @@ const liveEventBannerMeta = document.getElementById('live-event-banner-meta');
 const homeScreenEl = document.getElementById('home-screen');
 const modeScreenEl = document.getElementById('mode-screen');
 const endlessScreenEl = document.getElementById('endless-screen');
-const raidScreenEl = document.getElementById('raid-screen');
 const storyScreenEl = document.getElementById('story-screen');
 const partyScreenEl = document.getElementById('party-screen');
 const shopScreenEl = document.getElementById('shop-screen');
@@ -1506,7 +1502,6 @@ const tradeWantPickerGrid = document.getElementById('trade-want-picker-grid');
 const modeVsBtn = document.getElementById('mode-vs-btn');
 const modeStoryBtn = document.getElementById('mode-story-btn');
 const modeEndlessBtn = document.getElementById('mode-endless-btn');
-const modeRaidBtn = document.getElementById('mode-raid-btn');
 const modePartyBtn = document.getElementById('mode-party-btn');
 
 const storyScreenTitleEl = document.getElementById('story-screen-title');
@@ -1634,17 +1629,6 @@ const endlessWeekLabel = document.getElementById('endless-week-label');
 const endlessLeaderboardList = document.getElementById('endless-leaderboard-list');
 const endlessSelfRankNote = document.getElementById('endless-self-rank-note');
 const endlessRewardRank1ArtEl = document.getElementById('endless-reward-rank1-art');
-
-const raidHourLabel = document.getElementById('raid-hour-label');
-const raidCountdownText = document.getElementById('raid-countdown-text');
-const raidBossStatusPill = document.getElementById('raid-boss-status-pill');
-const raidBossArtEl = document.getElementById('raid-boss-art');
-const raidHpText = document.getElementById('raid-hp-text');
-const raidHpFill = document.getElementById('raid-hp-fill');
-const raidClearedBanner = document.getElementById('raid-cleared-banner');
-const raidChallengeBtn = document.getElementById('raid-challenge-btn');
-const raidLeaderboardList = document.getElementById('raid-leaderboard-list');
-const raidSelfRankNote = document.getElementById('raid-self-rank-note');
 
 const newsModal = document.getElementById('news-modal');
 const newsXBtn = document.getElementById('news-x-btn');
@@ -1819,6 +1803,7 @@ const shopPanelBall = document.getElementById('shop-panel-ball');
 const shopPanelItem = document.getElementById('shop-panel-item');
 const shopBoostGrid = document.getElementById('shop-boost-grid');
 const shopCrateGrid = document.getElementById('shop-crate-grid');
+const shopBallGrid = document.getElementById('shop-ball-grid');
 const shopStatusMsg = document.getElementById('shop-status-msg');
 
 const battleResultModal = document.getElementById('battle-result-modal');
@@ -1829,6 +1814,8 @@ const battleRewardSection = document.getElementById('battle-reward-section');
 const battleRewardGrid = document.getElementById('battle-reward-grid');
 const battleRewardClaimedMsg = document.getElementById('battle-reward-claimed-msg');
 const battleArenaEl = document.querySelector('.battle-arena');
+const dragonGliderCutsceneEl = document.getElementById('dragon-glider-cutscene');
+const dragonGliderActorLabelEl = document.getElementById('dragon-glider-actor-label');
 const battleRetryBtn = document.getElementById('battle-retry-btn');
 const battleResultNextBtn = document.getElementById('battle-result-next-btn');
 const battleResultPartyRoomBtn = document.getElementById('battle-result-party-room-btn');
@@ -3046,6 +3033,72 @@ function renderShopScreen() {
       shopBoostGrid.appendChild(card);
     });
   }
+
+  if (shopBallGrid) {
+    shopBallGrid.innerHTML = '';
+    const ownedCounts = normalizeBallCounts(profile.ballCounts, profile.ownedBalls);
+    SHOP_BALL_LIST.forEach((item) => {
+      const ballSpec = BALL_CATALOG[item.id];
+      const svg = ballSpec ? ballSpec.svg : '';
+      const rInfo = RARITY_STYLES[item.rarity] || RARITY_STYLES.super_rare;
+      const rBg = rInfo.cardBg || '#60A5FA';
+      const ownedCount = ownedCounts[item.id] || 0;
+      const card = document.createElement('div');
+      card.className = 'shop-item-card shop-item-card-ball';
+      card.dataset.shopBallId = item.id;
+      const tagBadges = (Array.isArray(item.tags) ? item.tags : [])
+        .map((tag) => `<span class="shop-item-badge shop-item-badge-sasuke">${tag}</span>`)
+        .join('');
+      card.innerHTML = `
+        <div class="shop-item-head">
+          <div class="shop-item-title-group">
+            <span class="shop-ball-svg-thumb" style="background: ${rBg}" aria-hidden="true">${svg}</span>
+            <div>
+              <h2 class="shop-item-name">${item.name}</h2>
+              <div class="shop-item-badges">
+                <span class="shop-item-badge shop-item-badge-super-rare">${item.rarityLabel || rInfo.label}</span>
+                ${tagBadges}
+                <span class="shop-item-badge">HP ${item.hp} / 攻撃 ${item.atk}</span>
+              </div>
+            </div>
+          </div>
+          <span class="shop-item-owned">所持: ${ownedCount.toLocaleString()}体</span>
+        </div>
+        <p class="shop-item-desc">${item.description}</p>
+        <div class="shop-item-footer">
+          <span class="shop-item-price">${item.price.toLocaleString()} 🪙</span>
+          <button type="button" class="arcade-btn-sm btn-green shop-buy-ball-btn">購入する</button>
+        </div>
+      `;
+
+      const buyBtn = card.querySelector('.shop-buy-ball-btn');
+      if (buyBtn) {
+        buyBtn.addEventListener('click', () => {
+          const result = purchaseShopBall(profile, item.id);
+          if (!result.ok) {
+            playErrorSound(profile.volume);
+            triggerShake(card);
+            showShopFeedback(result.message);
+            return;
+          }
+          profile = {
+            ...profile,
+            coins: result.coins,
+            ownedBalls: result.ownedBalls,
+            ballCounts: result.ballCounts,
+            ballLevels: result.ballLevels,
+          };
+          saveProfile(profile);
+          renderHud();
+          renderShopScreen();
+          playSaveSound(profile.volume);
+          showShopFeedback(`${result.message}（装備画面から編成できます）`);
+        });
+      }
+
+      shopBallGrid.appendChild(card);
+    });
+  }
 }
 
 function setEquipItemDetailFeedback(message) {
@@ -3960,7 +4013,6 @@ function initBattleState(mode = 'vs', startWave = 1) {
   const isChristmasHard = mode === 'xmas_hard';
   const isChristmasNightmare = mode === 'xmas_nightmare';
   const isChristmasBattle = isChristmasEasy || isChristmasNormal || isChristmasHard || isChristmasNightmare;
-  const isRaid = mode === 'raid';
   const isStory = mode === 'story';
   const storyStage = isStory ? Math.max(1, Math.min(GRASSLAND_TOTAL_STAGES, Math.floor(Number(startWave) || 1))) : 0;
   const storyDifficulty =
@@ -3971,16 +4023,7 @@ function initBattleState(mode = 'vs', startWave = 1) {
   applyYellowLaserSynergyToTeam(playerTeam);
 
   let enemyTeam;
-  if (isRaid) {
-    const soloRaid = normalizeSoloRaidState(profile.soloRaid, getJstRaidHourKey(getSyncedNowMs()));
-    profile.soloRaid = soloRaid;
-    pendingRaidHourKey = soloRaid.windowKey;
-    pendingRaidBossHp = soloRaid.hp;
-    const bossUnit = createUnitInstance(TITAN_RAID_BOSS_SPEC, 'e_raid_boss');
-    const clampedHp = Math.max(1, Math.min(bossUnit.maxHp, Number(soloRaid.hp) || bossUnit.maxHp));
-    bossUnit.hp = clampedHp;
-    enemyTeam = [bossUnit];
-  } else if (isStory) {
+  if (isStory) {
     const storySpecs = expandStoryStageEnemies(storyStage);
     enemyTeam = storySpecs.map((entry, idx) => {
       const spec = resolveBallSpec(entry.ballId, BALL_CATALOG) || BALL_CATALOG.sponge_ball;
@@ -4095,15 +4138,9 @@ function initBattleState(mode = 'vs', startWave = 1) {
     sessionId: battleSessionCounter,
     battleMode: mode,
     isEndless,
-    isRaid,
     isStory,
     storyStage,
     storyDifficulty,
-    raidHourKey: isRaid ? (pendingRaidHourKey || getJstRaidHourKey(getSyncedNowMs())) : '',
-    raidLastSyncedHp: isRaid ? (enemyTeam[0]?.hp || RAID_BOSS_MAX_HP) : 0,
-    raidDamageBuffer: 0,
-    raidSessionDamage: 0,
-    raidClearedExternally: false,
     isChristmasBattle,
     wave: resolvedStartWave,
     startWave: resolvedStartWave,
@@ -4428,60 +4465,12 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
         `<span class="battle-unit-status-chip battle-chip-burn">🔥大火傷(${unit.heavyBurnChanceTurns})</span>`
       );
     }
-    if (baseId === 'raid_sponge_ball') {
+    if (baseId === DRAGON_GLIDER_BALL_ID) {
+      const dStep = (Number(unit.turnCounter) || 0) % DRAGON_GLIDER_INTERVAL;
       chips.push(
-        unit.revived
-          ? '<span class="battle-unit-status-chip battle-chip-burn">🔥炎(確定) / 復活済</span>'
-          : '<span class="battle-unit-status-chip battle-chip-burn">🔥炎(確定) / 復活25%</span>'
-      );
-    }
-    if (baseId === 'raid_laser_ball') {
-      const rStep = (Number(unit.turnCounter) || 0) % 5;
-      chips.push(
-        rStep === 4
-          ? '<span class="battle-unit-status-chip battle-chip-laser">次 ハイパー6連射!</span>'
-          : `<span class="battle-unit-status-chip battle-chip-laser">ハイパー ${rStep}/5</span>`
-      );
-    }
-    if (baseId === 'raid_magician_ball') {
-      const mStep = (Number(unit.turnCounter) || 0) % 4;
-      chips.push(
-        mStep === 3
-          ? '<span class="battle-unit-status-chip battle-chip-burn">次 大火傷(50%行動不能)!</span>'
-          : `<span class="battle-unit-status-chip battle-chip-burn">大火傷 ${mStep}/4</span>`
-      );
-    }
-    if (baseId === 'evo_titan_raid_ball') {
-      const eStep = (Number(unit.turnCounter) || 0) % 5;
-      chips.push(
-        eStep === 4
-          ? '<span class="battle-unit-status-chip battle-chip-titan-aoe">次 ミニガン16連!</span>'
-          : `<span class="battle-unit-status-chip battle-chip-titan">ミニガン ${eStep}/5</span>`
-      );
-      if (!unit.spawnedMinions) {
-        chips.push('<span class="battle-unit-status-chip battle-chip-parry">25%で子分2体</span>');
-      }
-    }
-    if (unit.isMinion || baseId === 'evo_titan_raid_minion') {
-      const minStep = (Number(unit.turnCounter) || 0) % 2;
-      chips.push(
-        minStep === 1
-          ? '<span class="battle-unit-status-chip battle-chip-double-hit">次 2回連続攻撃!</span>'
-          : '<span class="battle-unit-status-chip battle-chip-titan">2連撃 0/2</span>'
-      );
-    }
-    if (baseId === 'titan_raid_ball') {
-      const tStep3 = (Number(unit.turnCounter) || 0) % 3;
-      const tStep6 = (Number(unit.turnCounter) || 0) % 6;
-      chips.push(
-        tStep3 === 2
-          ? '<span class="battle-unit-status-chip battle-chip-burn">次 3倍攻撃!</span>'
-          : `<span class="battle-unit-status-chip battle-chip-titan">3倍 ${tStep3}/3</span>`
-      );
-      chips.push(
-        tStep6 === 5
-          ? '<span class="battle-unit-status-chip battle-chip-pierce">次 貫き(2体)!</span>'
-          : `<span class="battle-unit-status-chip battle-chip-pierce">貫き ${tStep6}/6</span>`
+        dStep === DRAGON_GLIDER_INTERVAL - 1
+          ? '<span class="battle-unit-status-chip battle-chip-thunder">次 ドラゴングライダー!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-laser">グライダー ${dStep}/${DRAGON_GLIDER_INTERVAL}</span>`
       );
     }
     if (baseId === 'elf_camp_ball') {
@@ -4957,12 +4946,9 @@ function renderBattleHudStrip() {
   }
   if (battleWaveBadge) {
     const isEndless = Boolean(battleState.isEndless);
-    const isRaid = Boolean(battleState.isRaid);
     const isStory = Boolean(battleState.isStory);
-    battleWaveBadge.classList.toggle('hidden', !isEndless && !isRaid && !isStory);
-    if (isRaid) {
-      battleWaveBadge.textContent = 'レイド ⚔ タイタン';
-    } else if (isStory) {
+    battleWaveBadge.classList.toggle('hidden', !isEndless && !isStory);
+    if (isStory) {
       const st = Math.max(1, Number(battleState.storyStage) || 1);
       const isHard = battleState.storyDifficulty === 'hard';
       battleWaveBadge.textContent = isHard ? `ハード 草原 ステージ${st}` : `草原 ステージ${st}`;
@@ -5188,6 +5174,14 @@ function spawnProjectileFx(fromPlayer, variant = 'normal', fromUid = null, toUid
         <polygon points="36,4 40,14 48,14 41,20 44,30 36,24 28,30 31,20 24,14 32,14" fill="#FACC15" stroke="#000000" stroke-width="2" />
       </svg>
     `;
+  } else if (variant === 'dragon-glider') {
+    proj.innerHTML = `
+      <svg viewBox="0 0 42 42" width="100%" height="100%" aria-hidden="true">
+        <circle cx="21" cy="21" r="15" fill="#0284c7" stroke="#000000" stroke-width="2.8" />
+        <circle cx="21" cy="21" r="9" fill="#f43f5e" />
+        <path d="M12 15 Q21 9 30 15" fill="none" stroke="#bae6fd" stroke-width="2.5" stroke-linecap="round" />
+      </svg>
+    `;
   } else {
     const fill = fromPlayer ? '#F6C116' : '#EF4444';
     proj.innerHTML = `
@@ -5202,6 +5196,32 @@ function spawnProjectileFx(fromPlayer, variant = 'normal', fromUid = null, toUid
   setTimeout(() => {
     proj.remove();
   }, Math.max(90, Math.round(270 / getBattleSpeed())));
+}
+
+function hideDragonGliderCutscene() {
+  if (!dragonGliderCutsceneEl) return;
+  dragonGliderCutsceneEl.classList.remove('is-playing');
+  dragonGliderCutsceneEl.classList.add('hidden');
+}
+
+async function playDragonGliderCutscene(attacker, sessionId) {
+  if (!dragonGliderCutsceneEl) return;
+  if (dragonGliderActorLabelEl) {
+    dragonGliderActorLabelEl.textContent = `${attacker?.name || 'ドラゴングライダーボール'} — ドラゴングライダー発動！`;
+  }
+  playOpenSound(profile.volume);
+  dragonGliderCutsceneEl.classList.remove('is-playing', 'hidden');
+  void dragonGliderCutsceneEl.offsetWidth;
+  dragonGliderCutsceneEl.classList.add('is-playing');
+  try {
+    await battleDelay(1550);
+  } finally {
+    if (!battleState || battleState.sessionId === sessionId) {
+      hideDragonGliderCutscene();
+    } else {
+      hideDragonGliderCutscene();
+    }
+  }
 }
 
 function spawnLaserBeamFx(fromUid, toUid, beamVariant = 'blue') {
@@ -5819,53 +5839,7 @@ function openPartyAbortedResultModal(leftMemberName) {
   battleResultModal.classList.remove('hidden');
 }
 
-async function flushRaidDamageBuffer() {
-  if (!battleState || !battleState.isRaid) return null;
-  const nowKey = getJstRaidHourKey(getSyncedNowMs());
-  const windowKey = battleState.raidHourKey || nowKey;
-  const soloRaid = normalizeSoloRaidState(profile.soloRaid, nowKey);
-  const bossUnit = Array.isArray(battleState.enemyTeam) ? battleState.enemyTeam[0] : null;
-  if (soloRaid.windowKey === windowKey && bossUnit) {
-    const nextHp = Math.max(0, Math.min(RAID_BOSS_MAX_HP, Math.round(Number(bossUnit.hp) || 0)));
-    const nextTotal = Math.max(soloRaid.totalDamageDealt, RAID_BOSS_MAX_HP - nextHp);
-    profile.soloRaid = {
-      ...soloRaid,
-      hp: nextHp,
-      totalDamageDealt: nextTotal,
-      status: nextHp <= 0 ? 'cleared' : soloRaid.status,
-      clearedAtMs: nextHp <= 0 ? (soloRaid.clearedAtMs || Date.now()) : soloRaid.clearedAtMs,
-    };
-    pendingRaidBossHp = profile.soloRaid.hp;
-    pendingRaidHourKey = profile.soloRaid.windowKey;
-    saveProfile(profile);
-  }
-  battleState.raidDamageBuffer = 0;
-  return { boss: profile.soloRaid };
-}
-
-function recordRaidBossDamageDelta(damageDealt, sessionId) {
-  if (!battleState || !battleState.isRaid || battleState.sessionId !== sessionId) return;
-  const delta = Math.max(0, Number(damageDealt) || 0);
-  if (delta <= 0) return;
-  battleState.raidSessionDamage = roundStat((Number(battleState.raidSessionDamage) || 0) + delta);
-  const nowKey = getJstRaidHourKey(getSyncedNowMs());
-  const soloRaid = normalizeSoloRaidState(profile.soloRaid, nowKey);
-  const bossUnit = Array.isArray(battleState.enemyTeam) ? battleState.enemyTeam[0] : null;
-  const nextHp = bossUnit
-    ? Math.max(0, Math.min(RAID_BOSS_MAX_HP, roundStat(bossUnit.hp)))
-    : Math.max(0, roundStat(soloRaid.hp - delta));
-  profile.soloRaid = {
-    ...soloRaid,
-    hp: nextHp,
-    totalDamageDealt: Math.max(0, Math.min(RAID_BOSS_MAX_HP, roundStat(RAID_BOSS_MAX_HP - nextHp))),
-    status: nextHp <= 0 ? 'cleared' : 'active',
-    clearedAtMs: nextHp <= 0 ? (soloRaid.clearedAtMs || Date.now()) : 0,
-  };
-  pendingRaidBossHp = profile.soloRaid.hp;
-  pendingRaidHourKey = profile.soloRaid.windowKey;
-}
-
-function applyDamageWithRaidTracking(target, damage, sessionId) {
+function applyDamageWithDefenseChecks(target, damage) {
   const absorbRes = consumeEliteSpongeAbsorb(target, damage);
   if (absorbRes.absorbed) {
     playHealSound(profile.volume);
@@ -5878,15 +5852,7 @@ function applyDamageWithRaidTracking(target, damage, sessionId) {
     );
     return { shieldAbsorbed: 0, hpDamage: 0, totalDamage: 0, died: false, absorbed: true, healed: absorbRes.healed };
   }
-  const prevHp = Number(target?.hp) || 0;
-  const res = applyDamageWithShield(target, damage);
-  if (battleState?.isRaid && target?.uid === 'e_raid_boss') {
-    const hpDelta = Math.max(0, prevHp - (Number(target.hp) || 0));
-    if (hpDelta > 0) {
-      recordRaidBossDamageDelta(hpDelta, sessionId);
-    }
-  }
-  return res;
+  return applyDamageWithShield(target, damage);
 }
 
 async function triggerElfSharedDamageIfNeeded(target, damageDealt, targetTeam, opposingTeam, sessionId) {
@@ -5916,15 +5882,11 @@ function openBattleResultModal(didWin) {
   const xmasDiff = battleState.battleMode || 'xmas_easy';
   const isChristmasBattle = Boolean(battleState.isChristmasBattle || xmasDiff.startsWith('xmas_'));
   const isEndless = Boolean(battleState.isEndless);
-  const isRaid = Boolean(battleState.isRaid);
   const isStory = Boolean(battleState.isStory);
   const storyStageNum = isStory ? Math.max(1, Number(battleState.storyStage) || 1) : 0;
   const storyDifficulty = isStory && battleState.storyDifficulty === 'hard' ? 'hard' : 'normal';
   const isStoryHard = isStory && storyDifficulty === 'hard';
   const achievedWave = isEndless ? Math.max(1, Number(battleState.wave) || 1) : 1;
-  if (isRaid) {
-    flushRaidDamageBuffer().catch(() => {});
-  }
   battleState.turn = 'finished';
   battleState.isResolvingTurn = true;
   clearActiveBattleSnapshot();
@@ -5943,17 +5905,13 @@ function openBattleResultModal(didWin) {
   battleResultHeader.classList.toggle('battle-result-header-lose', isEndless || !didWin);
   battleResultTitle.textContent = isEndless
     ? 'エンドレス終了'
-    : isRaid
+    : isStory
       ? didWin
-        ? 'ソロレイド討伐！'
-        : 'ソロレイド終了...'
-      : isStory
-        ? didWin
-          ? `ステージ${storyStageNum} クリア！`
-          : `ステージ${storyStageNum} 敗北...`
-        : didWin
-          ? '勝利！'
-          : '敗北...';
+        ? `ステージ${storyStageNum} クリア！`
+        : `ステージ${storyStageNum} 敗北...`
+      : didWin
+        ? '勝利！'
+        : '敗北...';
 
   let earnedCoins = 0;
   let boostMultiplierUsed = 1;
@@ -5963,43 +5921,10 @@ function openBattleResultModal(didWin) {
   let earnedPresents = 0;
   let presentBoostMultUsed = 1;
   let presentRewardSummary = '';
-  let raidCrateAwardedNow = 0;
   let unlockedHardNow = false;
   let unlockedChapter2Now = false;
   let awardedLilEliteNow = false;
-  if (isRaid) {
-    battleState.pendingPresentRewards = [];
-    const nowKey = getJstRaidHourKey(getSyncedNowMs());
-    const soloRaid = normalizeSoloRaidState(profile.soloRaid, nowKey);
-    const bossUnit = Array.isArray(battleState.enemyTeam) ? battleState.enemyTeam[0] : null;
-    const bossHpAfter = didWin ? 0 : Math.max(0, Math.round(Number(bossUnit?.hp ?? soloRaid.hp)));
-    const nextSoloRaid = {
-      ...soloRaid,
-      hp: bossHpAfter,
-      totalDamageDealt: Math.max(soloRaid.totalDamageDealt, RAID_BOSS_MAX_HP - bossHpAfter),
-      status: bossHpAfter <= 0 ? 'cleared' : 'active',
-      clearedAtMs: bossHpAfter <= 0 ? (soloRaid.clearedAtMs || Date.now()) : 0,
-    };
-    if ((didWin || bossHpAfter <= 0) && !nextSoloRaid.rewardClaimed) {
-      nextSoloRaid.rewardClaimed = true;
-      raidCrateAwardedNow = RAID_SOLO_CLEAR_CRATES;
-      const curCrates = normalizeCrates(profile.crates);
-      profile.crates = {
-        ...curCrates,
-        raid_crate: (curCrates.raid_crate || 0) + RAID_SOLO_CLEAR_CRATES,
-      };
-    }
-    profile.soloRaid = nextSoloRaid;
-    pendingRaidBossHp = nextSoloRaid.hp;
-    pendingRaidHourKey = nextSoloRaid.windowKey;
-    saveProfile(profile);
-    renderHud();
-    if (didWin) {
-      playVictoryFanfare(profile.volume);
-    } else {
-      playKnockoutSound(profile.volume);
-    }
-  } else if (isEndless) {
+  if (isEndless) {
     battleState.pendingPresentRewards = [];
     recordAndSubmitEndlessWave(achievedWave);
     saveProfile(profile);
@@ -6129,19 +6054,14 @@ function openBattleResultModal(didWin) {
         : xmasDiff === 'xmas_normal'
           ? 'ノーマル'
           : 'イージー';
-  const raidSessionDamage = Math.round(Number(battleState.raidSessionDamage) || 0);
   const ramoCoinNoteSolo = isRamoAdminEffectActive(liveEventState) ? ` (らもAdmin ×${RAMO_ADMIN_COIN_MULT})` : '';
   const upCoinNoteSolo = coinUpgradeMultUsed > 1 ? ` (強化×${coinUpgradeMultUsed.toFixed(2)})` : '';
   battleResultSummary.textContent = isEndless
     ? `到達Wave: Wave ${achievedWave} / 自己ベスト: Wave ${profile.endlessBestWave || achievedWave} / 入力単語数: ${battleState.wordsCompleted}語`
-    : isRaid
+    : isStory
       ? didWin
-        ? `タイタンレイドボールを討伐しました！今回の与ダメージ: ${raidSessionDamage.toLocaleString()} / 入力単語数: ${battleState.wordsCompleted}語${raidCrateAwardedNow > 0 ? ` / レイドクレート ×${raidCrateAwardedNow} を獲得しました！` : ''}`
-        : `今回の与ダメージ: ${raidSessionDamage.toLocaleString()} / 残りHP: ${Math.max(0, Math.round(profile.soloRaid?.hp ?? RAID_BOSS_MAX_HP)).toLocaleString()} / 入力単語数: ${battleState.wordsCompleted}語`
-      : isStory
-        ? didWin
-          ? `${isStoryHard ? 'ハード ' : ''}草原ステージ${storyStageNum} クリア！${earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙` : ''}${awardedLilEliteNow ? ' / 報酬獲得:「リル・エリートスポンジボール」!' : ''}${unlockedHardNow ? ' / 🔓 ハードモード解放!' : ''}${unlockedChapter2Now ? ' / 🔓 チャプター2解放!' : ''} / 入力単語数: ${battleState.wordsCompleted}語`
-          : `${isStoryHard ? 'ハード ' : ''}草原ステージ${storyStageNum} 敗北... 編成を見直して再挑戦しよう！ / 入力単語数: ${battleState.wordsCompleted}語`
+        ? `${isStoryHard ? 'ハード ' : ''}草原ステージ${storyStageNum} クリア！${earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙` : ''}${awardedLilEliteNow ? ' / 報酬獲得:「リル・エリートスポンジボール」!' : ''}${unlockedHardNow ? ' / 🔓 ハードモード解放!' : ''}${unlockedChapter2Now ? ' / 🔓 チャプター2解放!' : ''} / 入力単語数: ${battleState.wordsCompleted}語`
+        : `${isStoryHard ? 'ハード ' : ''}草原ステージ${storyStageNum} 敗北... 編成を見直して再挑戦しよう！ / 入力単語数: ${battleState.wordsCompleted}語`
       : isChristmasBattle
         ? didWin
           ? `クリスマスバトル（${diffLabel}）勝利！ / 獲得プレゼント: +${earnedPresents.toLocaleString()} 🎁${presentBoostMultUsed > 1 ? ` (×${presentBoostMultUsed})` : ''}${presentRewardSummary} / 入力単語数: ${battleState.wordsCompleted}語`
@@ -6149,7 +6069,7 @@ function openBattleResultModal(didWin) {
         : `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${battleState.maxMultiplierReached.toFixed(1)}${didWin && earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙${boostMultiplierUsed > 1 ? ` (×${boostMultiplierUsed})` : ''}${upCoinNoteSolo}${ramoCoinNoteSolo}` : ''}${didWin && earnedXp > 0 ? ` / +${earnedXp.toLocaleString()} XP${xpLevelUpNotice}` : ''}${didWin ? presentRewardSummary : ''}`;
   renderBoostTimerWidget();
 
-  if (!isEndless && !isChristmasBattle && !isRaid && !isStory && didWin) {
+  if (!isEndless && !isChristmasBattle && !isStory && didWin) {
     battleRewardSection.classList.remove('hidden');
     battleRewardClaimedMsg.classList.add('hidden');
     battleRetryBtn.classList.add('hidden');
@@ -6216,19 +6136,11 @@ function openBattleResultModal(didWin) {
     battleRewardSection.classList.add('hidden');
     battleRewardGrid.innerHTML = '';
     battleRewardClaimedMsg.classList.add('hidden');
-    const soloRaidNow = isRaid
-      ? normalizeSoloRaidState(profile.soloRaid, getJstRaidHourKey(getSyncedNowMs()))
-      : null;
-    const raidBossCleared =
-      isRaid &&
-      (didWin ||
-        battleState.raidClearedExternally ||
-        (soloRaidNow && (soloRaidNow.status === 'cleared' || soloRaidNow.hp <= 0)));
-    if (raidBossCleared || (isStory && didWin)) {
+    if (isStory && didWin) {
       battleRetryBtn.classList.add('hidden');
     } else {
       battleRetryBtn.textContent =
-        isEndless || isChristmasBattle || isRaid || isStory ? 'もう一度挑戦' : 'もう一度戦う';
+        isEndless || isChristmasBattle || isStory ? 'もう一度挑戦' : 'もう一度戦う';
       battleRetryBtn.classList.remove('hidden');
     }
     if (battleResultNextBtn) {
@@ -6480,20 +6392,6 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
     }
   }
 
-  // Raid Sponge Ball once-per-battle revive at 25% max HP
-  if (baseId === 'raid_sponge_ball' && !unit.revived) {
-    await battleDelay(260);
-    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-    unit.revived = true;
-    unit.dead = false;
-    unit.hp = computeRaidSpongeReviveHp(unit.maxHp);
-    renderBattleUnits();
-    playHealSound(profile.volume);
-    spawnUnitFxOverlay(unit.uid, 'heal');
-    showUnitImpactAndPopup(unit.uid, `復活! HP ${formatStat(unit.hp)}`, 'battle-float-heal', false);
-    return;
-  }
-
   // Santa Ball: when defeated at the front, increases remaining teammates' max HP by +10%
   if (baseId === 'santa_ball' && wasFrontUnitAtDefeat(unit, ownTeam, wasEatenBeforeDeath)) {
     const santaRes = applySantaDeathMaxHpBoost(unit, ownTeam, { wasEaten: wasEatenBeforeDeath });
@@ -6560,7 +6458,7 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
       const defeatedTargets = [];
       for (const strike of strikes) {
         const target = strike.target;
-        const dmgRes = applyDamageWithRaidTracking(target, strike.damage, sessionId);
+        const dmgRes = applyDamageWithDefenseChecks(target, strike.damage);
         if (target.isPresentStack && !target.dead && Array.isArray(target.presentQueue) && target.presentQueue.length > 0) {
           target.svg = getPresentBoxSvg(target.presentQueue[0]);
         }
@@ -6616,7 +6514,7 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
         isPhysical: false,
         isPiercing: false,
       });
-      const blastRes = applyDamageWithRaidTracking(blastTarget, boomDmg, sessionId);
+      const blastRes = applyDamageWithDefenseChecks(blastTarget, boomDmg);
       if (blastTarget.isPresentStack && !blastTarget.dead && Array.isArray(blastTarget.presentQueue) && blastTarget.presentQueue.length > 0) {
         blastTarget.svg = getPresentBoxSvg(blastTarget.presentQueue[0]);
       }
@@ -6646,25 +6544,6 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
     }
   }
 
-  // Evo Titan Raid Ball: if defeated before spawning minions, still summons 2 minions
-  if (baseId === 'evo_titan_raid_ball' && !unit.spawnedMinions) {
-    await battleDelay(220);
-    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
-    const evoSpawn = checkAndSpawnEvoTitanMinions(unit, ownTeam);
-    if (evoSpawn.triggered) {
-      evoSpawn.minions.forEach((m) => {
-        m.svg = EVO_TITAN_RAID_MINION_SVG;
-      });
-      renderBattleUnits();
-      playOpenSound(profile.volume);
-      for (const m of evoSpawn.minions) {
-        spawnUnitFxOverlay(m.uid, 'charge-flare', 'blue');
-      }
-      showUnitImpactAndPopup(unit.uid, '子分2体召喚!', 'battle-float-thunder', false);
-      await battleDelay(260);
-    }
-  }
-
   // Glitch Ball: on death, copies 1 enemy onto own team with 10% max HP & 50% ATK
   if (baseId === 'glitch_ball' && !unit.glitchCopied) {
     const copyUnit = createGlitchCopyUnitData(unit, opposingTeam);
@@ -6673,7 +6552,6 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
       if (!copyUnit.svg) {
         const spec = resolveBallSpec(copyUnit.ballId, BALL_CATALOG);
         if (spec?.svg) copyUnit.svg = spec.svg;
-        else if (copyUnit.ballId === 'titan_raid_ball') copyUnit.svg = TITAN_RAID_BOSS_SPEC.svg;
         else if (copyUnit.ballId === 'elf_minion') copyUnit.svg = ELF_MINION_SPEC.svg;
       }
       ownTeam.push(copyUnit);
@@ -6967,12 +6845,6 @@ async function executeUnitTurn(
     const statusOutcome = processStartOfTurnStatuses(attacker, Math.random(), Math.random());
     const statusFxList = getStartOfTurnStatusFxList(statusOutcome);
     if (statusOutcome.burnDamage > 0 || statusOutcome.poisonDamage > 0 || statusOutcome.iceDamage > 0) {
-      if (battleState?.isRaid && attacker.uid === 'e_raid_boss') {
-        const statusHpDelta = Math.max(0, prevHpBeforeStatus - (Number(attacker.hp) || 0));
-        if (statusHpDelta > 0) {
-          recordRaidBossDamageDelta(statusHpDelta, sessionId);
-        }
-      }
       renderBattleUnits();
       if (statusOutcome.died) {
         playKnockoutSound(profile.volume);
@@ -7389,18 +7261,12 @@ async function executeUnitTurn(
 
   // Iron Ball: every 3rd turn fires 8 radial spikes (each spike ATK = ATK / 3)
   if (!isAbilitySealed && shouldTriggerIronSpikes(attacker)) {
-    const raidBossUnit = battleState?.isRaid ? defenderTeam.find((u) => u && u.uid === 'e_raid_boss') : null;
-    const prevRaidHpForIron = raidBossUnit ? Number(raidBossUnit.hp) || 0 : 0;
     const spikeRes = computeIronSpikeStrikes(
       attacker,
       defenderTeam,
       isPlayerAttacker ? typingMultiplier : 1
     );
     if (spikeRes.triggered) {
-      if (raidBossUnit) {
-        const ironDelta = Math.max(0, prevRaidHpForIron - (Number(raidBossUnit.hp) || 0));
-        if (ironDelta > 0) recordRaidBossDamageDelta(ironDelta, sessionId);
-      }
       spawnIronSpikesFx(attacker.uid, spikeRes.targetHits);
       await battleDelay(230);
       if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
@@ -7679,7 +7545,7 @@ async function executeUnitTurn(
       }
       dmg = roundStat(dmg);
       resolveParryOnDefender(target, dmg, { isPhysical: false, isPiercing: false });
-      const hitRes = applyDamageWithRaidTracking(target, dmg, sessionId);
+      const hitRes = applyDamageWithDefenseChecks(target, dmg);
       if (target.isPresentStack && !hitRes.died && target.presentQueue?.length > 0) {
         target.svg = getPresentBoxSvg(target.presentQueue[0]);
       }
@@ -7801,11 +7667,11 @@ async function executeUnitTurn(
         });
         if (parryResult.parried) {
           const reflectedDmg = decodeInfinityToken(parryResult.reflectedDamage, 0);
-          const reflectRes = reflectedDmg > 0 ? applyDamageWithRaidTracking(attacker, reflectedDmg, sessionId) : { totalDamage: 0, died: false };
+          const reflectRes = reflectedDmg > 0 ? applyDamageWithDefenseChecks(attacker, reflectedDmg) : { totalDamage: 0, died: false };
           hitOutcomes.push({ target, parried: true, reflectRes });
           continue;
         }
-        const hitRes = applyDamageWithRaidTracking(target, dmg, sessionId);
+        const hitRes = applyDamageWithDefenseChecks(target, dmg);
         if (target.isPresentStack && !hitRes.died && target.presentQueue?.length > 0) {
           target.svg = getPresentBoxSvg(target.presentQueue[0]);
         }
@@ -7905,17 +7771,12 @@ async function executeUnitTurn(
   const turnShotInfo = isAbilitySealed
     ? { shotCount: getAttackMultiHitCount(attacker), dmgMult: 1, mode: 'normal' }
     : getTurnShotCountAndMult(attacker);
-  const isRaidLaserHyper = turnShotInfo.mode === 'raid_hyper_laser';
-  const isEvoTitanMinigun = turnShotInfo.mode === 'evo_minigun';
-  const isEvoMinionDouble = turnShotInfo.mode === 'evo_minion_double';
-  const isRaidMagicianGreatBurn = !isAbilitySealed && shouldTriggerRaidMagicianGreatBurn(attacker);
-  const isTitanRaidTriple = !isAbilitySealed && shouldTriggerTitanRaidTripleAtk(attacker);
-  const isTitanRaidPierce = !isAbilitySealed && shouldTriggerTitanRaidPierce(attacker);
+  const isDragonGlider = !isAbilitySealed && shouldTriggerDragonGlider(attacker);
   const isGlitchAttack = !isAbilitySealed && shouldTriggerGlitchAttack(attacker);
   const isAdminRamoHacker = !isAbilitySealed && shouldTriggerAdminRamoHackerTool(attacker);
 
   const laserMult = isLaserShot ? 2.5 : 1;
-  const titanRaidMult = isTitanRaidTriple ? 3 : 1;
+  const dragonGliderMult = isDragonGlider ? DRAGON_GLIDER_DMG_MULT : 1;
   const turnShotMult = turnShotInfo.dmgMult ?? 1;
   const isRedLaserShot = baseId === 'red_laser_ball';
   const isYellowLaserShot = baseId === 'yellow_laser_ball';
@@ -7989,17 +7850,18 @@ async function executeUnitTurn(
     consumePresentAtkBuff(attacker);
   }
 
+  if (isDragonGlider) {
+    await playDragonGliderCutscene(attacker, sessionId);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+  }
+
   const fxSpec = getAttackFxSpec({
     ballId: attacker.ballId,
     isLaserShot,
     isRedLaserShot,
     isYellowLaserShot,
     isYellowThunderLaser,
-    isRaidLaserHyper,
-    isRaidMagicianGreatBurn,
-    isEvoTitanMinigun,
-    isTitanRaidPierce,
-    isTitanRaidTriple,
+    isDragonGlider,
     isFrostShot,
     isIcicleAttack,
     isTitanPresentBox,
@@ -8008,31 +7870,15 @@ async function executeUnitTurn(
     isTitanEat: willTitanEat,
   });
 
-  const attackIsPhysical =
-    chosenSpell || isRaidLaserHyper || isRaidMagicianGreatBurn ? false : attacker.isPhysical !== false;
-  const effectivePiercing = Boolean(attacker.piercing || isTitanRaidPierce);
+  const attackIsPhysical = chosenSpell ? false : attacker.isPhysical !== false;
+  const effectivePiercing = Boolean(attacker.piercing);
   const multiHitCount = turnShotInfo.shotCount;
   const baseAtkVal = decodeInfinityToken(attacker.atk, 0);
 
-  if (isTitanRaidTriple) {
-    showUnitImpactAndPopup(
-      attacker.uid,
-      isTitanRaidPierce ? '💀 3倍貫き強撃!' : '💥 3倍強撃!',
-      'battle-float-crit',
-      false
-    );
-  } else if (isTitanRaidPierce) {
-    showUnitImpactAndPopup(attacker.uid, '⚡ 貫き攻撃!', 'battle-float-crit', false);
-  }
-
   for (let shotIndex = 0; shotIndex < multiHitCount; shotIndex += 1) {
     if (attacker.dead) break;
-    const shotTargets = isTitanRaidPierce
-      ? findFrontTwoTargets(defenderTeam)
-      : (() => {
-          const t = findFrontTarget(defenderTeam);
-          return t ? [t] : [];
-        })();
+    const t = findFrontTarget(defenderTeam);
+    const shotTargets = t ? [t] : [];
     if (shotTargets.length === 0) break;
     const primaryTarget = shotTargets[0];
 
@@ -8090,7 +7936,7 @@ async function executeUnitTurn(
             turnPresentAtkMult *
             turnFanbotAtkMult *
             laserMult *
-            titanRaidMult *
+            dragonGliderMult *
             turnShotMult *
             rubberMult *
             upgradedTitanRubberMult *
@@ -8120,12 +7966,7 @@ async function executeUnitTurn(
 
       if (parryResult.parried) {
         const reflectedDmg = parryResult.reflectedDamage;
-        const prevAttackerHp = Number(attacker.hp) || 0;
         const reflectRes = reflectedDmg > 0 ? applyDamageWithShield(attacker, reflectedDmg) : { totalDamage: 0, died: false };
-        if (battleState?.isRaid && attacker.uid === 'e_raid_boss') {
-          const reflectHpDelta = Math.max(0, prevAttackerHp - (Number(attacker.hp) || 0));
-          if (reflectHpDelta > 0) recordRaidBossDamageDelta(reflectHpDelta, sessionId);
-        }
         if (attacker.isPresentStack && !attacker.dead && attacker.presentQueue?.length > 0) {
           attacker.svg = getPresentBoxSvg(attacker.presentQueue[0]);
         }
@@ -8171,14 +8012,7 @@ async function executeUnitTurn(
         continue;
       }
 
-      const prevDefenderHp = Number(defender.hp) || 0;
       const hitDmgRes = applyDamageWithShield(defender, dmg);
-      if (battleState?.isRaid && defender.uid === 'e_raid_boss') {
-        const hpDelta = Math.max(0, prevDefenderHp - (Number(defender.hp) || 0));
-        if (hpDelta > 0) {
-          recordRaidBossDamageDelta(hpDelta, sessionId);
-        }
-      }
       if (defender.isPresentStack && !hitDmgRes.died && defender.presentQueue?.length > 0) {
         defender.svg = getPresentBoxSvg(defender.presentQueue[0]);
       }
@@ -8186,8 +8020,7 @@ async function executeUnitTurn(
       let chillRes = null;
       let titanDebuffRes = null;
       let poisonRes = null;
-      let greatBurnRes = null;
-      let evoSpawnRes = null;
+      let dragonGliderRes = null;
       if (!hitDmgRes.died) {
         if (isSuperJump) {
           defender.atkDebuffTurns = 2;
@@ -8204,11 +8037,8 @@ async function executeUnitTurn(
           if (chosenSpell.iceTurns > 0) defender.iceTurns = chosenSpell.iceTurns;
           if (chosenSpell.stunTurns > 0) defender.stunTurns = chosenSpell.stunTurns;
         }
-        if (baseId === 'raid_sponge_ball') {
-          defender.burnTurns = Math.max(Number(defender.burnTurns) || 0, 2);
-        }
-        if (isRaidMagicianGreatBurn && shotIndex === 0) {
-          greatBurnRes = applyRaidMagicianGreatBurn(defender);
+        if (isDragonGlider && shotIndex === 0) {
+          dragonGliderRes = applyDragonGliderDespairDebuff(defender);
         }
         if (isYellowThunderLaser) {
           defender.stunTurns = Math.max(defender.stunTurns || 0, 1);
@@ -8224,12 +8054,6 @@ async function executeUnitTurn(
         }
         if (isGlitchAttack && shotIndex === 0) {
           applyGlitchDebuff(defender);
-        }
-        evoSpawnRes = checkAndSpawnEvoTitanMinions(defender, defenderTeam);
-        if (evoSpawnRes?.triggered) {
-          evoSpawnRes.minions.forEach((m) => {
-            m.svg = EVO_TITAN_RAID_MINION_SVG;
-          });
         }
       }
 
@@ -8267,12 +8091,7 @@ async function executeUnitTurn(
       const isStrongHit =
         (isPlayerAttacker && typingMultiplier > 1) ||
         isLaserShot ||
-        isRaidLaserHyper ||
-        isEvoTitanMinigun ||
-        isEvoMinionDouble ||
-        isTitanRaidTriple ||
-        isTitanRaidPierce ||
-        Boolean(greatBurnRes?.applied) ||
+        isDragonGlider ||
         isRedLaserShot ||
         isYellowLaserShot ||
         isYellowThunderLaser ||
@@ -8295,23 +8114,15 @@ async function executeUnitTurn(
         if (chosenSpell.id === 'fire') spawnUnitFxOverlay(defender.uid, 'burn-burst');
         else if (chosenSpell.id === 'ice') spawnUnitFxOverlay(defender.uid, 'ice-burst');
         else if (chosenSpell.id === 'thunder') spawnUnitFxOverlay(defender.uid, 'thunder-burst');
-      } else if (isYellowThunderLaser && !defender.dead) {
+      } else if ((isYellowThunderLaser || (isDragonGlider && shotIndex === 0)) && !defender.dead) {
         spawnUnitFxOverlay(defender.uid, 'thunder-burst');
-      } else if (greatBurnRes?.applied && !defender.dead) {
-        spawnUnitFxOverlay(defender.uid, 'burn-burst');
       } else if (isIcicleAttack && !defender.dead) {
         spawnUnitFxOverlay(defender.uid, 'ice-burst');
       }
 
       let dmgLabel = `-${formatStat(hitDmgRes.totalDamage)}`;
       if (isLaserShot) dmgLabel += ' (レーザー2.5倍!)';
-      else if (isRaidLaserHyper) dmgLabel += ` (ハイパー ${shotIndex + 1}/${multiHitCount})`;
-      else if (isEvoTitanMinigun) dmgLabel += ` (ミニガン ${shotIndex + 1}/${multiHitCount})`;
-      else if (isEvoMinionDouble) dmgLabel += ` (連撃 ${shotIndex + 1}/${multiHitCount})`;
-      else if (isTitanRaidPierce && isTitanRaidTriple) dmgLabel += ' (3倍貫き!)';
-      else if (isTitanRaidPierce) dmgLabel += ' (貫き!)';
-      else if (isTitanRaidTriple) dmgLabel += ' (3倍!)';
-      else if (greatBurnRes?.applied) dmgLabel += ' (大火傷!)';
+      else if (isDragonGlider) dmgLabel += ' (ドラゴングライダー1.75倍!)';
       else if (isRedLaserShot) dmgLabel += ' (赤レーザー!)';
       else if (isYellowThunderLaser) dmgLabel += ' (雷レーザー!)';
       else if (isYellowLaserShot) dmgLabel += ' (黄レーザー!)';
@@ -8324,39 +8135,35 @@ async function executeUnitTurn(
       if (wasHalved) dmgLabel += ' (半減)';
 
       const dmgPopupClass =
-        isLaserShot || isRaidLaserHyper
+        isLaserShot
           ? 'battle-float-laser'
           : isRedLaserShot
             ? 'battle-float-red-laser'
-            : isYellowLaserShot || isYellowThunderLaser
+            : isYellowLaserShot || isYellowThunderLaser || isDragonGlider
               ? 'battle-float-thunder'
               : isFrostShot || isIcicleAttack
                 ? 'battle-float-ice'
-                : greatBurnRes?.applied || baseId === 'raid_sponge_ball'
-                  ? 'battle-float-fire'
-                  : chosenSpell
-                    ? chosenSpell.id === 'fire'
-                      ? 'battle-float-fire'
-                      : chosenSpell.id === 'ice'
-                        ? 'battle-float-ice'
-                        : 'battle-float-thunder'
-                    : isStrongHit
-                      ? 'battle-float-crit'
-                      : 'battle-float-dmg';
+                : chosenSpell
+                  ? chosenSpell.id === 'fire'
+                    ? 'battle-float-fire'
+                    : chosenSpell.id === 'ice'
+                      ? 'battle-float-ice'
+                      : 'battle-float-thunder'
+                  : isStrongHit
+                    ? 'battle-float-crit'
+                    : 'battle-float-dmg';
 
       showUnitImpactAndPopup(defender.uid, dmgLabel, dmgPopupClass, true, fxSpec.burstVariant);
 
       if (parryResult.bypassedByPierce) {
         spawnUnitFxOverlay(defender.uid, 'parry-pierce');
         showUnitImpactAndPopup(defender.uid, '貫通! パリィ無効', 'battle-float-laser', false);
+      } else if (!defender.dead && dragonGliderRes?.applied) {
+        showUnitImpactAndPopup(defender.uid, '😱 絶望感! スタン(1ターン)!', 'battle-float-thunder', false);
       } else if (!defender.dead && isIcicleAttack) {
         showUnitImpactAndPopup(defender.uid, 'スタン(1T) & 攻75%(2T)!', 'battle-float-ice', false);
       } else if (!defender.dead && isYellowThunderLaser) {
         showUnitImpactAndPopup(defender.uid, 'スタン (1ターン)!', 'battle-float-thunder', false);
-      } else if (!defender.dead && greatBurnRes?.applied) {
-        showUnitImpactAndPopup(defender.uid, '🔥 大火傷 (スタン+次T50%不能)!', 'battle-float-fire', false);
-      } else if (!defender.dead && baseId === 'raid_sponge_ball' && shotIndex === 0) {
-        showUnitImpactAndPopup(defender.uid, '火状態 (2ターン)!', 'battle-float-fire', false);
       } else if (!defender.dead && chosenSpell) {
         if (chosenSpell.id === 'fire') {
           showUnitImpactAndPopup(defender.uid, '火状態 (2ターン)!', 'battle-float-fire', false);
@@ -8383,14 +8190,6 @@ async function executeUnitTurn(
         showUnitImpactAndPopup(defender.uid, '👾 バグ状態! 攻-25%/被+25%(2T)', 'battle-float-glitch', false);
       } else if (isAdminRamoHacker && shotIndex === 0 && hackerToolRes?.label) {
         showUnitImpactAndPopup(defender.uid, `💻 ${hackerToolRes.label}`, 'battle-float-glitch', false);
-      }
-
-      if (!defender.dead && evoSpawnRes?.triggered) {
-        playOpenSound(profile.volume);
-        for (const m of evoSpawnRes.minions) {
-          spawnUnitFxOverlay(m.uid, 'charge-flare', 'blue');
-        }
-        showUnitImpactAndPopup(defender.uid, '👥 子分2体召喚!', 'battle-float-thunder', false);
       }
 
       if (!defender.dead && titanDebuffRes?.applied) {
@@ -8628,9 +8427,6 @@ async function resolveCombatRound(typingMultiplier) {
     }
 
     if (battleState.enemyTeam.every((u) => u.dead || u.isWithered)) {
-      if (battleState.isRaid) {
-        await flushRaidDamageBuffer({ force: true });
-      }
       await battleDelay(480);
       if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
         battleEndedOrLeft = true;
@@ -8764,9 +8560,6 @@ async function resolveCombatRound(typingMultiplier) {
     }
 
     if (battleState.enemyTeam.every((u) => u.dead || u.isWithered)) {
-      if (battleState.isRaid) {
-        await flushRaidDamageBuffer({ force: true });
-      }
       await battleDelay(480);
       if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') {
         battleEndedOrLeft = true;
@@ -8887,12 +8680,6 @@ function hydratePartyUnitSvg(unit) {
   }
   if (unit.isElfMinion || unit.ballId === 'elf_minion') {
     return { ...unit, svg: ELF_MINION_SPEC.svg };
-  }
-  if (unit.isMinion || unit.ballId === 'evo_titan_raid_minion') {
-    return { ...unit, svg: EVO_TITAN_RAID_MINION_SVG };
-  }
-  if (unit.ballId === 'titan_raid_ball') {
-    return { ...unit, svg: TITAN_RAID_BOSS_SPEC.svg };
   }
   const resolved = resolveBallSpec(unit.ballId, BALL_CATALOG);
   const svg = unit.isWall
@@ -9570,6 +9357,10 @@ async function animatePartyRoundEvents(payload) {
     if (ev.type === 'attack_parried' || ev.type === 'attack_hit') {
       const attacker = findPartyLocalUnit(ev.attackerUid);
       const defender = findPartyLocalUnit(ev.defenderUid);
+      if (ev.isDragonGlider) {
+        await playDragonGliderCutscene(attacker, sessionId);
+        if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+      }
       const fxSpec = ev.fxSpec || {};
       if (fxSpec.kind === 'titan_eat' || ev.isTitanEat) {
         await playTitanDrillEatFx(ev.attackerUid, ev.defenderUid, ev.isPlayerAttacker, sessionId);
@@ -9699,25 +9490,11 @@ async function animatePartyRoundEvents(payload) {
           if (!ev.defenderDead && ev.isIcicleAttack) {
             applyIcicleAttackDebuffs(defender);
           }
-          if (!ev.defenderDead && Array.isArray(ev.evoTitanMinionsSpawned) && ev.evoTitanMinionsSpawned.length > 0) {
-            const hydratedMinions = ev.evoTitanMinionsSpawned.map(hydratePartyUnitSvg);
-            const team = battleState.playerTeam.includes(defender)
-              ? battleState.playerTeam
-              : battleState.enemyTeam;
-            const idx = team.indexOf(defender);
-            const toInsert = hydratedMinions.filter((m) => !team.some((u) => u.uid === m.uid));
-            if (toInsert.length > 0) {
-              team.splice(idx >= 0 ? idx + 1 : team.length, 0, ...toInsert);
-            }
-          }
         }
         const isStrongHit =
           (ev.isPlayerAttacker && (ev.typingMultiplier || 1) > 1) ||
           ev.isLaserShot ||
-          ev.isRaidLaserHyper ||
-          ev.isEvoTitanMinigun ||
-          ev.isEvoMinionDouble ||
-          ev.isRaidMagicianGreatBurn ||
+          ev.isDragonGlider ||
           ev.isRedLaserShot ||
           ev.isYellowLaserShot ||
           ev.isYellowThunderLaser ||
@@ -9736,20 +9513,15 @@ async function animatePartyRoundEvents(payload) {
           if (ev.chosenSpell.id === 'fire') spawnUnitFxOverlay(ev.defenderUid, 'burn-burst');
           else if (ev.chosenSpell.id === 'ice') spawnUnitFxOverlay(ev.defenderUid, 'ice-burst');
           else if (ev.chosenSpell.id === 'thunder') spawnUnitFxOverlay(ev.defenderUid, 'thunder-burst');
-        } else if (ev.isYellowThunderLaser && !ev.defenderDead) {
+        } else if ((ev.isYellowThunderLaser || ev.isDragonGlider) && !ev.defenderDead) {
           spawnUnitFxOverlay(ev.defenderUid, 'thunder-burst');
-        } else if (ev.isRaidMagicianGreatBurn && !ev.defenderDead) {
-          spawnUnitFxOverlay(ev.defenderUid, 'burn-burst');
         } else if (ev.isIcicleAttack && !ev.defenderDead) {
           spawnUnitFxOverlay(ev.defenderUid, 'ice-burst');
         }
 
         let dmgLabel = `-${formatStat(ev.dmg)}`;
         if (ev.isLaserShot) dmgLabel += ' (レーザー2.5倍!)';
-        else if (ev.isRaidLaserHyper) dmgLabel += ` (ハイパー ${(ev.shotIndex || 0) + 1}/${ev.totalShots || 6})`;
-        else if (ev.isEvoTitanMinigun) dmgLabel += ` (ミニガン ${(ev.shotIndex || 0) + 1}/${ev.totalShots || 16})`;
-        else if (ev.isEvoMinionDouble) dmgLabel += ` (連撃 ${(ev.shotIndex || 0) + 1}/${ev.totalShots || 2})`;
-        else if (ev.isRaidMagicianGreatBurn) dmgLabel += ' (大火傷!)';
+        else if (ev.isDragonGlider) dmgLabel += ' (ドラゴングライダー1.75倍!)';
         else if (ev.isRedLaserShot) dmgLabel += ' (赤レーザー!)';
         else if (ev.isYellowThunderLaser) dmgLabel += ' (雷レーザー!)';
         else if (ev.isYellowLaserShot) dmgLabel += ' (黄レーザー!)';
@@ -9763,36 +9535,34 @@ async function animatePartyRoundEvents(payload) {
         if (ev.wasHalved) dmgLabel += ' (半減)';
 
         const dmgPopupClass =
-          ev.isLaserShot || ev.isRaidLaserHyper
+          ev.isLaserShot
             ? 'battle-float-laser'
             : ev.isRedLaserShot
               ? 'battle-float-red-laser'
-              : ev.isYellowLaserShot || ev.isYellowThunderLaser
+              : ev.isYellowLaserShot || ev.isYellowThunderLaser || ev.isDragonGlider
                 ? 'battle-float-thunder'
                 : ev.isFrostShot || ev.isIcicleAttack
                   ? 'battle-float-ice'
-                  : ev.isRaidMagicianGreatBurn
-                    ? 'battle-float-fire'
-                    : ev.chosenSpell
-                      ? ev.chosenSpell.id === 'fire'
-                        ? 'battle-float-fire'
-                        : ev.chosenSpell.id === 'ice'
-                          ? 'battle-float-ice'
-                          : 'battle-float-thunder'
-                      : isStrongHit
-                        ? 'battle-float-crit'
-                        : 'battle-float-dmg';
+                  : ev.chosenSpell
+                    ? ev.chosenSpell.id === 'fire'
+                      ? 'battle-float-fire'
+                      : ev.chosenSpell.id === 'ice'
+                        ? 'battle-float-ice'
+                        : 'battle-float-thunder'
+                    : isStrongHit
+                      ? 'battle-float-crit'
+                      : 'battle-float-dmg';
 
         showUnitImpactAndPopup(ev.defenderUid, dmgLabel, dmgPopupClass, true, fxSpec.burstVariant || 'normal');
         if (ev.bypassedByPierce) {
           spawnUnitFxOverlay(ev.defenderUid, 'parry-pierce');
           showUnitImpactAndPopup(ev.defenderUid, '貫通! パリィ無効', 'battle-float-laser', false);
+        } else if (!ev.defenderDead && ev.dragonGliderApplied) {
+          showUnitImpactAndPopup(ev.defenderUid, '😱 絶望感! スタン(1ターン)!', 'battle-float-thunder', false);
         } else if (!ev.defenderDead && ev.isIcicleAttack) {
           showUnitImpactAndPopup(ev.defenderUid, 'スタン(1T) & 攻75%(2T)!', 'battle-float-ice', false);
         } else if (!ev.defenderDead && ev.isYellowThunderLaser) {
           showUnitImpactAndPopup(ev.defenderUid, 'スタン (1ターン)!', 'battle-float-thunder', false);
-        } else if (!ev.defenderDead && ev.isRaidMagicianGreatBurn) {
-          showUnitImpactAndPopup(ev.defenderUid, '🔥 大火傷 (スタン+次T50%不能)!', 'battle-float-fire', false);
         } else if (!ev.defenderDead && ev.chosenSpell) {
           if (ev.chosenSpell.id === 'fire') {
             showUnitImpactAndPopup(ev.defenderUid, '火状態 (2ターン)!', 'battle-float-fire', false);
@@ -9816,13 +9586,6 @@ async function animatePartyRoundEvents(payload) {
           } else if (ev.chillRes.blockedByFreeze) {
             showUnitImpactAndPopup(ev.defenderUid, '凍結中(寒気無効)', 'battle-float-ice', false);
           }
-        }
-        if (!ev.defenderDead && Array.isArray(ev.evoTitanMinionsSpawned) && ev.evoTitanMinionsSpawned.length > 0) {
-          playOpenSound(profile.volume);
-          for (const m of ev.evoTitanMinionsSpawned) {
-            spawnUnitFxOverlay(m.uid, 'charge-flare', 'blue');
-          }
-          showUnitImpactAndPopup(ev.defenderUid, '👥 子分2体召喚!', 'battle-float-thunder', false);
         }
         if (!ev.defenderDead && ev.titanDebuffRes?.applied) {
           showUnitImpactAndPopup(ev.defenderUid, ev.titanDebuffRes.label, 'battle-float-present', false);
@@ -9986,7 +9749,7 @@ async function animatePartyRoundEvents(payload) {
       continue;
     }
 
-    if (ev.type === 'sponge_revive' || ev.type === 'titan_sponge_revive' || ev.type === 'raid_sponge_revive') {
+    if (ev.type === 'sponge_revive' || ev.type === 'titan_sponge_revive') {
       await battleDelay(220);
       if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
       const unit = findPartyLocalUnit(ev.unitUid);
@@ -10860,25 +10623,23 @@ function startVsMatchmaking(mode = 'vs', startWave = 1, storyDifficulty = 'norma
   battleResultModal.classList.add('hidden');
   if (matchmakingTextEl) {
     matchmakingTextEl.textContent =
-      pendingBattleMode === 'raid'
-        ? 'タイタンレイドボスに挑戦！'
-        : pendingBattleMode === 'story'
-          ? pendingStoryDifficulty === 'hard'
-            ? `ハード 草原 ステージ${pendingBattleStartWave} 開始！`
-            : `草原 ステージ${pendingBattleStartWave} 開始！`
-          : pendingBattleMode === 'endless'
-            ? pendingBattleStartWave > 1
-              ? `Wave ${pendingBattleStartWave} から挑戦！`
-              : 'エンドレスモード開始！'
-            : pendingBattleMode === 'xmas_nightmare'
-              ? 'クリスマスバトル（ナイトメア）開始！'
-              : pendingBattleMode === 'xmas_hard'
-                ? 'クリスマスバトル（ハード）開始！'
-                : pendingBattleMode === 'xmas_normal'
-                  ? 'クリスマスバトル（ノーマル）開始！'
-                  : pendingBattleMode === 'xmas_easy'
-                    ? 'クリスマスバトル（イージー）開始！'
-                    : '相手を探しています';
+      pendingBattleMode === 'story'
+        ? pendingStoryDifficulty === 'hard'
+          ? `ハード 草原 ステージ${pendingBattleStartWave} 開始！`
+          : `草原 ステージ${pendingBattleStartWave} 開始！`
+        : pendingBattleMode === 'endless'
+          ? pendingBattleStartWave > 1
+            ? `Wave ${pendingBattleStartWave} から挑戦！`
+            : 'エンドレスモード開始！'
+          : pendingBattleMode === 'xmas_nightmare'
+            ? 'クリスマスバトル（ナイトメア）開始！'
+            : pendingBattleMode === 'xmas_hard'
+              ? 'クリスマスバトル（ハード）開始！'
+              : pendingBattleMode === 'xmas_normal'
+                ? 'クリスマスバトル（ノーマル）開始！'
+                : pendingBattleMode === 'xmas_easy'
+                  ? 'クリスマスバトル（イージー）開始！'
+                  : '相手を探しています';
   }
   playOpenSound(profile.volume);
 
@@ -10904,7 +10665,6 @@ function applyScreenVisibility() {
   const isHome = currentScreen === 'home';
   const isMode = currentScreen === 'mode';
   const isEndless = currentScreen === 'endless';
-  const isRaid = currentScreen === 'raid';
   const isStory = currentScreen === 'story';
   const isParty = currentScreen === 'party';
   const isShop = currentScreen === 'shop';
@@ -10926,7 +10686,6 @@ function applyScreenVisibility() {
   homeScreenEl.classList.toggle('hidden', !isHome);
   modeScreenEl.classList.toggle('hidden', !isMode);
   if (endlessScreenEl) endlessScreenEl.classList.toggle('hidden', !isEndless);
-  if (raidScreenEl) raidScreenEl.classList.toggle('hidden', !isRaid);
   if (storyScreenEl) storyScreenEl.classList.toggle('hidden', !isStory);
   if (partyScreenEl) partyScreenEl.classList.toggle('hidden', !isParty);
   if (shopScreenEl) shopScreenEl.classList.toggle('hidden', !isShop);
@@ -12124,8 +11883,7 @@ function refreshUnclaimedEndlessRewards() {
   const totalCount =
     unclaimedGiftRewards.length +
     unclaimedMarketSales.length +
-    unclaimedPostCount +
-    (Array.isArray(unclaimedRaidRewards) ? unclaimedRaidRewards.length : 0);
+    unclaimedPostCount;
   if (hudGiftBadge) {
     hudGiftBadge.textContent = String(totalCount);
     hudGiftBadge.classList.toggle('hidden', totalCount <= 0);
@@ -12269,7 +12027,7 @@ async function ensureEndlessLeaderboardSubscription() {
   );
 }
 
-// Personal Solo Raid Boss Hub (resets every 4 hours JST)
+// Upgrade Tree Node Positions
 const UPGRADE_NODE_POSITIONS = {
   luck_boost: { left: '50%', top: '27.42%' },
   crate_lucky: { left: '29.35%', top: '27.42%' },
@@ -12416,136 +12174,6 @@ function renderUpgradeScreen() {
   }
 }
 
-function updateRaidCountdownDisplay() {
-  if (!raidCountdownText) return;
-  const nowMs = getSyncedNowMs();
-  const msLeft = getMsUntilNextJstHour(nowMs);
-  raidCountdownText.textContent = formatRaidCountdown(msLeft);
-}
-
-function renderRaidScreen() {
-  if (!raidScreenEl) return;
-  const currentWindowKey = getJstRaidHourKey(getSyncedNowMs());
-  const soloRaid = normalizeSoloRaidState(profile.soloRaid, currentWindowKey);
-  if (profile.soloRaid?.windowKey !== soloRaid.windowKey) {
-    profile.soloRaid = soloRaid;
-    saveProfile(profile);
-  }
-  const hp = Math.max(0, Math.min(RAID_BOSS_MAX_HP, Number(soloRaid.hp ?? RAID_BOSS_MAX_HP)));
-  const isCleared = soloRaid.status === 'cleared' || hp <= 0;
-
-  if (raidHourLabel) {
-    raidHourLabel.textContent = getJstRaidHourWindowLabel(soloRaid.windowKey);
-  }
-  updateRaidCountdownDisplay();
-
-  if (raidBossArtEl && !raidBossArtEl.dataset.rendered) {
-    raidBossArtEl.innerHTML = TITAN_RAID_BOSS_SPEC.svg;
-    raidBossArtEl.dataset.rendered = '1';
-  }
-
-  if (raidBossStatusPill) {
-    raidBossStatusPill.textContent = isCleared ? '討伐完了' : '討伐可能';
-    raidBossStatusPill.classList.toggle('raid-status-active', !isCleared);
-    raidBossStatusPill.classList.toggle('raid-status-cleared', isCleared);
-  }
-
-  if (raidHpText) {
-    raidHpText.textContent = `${Math.round(hp).toLocaleString()} / ${RAID_BOSS_MAX_HP.toLocaleString()}`;
-  }
-  if (raidHpFill) {
-    const pct = Math.max(0, Math.min(100, (hp / RAID_BOSS_MAX_HP) * 100));
-    raidHpFill.style.width = `${pct.toFixed(1)}%`;
-  }
-  if (raidClearedBanner) {
-    raidClearedBanner.classList.toggle('hidden', !isCleared);
-  }
-  if (raidChallengeBtn) {
-    raidChallengeBtn.disabled = isCleared;
-    raidChallengeBtn.textContent = isCleared ? '討伐完了（4時間ごとに更新）' : '⚔️ 挑戦する';
-  }
-  if (raidSelfRankNote) {
-    if (isCleared) {
-      raidSelfRankNote.textContent = `討伐済み！報酬のレイドクレート ×${RAID_SOLO_CLEAR_CRATES} を獲得済みです。`;
-    } else if (soloRaid.totalDamageDealt > 0) {
-      raidSelfRankNote.textContent = `現在の累計与ダメージ: ${Math.round(soloRaid.totalDamageDealt).toLocaleString()} / ${RAID_BOSS_MAX_HP.toLocaleString()}`;
-    } else {
-      raidSelfRankNote.textContent = 'この4時間枠ではまだ挑戦していません';
-    }
-  }
-}
-
-function stopRaidSubscription() {
-  unsubscribeRaidSub = null;
-  raidSubscribedHourKey = '';
-}
-
-async function ensureRaidSubscription() {
-  return undefined;
-}
-
-function stopRaidCountdownTimer() {
-  if (raidCountdownTimer) {
-    clearInterval(raidCountdownTimer);
-    raidCountdownTimer = null;
-  }
-}
-
-function startRaidCountdownTimer() {
-  stopRaidCountdownTimer();
-  updateRaidCountdownDisplay();
-  raidSubscribedHourKey = getJstRaidHourKey(getSyncedNowMs());
-  raidCountdownTimer = setInterval(() => {
-    const activeWindow = getJstRaidHourKey(getSyncedNowMs());
-    if (raidSubscribedHourKey && activeWindow !== raidSubscribedHourKey) {
-      raidSubscribedHourKey = activeWindow;
-      profile.soloRaid = createDefaultSoloRaidState(activeWindow);
-      pendingRaidBossHp = RAID_BOSS_MAX_HP;
-      pendingRaidHourKey = activeWindow;
-      saveProfile(profile);
-      if (currentScreen === 'raid') {
-        renderRaidScreen();
-      } else if (
-        currentScreen === 'battle' &&
-        battleState &&
-        battleState.isRaid &&
-        battleState.turn !== 'finished'
-      ) {
-        battleState.raidClearedExternally = true;
-        showAdminGrantToast('ソロレイドが新しい4時間枠に更新されました！');
-        if (!battleState.isResolvingTurn) {
-          openBattleResultModal(false);
-        }
-      }
-    }
-    if (currentScreen === 'raid') {
-      updateRaidCountdownDisplay();
-    }
-  }, 1000);
-}
-
-async function refreshUnclaimedRaidRewardsFromServer() {
-  unclaimedRaidRewards = [];
-  return [];
-}
-
-async function startRaidBattleFlow() {
-  if (isMatchmaking) return;
-  const currentWindowKey = getJstRaidHourKey(getSyncedNowMs());
-  const soloRaid = normalizeSoloRaidState(profile.soloRaid, currentWindowKey);
-  profile.soloRaid = soloRaid;
-  const isCleared = soloRaid.status === 'cleared' || soloRaid.hp <= 0;
-  if (isCleared) {
-    playErrorSound(profile.volume);
-    showAdminGrantToast('この4時間枠のソロレイドはすでに討伐済みです。次の更新をお待ちください！');
-    if (currentScreen === 'raid') renderRaidScreen();
-    return;
-  }
-  pendingRaidHourKey = soloRaid.windowKey;
-  pendingRaidBossHp = Math.max(1, Math.min(RAID_BOSS_MAX_HP, soloRaid.hp));
-  startVsMatchmaking('raid', 1);
-}
-
 function setGiftFeedback(msg) {
   if (!giftFeedbackMsg) return;
   if (!msg) {
@@ -12655,46 +12283,6 @@ async function claimMarketSaleReward(listing) {
   }
 }
 
-let isRaidClaimBusy = false;
-
-async function claimRaidGiftReward(reward) {
-  if (!reward || !reward.hourKey || isRaidClaimBusy) return;
-  isRaidClaimBusy = true;
-  try {
-    const res = await claimRaidHourReward({
-      hourKey: reward.hourKey,
-      visitorId: getSelfVisitorId(),
-    });
-    const cratesCount = Math.max(0, Math.floor(Number(res?.cratesCount ?? reward.cratesCount) || 0));
-    if (cratesCount <= 0) {
-      playErrorSound(profile.volume);
-      setGiftFeedback('受け取れるレイド報酬が見つかりませんでした。');
-      return;
-    }
-    const nextCrates = normalizeCrates(profile.crates);
-    nextCrates[RAID_CRATE_ID] = (nextCrates[RAID_CRATE_ID] || 0) + cratesCount;
-    profile = {
-      ...profile,
-      crates: nextCrates,
-    };
-    saveProfile(profile);
-    renderHud();
-    if (currentScreen === 'equip') {
-      renderEquipScreen();
-    }
-    unclaimedRaidRewards = (unclaimedRaidRewards || []).filter((r) => r.hourKey !== reward.hourKey);
-    playVictoryFanfare(profile.volume);
-    refreshUnclaimedEndlessRewards();
-    renderGiftModal();
-    setGiftFeedback(`${reward.rank || ''}位報酬：レイドクレート ×${cratesCount} を受け取りました！`);
-  } catch (err) {
-    playErrorSound(profile.volume);
-    setGiftFeedback(err instanceof Error ? err.message : 'レイド報酬の受け取りに失敗しました。');
-  } finally {
-    isRaidClaimBusy = false;
-  }
-}
-
 function renderGiftModal() {
   if (!giftModal || !giftListEl || !giftEmptyMsg) return;
   giftListEl.innerHTML = '';
@@ -12702,8 +12290,7 @@ function renderGiftModal() {
   const hasRewards =
     unclaimedPosts.length > 0 ||
     unclaimedGiftRewards.length > 0 ||
-    unclaimedMarketSales.length > 0 ||
-    (Array.isArray(unclaimedRaidRewards) && unclaimedRaidRewards.length > 0);
+    unclaimedMarketSales.length > 0;
   giftEmptyMsg.classList.toggle('hidden', hasRewards);
 
   unclaimedPosts.forEach((post) => {
@@ -12742,32 +12329,6 @@ function renderGiftModal() {
   });
 
   renderAdminSentPostsEditor();
-
-  (unclaimedRaidRewards || []).forEach((reward) => {
-    const card = document.createElement('div');
-    card.className = 'gift-card';
-
-    const info = document.createElement('div');
-    info.className = 'gift-card-info';
-    const title = document.createElement('div');
-    title.className = 'gift-card-title';
-    title.textContent = `☄️ レイド${reward.rank || 1}位報酬 (${reward.windowLabel || reward.hourKey})`;
-    const desc = document.createElement('div');
-    desc.className = 'gift-card-desc';
-    desc.textContent = `レイドクレート ×${Number(reward.cratesCount || 0).toLocaleString()} (与ダメージ: ${Math.round(Number(reward.damage) || 0).toLocaleString()})`;
-    info.appendChild(title);
-    info.appendChild(desc);
-
-    const claimBtn = document.createElement('button');
-    claimBtn.type = 'button';
-    claimBtn.className = 'arcade-btn btn-green gift-claim-btn';
-    claimBtn.textContent = '受け取る';
-    claimBtn.addEventListener('click', () => claimRaidGiftReward(reward));
-
-    card.appendChild(info);
-    card.appendChild(claimBtn);
-    giftListEl.appendChild(card);
-  });
 
   unclaimedMarketSales.forEach((sale) => {
     const isCrateSale =
@@ -12841,7 +12402,6 @@ function openGiftModal() {
   renderGiftModal();
   giftModal.classList.remove('hidden');
   refreshEndlessLeaderboardFromServer().catch(() => {});
-  refreshUnclaimedRaidRewardsFromServer().catch(() => {});
   fetchMarketListings()
     .then((items) => {
       if (Array.isArray(items)) {
@@ -13260,7 +12820,6 @@ function setScreen(screen) {
   const isTrade = currentScreen === 'trade';
   const isEquip = currentScreen === 'equip';
   const isEndless = currentScreen === 'endless';
-  const isRaid = currentScreen === 'raid';
   const isStory = currentScreen === 'story';
   const isParty = currentScreen === 'party';
   const isBattle = currentScreen === 'battle';
@@ -13291,6 +12850,7 @@ function setScreen(screen) {
   ensurePartyStreamConnected();
 
   if (!isBattle) {
+    hideDragonGliderCutscene();
     resolvePendingMagicianChoice(null);
     battleSessionCounter += 1;
     battleState = null;
@@ -13316,17 +12876,6 @@ function setScreen(screen) {
     refreshEndlessLeaderboardFromServer().catch(() => {});
   } else {
     stopEndlessLeaderboardSubscription();
-  }
-
-  const keepRaidLive = isRaid || (isBattle && pendingBattleMode === 'raid');
-  if (isRaid) {
-    renderRaidScreen();
-    startRaidCountdownTimer();
-  } else if (keepRaidLive) {
-    startRaidCountdownTimer();
-  } else {
-    stopRaidCountdownTimer();
-    stopRaidSubscription();
   }
 
   if (isParty) {
@@ -13921,7 +13470,7 @@ equipBackBtn.addEventListener('click', () => {
     setScreen('mode');
     return;
   }
-  if (currentScreen === 'endless' || currentScreen === 'raid' || currentScreen === 'story') {
+  if (currentScreen === 'endless' || currentScreen === 'story') {
     setScreen('mode');
     return;
   }
@@ -14051,17 +13600,6 @@ if (modeEndlessBtn) {
   modeEndlessBtn.addEventListener('click', () => {
     playOpenSound(profile.volume);
     setScreen('endless');
-  });
-}
-if (modeRaidBtn) {
-  modeRaidBtn.addEventListener('click', () => {
-    playOpenSound(profile.volume);
-    setScreen('raid');
-  });
-}
-if (raidChallengeBtn) {
-  raidChallengeBtn.addEventListener('click', () => {
-    startRaidBattleFlow();
   });
 }
 if (endlessChallengeBtn) {
@@ -14582,11 +14120,6 @@ magicianSpellButtons.forEach((btn) => {
 
 battleRetryBtn.addEventListener('click', () => {
   const mode = battleState?.battleMode || (battleState?.isEndless ? 'endless' : 'vs');
-  if (mode === 'raid') {
-    battleResultModal.classList.add('hidden');
-    startRaidBattleFlow();
-    return;
-  }
   const wasEndless = mode === 'endless';
   const retryStartWave = wasEndless
     ? (battleState?.startWave || 1)
@@ -21028,7 +20561,6 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
   });
 }
 refreshEndlessLeaderboardFromServer().catch(() => {});
-refreshUnclaimedRaidRewardsFromServer().catch(() => {});
 startPresenceLifecycle();
 startPartyInvitesLifecycle().catch(() => {});
 startGlobalTradeAndMarketLifecycle().catch(() => {});
