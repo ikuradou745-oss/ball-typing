@@ -94,15 +94,63 @@
         <!-- Top HUD Bar: Back Button (Equip screen) + Unified Profile & Settings Button (Top-Right) -->
         <header class="top-hud">
         <div id="home-top-left-actions" class="hud-left-actions">
-          <button
-            id="open-enemy-guide-btn"
-            type="button"
-            class="arcade-btn-sm hud-question-btn"
-            aria-label="敵のボールの仕組みを見る"
-            title="敵のボールの仕組み"
-          >
-            <span aria-hidden="true">❓</span>
-          </button>
+          <div class="hud-question-stack">
+            <button
+              id="open-enemy-guide-btn"
+              type="button"
+              class="arcade-btn-sm hud-question-btn"
+              aria-label="敵のボールの仕組みを見る"
+              title="敵のボールの仕組み"
+            >
+              <span aria-hidden="true">❓</span>
+            </button>
+            <div class="hud-more-wrap">
+              <button
+                id="home-more-menu-btn"
+                type="button"
+                class="arcade-btn-sm hud-more-btn"
+                aria-label="その他のメニューを開く"
+                aria-expanded="false"
+                aria-controls="home-more-menu-panel"
+                title="インデックス・クラフト・トレード"
+              >
+                <svg viewBox="0 0 24 24" class="hud-more-plus-svg" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+              </button>
+              <div
+                id="home-more-menu-panel"
+                class="hud-more-panel hidden"
+                role="menu"
+                aria-label="その他のメニュー"
+              >
+                <button
+                  id="open-index-btn"
+                  type="button"
+                  role="menuitem"
+                  class="arcade-btn hud-more-item menu-btn-index"
+                >
+                  <span class="arcade-outline-white">インデックス</span>
+                </button>
+                <button
+                  id="open-craft-btn"
+                  type="button"
+                  role="menuitem"
+                  class="arcade-btn hud-more-item menu-btn-craft"
+                >
+                  <span class="arcade-outline-white">クラフト</span>
+                </button>
+                <button
+                  id="open-trade-btn"
+                  type="button"
+                  role="menuitem"
+                  class="arcade-btn hud-more-item menu-btn-trade"
+                >
+                  <span class="arcade-outline-white">トレード</span>
+                </button>
+              </div>
+            </div>
+          </div>
           <button
             id="open-admin-crown-btn"
             type="button"
@@ -294,15 +342,6 @@
           </button>
           <button id="open-upgrade-btn" type="button" class="arcade-btn menu-btn menu-btn-upgrade">
             <span class="arcade-outline-white">アップグレード</span>
-          </button>
-          <button id="open-index-btn" type="button" class="arcade-btn menu-btn menu-btn-index">
-            <span class="arcade-outline-white">インデックス</span>
-          </button>
-          <button id="open-craft-btn" type="button" class="arcade-btn menu-btn menu-btn-craft">
-            <span class="arcade-outline-white">クラフト</span>
-          </button>
-          <button id="open-trade-btn" type="button" class="arcade-btn menu-btn menu-btn-trade">
-            <span class="arcade-outline-white">トレード</span>
           </button>
         </nav>
 

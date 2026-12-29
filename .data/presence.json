@@ -2135,6 +2135,18 @@
     "lastSeenAtMs": 1796462605538,
     "existsInFirestore": true
   },
+  "17239539f5c5fc01a9464367": {
+    "visitorId": "17239539f5c5fc01a9464367",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-29",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-29T11:38:28.553Z",
+    "lastLoginAtMs": 1798544308553,
+    "lastSeenAt": "2026-12-29T11:38:28.553Z",
+    "lastSeenAtMs": 1798544308553,
+    "existsInFirestore": true
+  },
   "22414fc7cbb9cb21870ab473": {
     "visitorId": "22414fc7cbb9cb21870ab473",
     "username": "プレイヤー1",
@@ -3311,6 +3323,18 @@
     "lastSeenAtMs": 1796530681315,
     "existsInFirestore": true
   },
+  "55ac85bbd7fa7becd9e62269": {
+    "visitorId": "55ac85bbd7fa7becd9e62269",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-29",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-29T11:38:55.127Z",
+    "lastLoginAtMs": 1798544335127,
+    "lastSeenAt": "2026-12-29T11:38:55.127Z",
+    "lastSeenAtMs": 1798544335127,
+    "existsInFirestore": true
+  },
   "17677f7226ecf97a138632db": {
     "visitorId": "17677f7226ecf97a138632db",
     "username": "プレイヤー1",
@@ -3947,6 +3971,18 @@
     "lastSeenAtMs": 1797468342620,
     "existsInFirestore": true
   },
+  "67bc0e1d6cab4efbdcd71cf8": {
+    "visitorId": "67bc0e1d6cab4efbdcd71cf8",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-29",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-29T11:37:51.390Z",
+    "lastLoginAtMs": 1798544271390,
+    "lastSeenAt": "2026-12-29T11:37:51.390Z",
+    "lastSeenAtMs": 1798544271390,
+    "existsInFirestore": true
+  },
   "4c47bef383c35dc348a0f7fb": {
     "visitorId": "4c47bef383c35dc348a0f7fb",
     "username": "プレイヤー1",
@@ -3959,6 +3995,18 @@
     "lastSeenAtMs": 1796730189523,
     "existsInFirestore": true
   },
+  "a169a54a26fed8e8774e2345": {
+    "visitorId": "a169a54a26fed8e8774e2345",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-29",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-29T11:58:56.382Z",
+    "lastLoginAtMs": 1798545536382,
+    "lastSeenAt": "2026-12-29T11:58:56.382Z",
+    "lastSeenAtMs": 1798545536382,
+    "existsInFirestore": true
+  },
   "5a8762818ade80722f1e2382": {
     "visitorId": "5a8762818ade80722f1e2382",
     "username": "プレイヤー1",
@@ -3969,6 +4017,18 @@
     "lastLoginAtMs": 1798350059169,
     "lastSeenAt": "2026-12-27T05:40:59.169Z",
     "lastSeenAtMs": 1798350059169,
+    "existsInFirestore": true
+  },
+  "8f871ad157308a985808acb5": {
+    "visitorId": "8f871ad157308a985808acb5",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-29",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-29T11:59:54.565Z",
+    "lastLoginAtMs": 1798545594565,
+    "lastSeenAt": "2026-12-29T11:59:54.565Z",
+    "lastSeenAtMs": 1798545594565,
     "existsInFirestore": true
   },
   "a84de867b605d25e2c4876b4": {
@@ -5131,8 +5191,8 @@
     "isOnline": true,
     "lastLoginAt": "2026-12-28T23:59:44.850Z",
     "lastLoginAtMs": 1798502384850,
-    "lastSeenAt": "2026-12-29T11:37:29.516Z",
-    "lastSeenAtMs": 1798544249516,
+    "lastSeenAt": "2026-12-29T11:55:42.834Z",
+    "lastSeenAtMs": 1798545342834,
     "existsInFirestore": true
   },
   "735e380aa587306e30128af7": {
@@ -5183,17 +5243,17 @@
     "lastSeenAtMs": 1797754896161,
     "existsInFirestore": true
   },
-  "67bc0e1d6cab4efbdcd71cf8": {
-    "visitorId": "67bc0e1d6cab4efbdcd71cf8",
+  "0cb7adf668429c48c1f65583": {
+    "visitorId": "0cb7adf668429c48c1f65583",
     "username": "プレイヤー1",
     "isAdminVerified": false,
     "dayKey": "2026-12-29",
     "isOnline": true,
-    "lastLoginAt": "2026-12-29T11:37:50.299Z",
-    "lastLoginAtMs": 1798544270299,
-    "lastSeenAt": "2026-12-29T11:37:50.299Z",
-    "lastSeenAtMs": 1798544270299,
-    "lastFsWriteAtMs": 1798544270299,
+    "lastLoginAt": "2026-12-29T12:01:26.399Z",
+    "lastLoginAtMs": 1798545686399,
+    "lastSeenAt": "2026-12-29T12:02:10.552Z",
+    "lastSeenAtMs": 1798545730552,
+    "lastFsWriteAtMs": 1798545686399,
     "existsInFirestore": true
   }
 }

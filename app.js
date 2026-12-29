@@ -1436,6 +1436,8 @@ const openShopBtn = document.getElementById('open-shop-btn');
 const openUpgradeBtn = document.getElementById('open-upgrade-btn');
 const upgradeScreenEl = document.getElementById('upgrade-screen');
 const openIndexBtn = document.getElementById('open-index-btn');
+const homeMoreMenuBtn = document.getElementById('home-more-menu-btn');
+const homeMoreMenuPanel = document.getElementById('home-more-menu-panel');
 const indexScreenEl = document.getElementById('index-screen');
 const indexProgressTextEl = document.getElementById('index-progress-text');
 const indexProgressBarEl = document.getElementById('index-progress-bar');
@@ -10783,6 +10785,9 @@ function applyScreenVisibility() {
   }
   topHudEl.classList.toggle('hidden', isBattle);
   homeTopLeftActions.classList.toggle('hidden', !isHome);
+  if (!isHome) {
+    setHomeMoreMenuOpen(false);
+  }
   homeScreenEl.classList.toggle('hidden', !isHome);
   modeScreenEl.classList.toggle('hidden', !isMode);
   if (endlessScreenEl) endlessScreenEl.classList.toggle('hidden', !isEndless);
@@ -13556,8 +13561,32 @@ if (shopTabItemBtn) {
   });
 }
 
+function setHomeMoreMenuOpen(isOpen) {
+  if (!homeMoreMenuBtn || !homeMoreMenuPanel) return;
+  const open = Boolean(isOpen);
+  homeMoreMenuPanel.classList.toggle('hidden', !open);
+  homeMoreMenuBtn.classList.toggle('is-open', open);
+  homeMoreMenuBtn.setAttribute('aria-expanded', String(open));
+}
+
+if (homeMoreMenuBtn && homeMoreMenuPanel) {
+  homeMoreMenuBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const willOpen = homeMoreMenuPanel.classList.contains('hidden');
+    playClickSound(profile.volume);
+    setHomeMoreMenuOpen(willOpen);
+  });
+
+  document.addEventListener('click', (e) => {
+    if (homeMoreMenuPanel.classList.contains('hidden')) return;
+    if (homeMoreMenuPanel.contains(e.target) || homeMoreMenuBtn.contains(e.target)) return;
+    setHomeMoreMenuOpen(false);
+  });
+}
+
 if (openTradeBtn) {
   openTradeBtn.addEventListener('click', () => {
+    setHomeMoreMenuOpen(false);
     playOpenSound(profile.volume);
     setScreen('trade');
   });
@@ -13565,6 +13594,7 @@ if (openTradeBtn) {
 
 if (openIndexBtn) {
   openIndexBtn.addEventListener('click', () => {
+    setHomeMoreMenuOpen(false);
     playOpenSound(profile.volume);
     setScreen('index');
   });
@@ -13572,6 +13602,7 @@ if (openIndexBtn) {
 
 if (openCraftBtn) {
   openCraftBtn.addEventListener('click', () => {
+    setHomeMoreMenuOpen(false);
     playOpenSound(profile.volume);
     setScreen('craft');
   });
@@ -14144,6 +14175,10 @@ window.addEventListener('keydown', (e) => {
     }
     if (settingsModal && !settingsModal.classList.contains('hidden')) {
       closeSettingsModal();
+      return;
+    }
+    if (homeMoreMenuPanel && !homeMoreMenuPanel.classList.contains('hidden')) {
+      setHomeMoreMenuOpen(false);
       return;
     }
     if (noticeModal && !noticeModal.classList.contains('hidden')) {
