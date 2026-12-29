@@ -295,6 +295,9 @@
           <button id="open-trade-btn" type="button" class="arcade-btn menu-btn menu-btn-trade">
             <span class="arcade-outline-white">トレード</span>
           </button>
+          <button id="open-craft-btn" type="button" class="arcade-btn menu-btn menu-btn-craft">
+            <span class="arcade-outline-white">クラフト</span>
+          </button>
           <button id="open-equip-btn" type="button" class="arcade-btn menu-btn menu-btn-equip">
             装備
           </button>
@@ -518,6 +521,15 @@
               title="次のボールをゲットする方法"
             >
               <span aria-hidden="true">📕</span>
+            </button>
+            <button
+              id="open-material-guide-btn"
+              type="button"
+              class="arcade-btn mode-guide-book-btn mode-guide-material-btn"
+              aria-label="素材のドロップ一覧を見る"
+              title="素材のドロップ一覧"
+            >
+              <span aria-hidden="true">🛍️</span>
             </button>
           </div>
 
@@ -1176,6 +1188,66 @@
               <!-- Dynamically populated -->
             </div>
           </section>
+        </div>
+      </main>
+
+      <!-- Craft Screen Stage -->
+      <main id="craft-screen" class="craft-stage hidden" aria-label="クラフト画面">
+        <div class="arcade-card craft-board">
+          <div class="craft-header">
+            <div class="craft-title-block">
+              <h1 class="craft-title arcade-outline-white">クラフト</h1>
+              <p class="craft-subtitle">対戦モードで集めた素材からボール・クレート・アイテムを作成！</p>
+            </div>
+            <div id="craft-materials-bar" class="craft-materials-bar" aria-label="所持素材一覧"></div>
+          </div>
+
+          <div class="craft-tab-bar" role="tablist" aria-label="クラフトカテゴリー">
+            <button
+              id="craft-tab-all"
+              type="button"
+              role="tab"
+              aria-selected="true"
+              data-craft-cat="all"
+              class="arcade-btn-sm craft-tab-btn craft-tab-btn-active"
+            >
+              すべて
+            </button>
+            <button
+              id="craft-tab-item"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              data-craft-cat="item"
+              class="arcade-btn-sm craft-tab-btn"
+            >
+              アイテム
+            </button>
+            <button
+              id="craft-tab-ball"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              data-craft-cat="ball"
+              class="arcade-btn-sm craft-tab-btn"
+            >
+              ボール
+            </button>
+            <button
+              id="craft-tab-crate"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              data-craft-cat="crate"
+              class="arcade-btn-sm craft-tab-btn"
+            >
+              クレート
+            </button>
+          </div>
+
+          <p id="craft-status-msg" class="equip-feedback hidden" role="status" aria-live="polite"></p>
+
+          <div id="craft-recipe-grid" class="craft-recipe-grid" aria-live="polite"></div>
         </div>
       </main>
 
@@ -2627,6 +2699,46 @@
 
         <div class="modal-footer modal-footer-center">
           <button id="next-ball-guide-close-btn" type="button" class="arcade-btn btn-gold btn-close-notice">
+            閉じる
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Material Drop Guide Modal (🛍️) -->
+    <div
+      id="material-guide-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="material-guide-title"
+    >
+      <div class="arcade-card enemy-guide-dialog material-guide-dialog">
+        <div class="modal-header modal-header-between">
+          <h2 id="material-guide-title" class="modal-title arcade-outline-white">素材のドロップ一覧</h2>
+          <button
+            id="material-guide-x-btn"
+            type="button"
+            class="arcade-btn-sm btn-close-x"
+            aria-label="閉じる"
+          >
+            <svg viewBox="0 0 24 24" class="icon-svg" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div id="material-guide-body" class="enemy-guide-body">
+          <div id="material-guide-boost-banner" class="material-guide-boost-banner"></div>
+          <div id="material-guide-list" class="material-guide-list"></div>
+          <p class="next-ball-rule-note">
+            集めた素材はホーム画面の「クラフト」からボール・クレート・アイテムの生成に使えます。
+          </p>
+        </div>
+
+        <div class="modal-footer modal-footer-center">
+          <button id="material-guide-close-btn" type="button" class="arcade-btn btn-gold btn-close-notice">
             閉じる
           </button>
         </div>

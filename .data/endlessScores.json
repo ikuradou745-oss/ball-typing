@@ -49,6 +49,16 @@
     "updatedAtMs": 1796976391452,
     "existsInFirestore": true
   },
+  "2026-12-26_69c601db4b6b8cc7d10e6a8c": {
+    "id": "2026-12-26_69c601db4b6b8cc7d10e6a8c",
+    "weekId": "2026-12-26",
+    "visitorId": "69c601db4b6b8cc7d10e6a8c",
+    "username": "Rioto_管理者",
+    "bestWave": 30,
+    "boardScope": "public_endless",
+    "updatedAtMs": 1798455145396,
+    "existsInFirestore": true
+  },
   "2026-12-05_0137c3db1907da778ae88019": {
     "id": "2026-12-05_0137c3db1907da778ae88019",
     "weekId": "2026-12-05",

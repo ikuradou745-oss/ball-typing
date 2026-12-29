@@ -508,6 +508,23 @@ import {
   normalizeWatchedStoryChapters,
   resolveStoryChapterClickAction,
 } from './lib/storyHelpers.js';
+import {
+  CRAFT_CATEGORIES,
+  MATERIAL_CATALOG,
+  MATERIAL_LIST,
+  SPONGE_FRAGMENT_ID,
+  SPONGE_SPIRIT_ID,
+  canCraftRecipe,
+  filterCraftRecipesByCategory,
+  getMaterialCount,
+  getSpongeFragmentDropChance,
+  grantMaterials,
+  hasSpongeSpiritItem,
+  normalizeCraftItems,
+  normalizeMaterials,
+  performCraftRecipe,
+  rollVsEnemyMaterialDrops,
+} from './lib/craftHelpers.js';
 
 const GRID_SIZE = 16;
 const TOTAL_PIXELS = GRID_SIZE * GRID_SIZE;
@@ -688,6 +705,8 @@ function normalizeParsedProfile(raw) {
       playerXp: 0,
       upgradeCores: 0,
       upgrades: createDefaultUpgrades(),
+      materials: normalizeMaterials({}),
+      craftItems: normalizeCraftItems({}),
     };
   }
   const parsed = raw;
@@ -722,6 +741,8 @@ function normalizeParsedProfile(raw) {
   const playerLevel = normalizePlayerLevel(parsed.playerLevel);
   const playerXp = normalizePlayerXp(parsed.playerXp);
   const upgradeCores = normalizeUpgradeCores(parsed.upgradeCores);
+  const materials = normalizeMaterials(parsed.materials);
+  const craftItems = normalizeCraftItems(parsed.craftItems);
   const LEGACY_REMOVED_BALL_IDS = new Set([
     'raid_sponge_ball',
     'raid_laser_ball',
@@ -848,6 +869,8 @@ function normalizeParsedProfile(raw) {
     playerXp,
     upgradeCores,
     upgrades,
+    materials,
+    craftItems,
   };
   return sanitizeOperatorClonedBalls(cleanProfile, {
     isOperator: isOperatorMode,
@@ -1409,7 +1432,13 @@ const openShopBtn = document.getElementById('open-shop-btn');
 const openUpgradeBtn = document.getElementById('open-upgrade-btn');
 const upgradeScreenEl = document.getElementById('upgrade-screen');
 const openTradeBtn = document.getElementById('open-trade-btn');
+const openCraftBtn = document.getElementById('open-craft-btn');
 const openEquipBtn = document.getElementById('open-equip-btn');
+const craftScreenEl = document.getElementById('craft-screen');
+const craftMaterialsBar = document.getElementById('craft-materials-bar');
+const craftStatusMsg = document.getElementById('craft-status-msg');
+const craftRecipeGrid = document.getElementById('craft-recipe-grid');
+const craftTabButtons = Array.from(document.querySelectorAll('[data-craft-cat]'));
 const tradeBackBtn = document.getElementById('trade-back-btn');
 const tradeGuideBtn = document.getElementById('trade-guide-btn');
 const tradeRefreshBtn = document.getElementById('trade-refresh-btn');
@@ -2048,6 +2077,13 @@ const nextBallTargetBanner = document.getElementById('next-ball-target-banner');
 const nextBallProbCard = document.getElementById('next-ball-prob-card');
 const nextBallWinsCard = document.getElementById('next-ball-wins-card');
 const nextBallRuleNote = document.getElementById('next-ball-rule-note');
+
+const openMaterialGuideBtn = document.getElementById('open-material-guide-btn');
+const materialGuideModal = document.getElementById('material-guide-modal');
+const materialGuideXBtn = document.getElementById('material-guide-x-btn');
+const materialGuideCloseBtn = document.getElementById('material-guide-close-btn');
+const materialGuideBoostBanner = document.getElementById('material-guide-boost-banner');
+const materialGuideList = document.getElementById('material-guide-list');
 
 const battleResumeModal = document.getElementById('battle-resume-modal');
 const battleResumeSummary = document.getElementById('battle-resume-summary');
@@ -3149,8 +3185,9 @@ function openEquipItemDetailModal(entry) {
 
   if (equipItemDetailActionBtn) {
     equipItemDetailActionBtn.textContent = entry.actionLabel;
+    equipItemDetailActionBtn.disabled = Boolean(entry.isPassive);
     equipItemDetailActionBtn.classList.remove('btn-green', 'btn-gold');
-    if (entry.kind === 'item') {
+    if (entry.isPassive || entry.kind === 'item') {
       equipItemDetailActionBtn.classList.add(entry.isEquipped ? 'btn-gold' : 'btn-green');
     } else {
       equipItemDetailActionBtn.classList.add(
@@ -3277,6 +3314,11 @@ function handleEquipItemDetailAction(useCount = 1) {
   if (!entry) {
     closeEquipItemDetailModal({ playSound: false });
     renderEquipItemsPanel();
+    return;
+  }
+
+  if (entry.isPassive) {
+    setEquipItemDetailFeedback(entry.subLabel || '所持しているだけで自動的に効果が発動します。');
     return;
   }
 
@@ -4155,6 +4197,7 @@ function initBattleState(mode = 'vs', startWave = 1) {
     isResolvingTurn: false,
     rewardClaimed: false,
     pendingPresentRewards: [],
+    earnedMaterials: {},
   };
 }
 
@@ -6056,6 +6099,13 @@ function openBattleResultModal(didWin) {
           : 'イージー';
   const ramoCoinNoteSolo = isRamoAdminEffectActive(liveEventState) ? ` (らもAdmin ×${RAMO_ADMIN_COIN_MULT})` : '';
   const upCoinNoteSolo = coinUpgradeMultUsed > 1 ? ` (強化×${coinUpgradeMultUsed.toFixed(2)})` : '';
+  const earnedMaterialEntries = Object.entries(battleState.earnedMaterials || {}).filter(([, qty]) => qty > 0);
+  const earnedMaterialNote =
+    earnedMaterialEntries.length > 0
+      ? ` / 獲得素材: ${earnedMaterialEntries
+          .map(([matId, qty]) => `${MATERIAL_CATALOG[matId]?.name || matId} ×${qty}`)
+          .join('・')}`
+      : '';
   battleResultSummary.textContent = isEndless
     ? `到達Wave: Wave ${achievedWave} / 自己ベスト: Wave ${profile.endlessBestWave || achievedWave} / 入力単語数: ${battleState.wordsCompleted}語`
     : isStory
@@ -6066,7 +6116,7 @@ function openBattleResultModal(didWin) {
         ? didWin
           ? `クリスマスバトル（${diffLabel}）勝利！ / 獲得プレゼント: +${earnedPresents.toLocaleString()} 🎁${presentBoostMultUsed > 1 ? ` (×${presentBoostMultUsed})` : ''}${presentRewardSummary} / 入力単語数: ${battleState.wordsCompleted}語`
           : `クリスマスバトル（${diffLabel}）敗北... もう一度挑戦してみよう！ / 入力単語数: ${battleState.wordsCompleted}語`
-        : `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${battleState.maxMultiplierReached.toFixed(1)}${didWin && earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙${boostMultiplierUsed > 1 ? ` (×${boostMultiplierUsed})` : ''}${upCoinNoteSolo}${ramoCoinNoteSolo}` : ''}${didWin && earnedXp > 0 ? ` / +${earnedXp.toLocaleString()} XP${xpLevelUpNotice}` : ''}${didWin ? presentRewardSummary : ''}`;
+        : `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${battleState.maxMultiplierReached.toFixed(1)}${didWin && earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙${boostMultiplierUsed > 1 ? ` (×${boostMultiplierUsed})` : ''}${upCoinNoteSolo}${ramoCoinNoteSolo}` : ''}${didWin && earnedXp > 0 ? ` / +${earnedXp.toLocaleString()} XP${xpLevelUpNotice}` : ''}${didWin ? presentRewardSummary : ''}${earnedMaterialNote}`;
   renderBoostTimerWidget();
 
   if (!isEndless && !isChristmasBattle && !isStory && didWin) {
@@ -6586,6 +6636,42 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
       await battleDelay(320);
     }
   }
+
+  // VS Mode Material Drops (e.g. Sponge-family enemies drop 1-3 Sponge Fragments at 50% or 100% with Sponge Spirit)
+  if (
+    unit.dead &&
+    !unit.materialDropRolled &&
+    battleState &&
+    battleState.sessionId === sessionId &&
+    !battleState.isEndless &&
+    !battleState.isStory &&
+    !battleState.isChristmasBattle &&
+    !battleState.isParty &&
+    ownTeam === battleState.enemyTeam
+  ) {
+    unit.materialDropRolled = true;
+    const dropRes = rollVsEnemyMaterialDrops(profile, unit.ballId);
+    if (dropRes.dropped && dropRes.materialId && dropRes.amount > 0) {
+      const granted = grantMaterials(profile, dropRes.materialId, dropRes.amount);
+      profile = {
+        ...profile,
+        materials: granted.materials,
+      };
+      if (!battleState.earnedMaterials || typeof battleState.earnedMaterials !== 'object') {
+        battleState.earnedMaterials = {};
+      }
+      battleState.earnedMaterials[dropRes.materialId] =
+        (battleState.earnedMaterials[dropRes.materialId] || 0) + dropRes.amount;
+      saveProfile(profile);
+      playSaveSound(profile.volume);
+      showUnitImpactAndPopup(
+        unit.uid,
+        `+${dropRes.amount} ${dropRes.materialName}!`,
+        'battle-float-present',
+        false
+      );
+    }
+  }
 }
 
 async function runBenchBandageHealing(team, activeFrontUnit, sessionId) {
@@ -6969,7 +7055,7 @@ async function executeUnitTurn(
     } else if (djRes.kind === 'shockwave' && djRes.triggered) {
       renderBattleUnits();
       playAttackHitSound(profile.volume, true);
-      const frontTarget = findFrontDefender(defenderTeam);
+      const frontTarget = findFrontTarget(defenderTeam);
       if (frontTarget) {
         spawnUnitFxOverlay(frontTarget.uid, 'shockwave');
         showUnitImpactAndPopup(frontTarget.uid, djRes.label, 'battle-float-debuff', true);
@@ -10238,6 +10324,7 @@ function handleTypingChar(rawChar) {
     !battleResultModal.classList.contains('hidden') ||
     !enemyGuideModal.classList.contains('hidden') ||
     !nextBallGuideModal.classList.contains('hidden') ||
+    (materialGuideModal && !materialGuideModal.classList.contains('hidden')) ||
     !battleResumeModal.classList.contains('hidden') ||
     !magicianChoiceModal.classList.contains('hidden') ||
     !surveyModal.classList.contains('hidden') ||
@@ -10670,6 +10757,7 @@ function applyScreenVisibility() {
   const isShop = currentScreen === 'shop';
   const isUpgrade = currentScreen === 'upgrade';
   const isTrade = currentScreen === 'trade';
+  const isCraft = currentScreen === 'craft';
   const isEquip = currentScreen === 'equip';
   const isBattle = currentScreen === 'battle';
   const isChristmasEvent = currentScreen === 'christmas_event';
@@ -10691,6 +10779,7 @@ function applyScreenVisibility() {
   if (shopScreenEl) shopScreenEl.classList.toggle('hidden', !isShop);
   if (upgradeScreenEl) upgradeScreenEl.classList.toggle('hidden', !isUpgrade);
   if (tradeScreenEl) tradeScreenEl.classList.toggle('hidden', !isTrade);
+  if (craftScreenEl) craftScreenEl.classList.toggle('hidden', !isCraft);
   if (equipScreenEl) equipScreenEl.classList.toggle('hidden', !isEquip);
   if (christmasEventScreenEl) christmasEventScreenEl.classList.toggle('hidden', !isChristmasEvent);
   if (adventCalendarScreenEl) adventCalendarScreenEl.classList.toggle('hidden', !isAdventCalendar);
@@ -12818,6 +12907,7 @@ function setScreen(screen) {
   const isShop = currentScreen === 'shop';
   const isUpgrade = currentScreen === 'upgrade';
   const isTrade = currentScreen === 'trade';
+  const isCraft = currentScreen === 'craft';
   const isEquip = currentScreen === 'equip';
   const isEndless = currentScreen === 'endless';
   const isStory = currentScreen === 'story';
@@ -12826,6 +12916,9 @@ function setScreen(screen) {
   const isAdventCalendar = currentScreen === 'advent_calendar';
   const isChristmasShop = currentScreen === 'christmas_shop';
   const isFinalSale = currentScreen === 'final_sale';
+  if (currentScreen !== 'mode' && materialGuideModal && !materialGuideModal.classList.contains('hidden')) {
+    materialGuideModal.classList.add('hidden');
+  }
   if (!isParty) {
     closePartyInviteModal({ playSound: false });
   }
@@ -12914,6 +13007,12 @@ function setScreen(screen) {
     renderTradePlaza();
   } else {
     stopTradeOnlinePlayersSubscription();
+  }
+
+  if (isCraft) {
+    craftCategory = 'all';
+    if (craftStatusMsg) craftStatusMsg.classList.add('hidden');
+    renderCraftScreen();
   }
 
   if (isEquip) {
@@ -13444,6 +13543,25 @@ if (openTradeBtn) {
   });
 }
 
+if (openCraftBtn) {
+  openCraftBtn.addEventListener('click', () => {
+    playOpenSound(profile.volume);
+    setScreen('craft');
+  });
+}
+
+if (craftTabButtons.length > 0) {
+  craftTabButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextCat = btn.dataset.craftCat || 'all';
+      if (craftCategory === nextCat) return;
+      playClickSound(profile.volume);
+      craftCategory = nextCat;
+      renderCraftScreen();
+    });
+  });
+}
+
 if (tradeBackBtn) {
   tradeBackBtn.addEventListener('click', () => {
     playClickSound(profile.volume);
@@ -13947,6 +14065,10 @@ window.addEventListener('keydown', (e) => {
     }
     if (!presenceModal.classList.contains('hidden')) {
       closePresenceModal();
+      return;
+    }
+    if (materialGuideModal && !materialGuideModal.classList.contains('hidden')) {
+      closeMaterialGuideModal();
       return;
     }
     if (!nextBallGuideModal.classList.contains('hidden')) {
@@ -14721,6 +14843,344 @@ nextBallGuideCloseBtn.addEventListener('click', closeNextBallGuideModal);
 nextBallGuideModal.addEventListener('click', (e) => {
   if (e.target === nextBallGuideModal) closeNextBallGuideModal();
 });
+
+let craftCategory = 'all';
+
+function getMaterialSvgHtml(materialId) {
+  if (materialId === SPONGE_FRAGMENT_ID) {
+    return `
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <path d="M18 14 L44 10 L54 26 L46 50 L20 54 L10 38 Z" fill="#fde047" stroke="#000000" stroke-width="3.5" stroke-linejoin="round" />
+        <path d="M22 18 L41 15 L48 27 L42 44 L23 47 L16 35 Z" fill="#fef08a" />
+        <circle cx="26" cy="28" r="4" fill="#ca8a04" />
+        <circle cx="39" cy="24" r="3" fill="#ca8a04" />
+        <circle cx="34" cy="39" r="3.5" fill="#ca8a04" />
+        <path d="M47 12 L52 7 M53 18 L59 17" stroke="#f59e0b" stroke-width="3" stroke-linecap="round" />
+      </svg>
+    `;
+  }
+  return '';
+}
+
+function getCraftRecipeSvgHtml(recipe) {
+  if (recipe?.id === SPONGE_SPIRIT_ID) {
+    return `
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="32" r="24" fill="#bae6fd" stroke="#000000" stroke-width="3.2" />
+        <circle cx="32" cy="32" r="18" fill="#e0f2fe" />
+        <path d="M22 22 L42 20 L46 36 L34 45 L19 39 Z" fill="#fde047" stroke="#000000" stroke-width="3" stroke-linejoin="round" />
+        <circle cx="27" cy="30" r="2.6" fill="#0f172a" />
+        <circle cx="37" cy="30" r="2.6" fill="#0f172a" />
+        <path d="M29 35 Q32 38 35 35" fill="none" stroke="#0f172a" stroke-width="2.4" stroke-linecap="round" />
+        <path d="M14 14 L18 10 M50 14 L46 10 M32 5 L32 10" stroke="#38bdf8" stroke-width="3" stroke-linecap="round" />
+      </svg>
+    `;
+  }
+  return getMaterialSvgHtml(recipe?.outputId || SPONGE_FRAGMENT_ID);
+}
+
+function showCraftFeedback(message, isError = false) {
+  if (!craftStatusMsg) return;
+  if (!message) {
+    craftStatusMsg.textContent = '';
+    craftStatusMsg.classList.add('hidden');
+    craftStatusMsg.classList.remove('equip-feedback-error');
+    return;
+  }
+  craftStatusMsg.textContent = message;
+  craftStatusMsg.classList.remove('hidden');
+  craftStatusMsg.classList.toggle('equip-feedback-error', Boolean(isError));
+}
+
+function renderCraftScreen() {
+  if (!craftScreenEl) return;
+
+  craftTabButtons.forEach((btn) => {
+    const isActive = (btn.dataset.craftCat || 'all') === craftCategory;
+    btn.setAttribute('aria-selected', String(isActive));
+    btn.classList.toggle('craft-tab-btn-active', isActive);
+  });
+
+  if (craftMaterialsBar) {
+    craftMaterialsBar.innerHTML = '';
+    MATERIAL_LIST.forEach((mat) => {
+      const qty = getMaterialCount(profile, mat.id);
+      const chip = document.createElement('div');
+      chip.className = 'craft-material-chip';
+
+      const iconWrap = document.createElement('span');
+      iconWrap.className = 'craft-material-chip-icon';
+      iconWrap.innerHTML = getMaterialSvgHtml(mat.id);
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'craft-material-chip-name';
+      nameEl.textContent = mat.name;
+
+      const countEl = document.createElement('span');
+      countEl.className = 'craft-material-chip-count';
+      countEl.textContent = `×${qty.toLocaleString()}`;
+
+      chip.appendChild(iconWrap);
+      chip.appendChild(nameEl);
+      chip.appendChild(countEl);
+      craftMaterialsBar.appendChild(chip);
+    });
+  }
+
+  if (!craftRecipeGrid) return;
+  craftRecipeGrid.innerHTML = '';
+  const recipes = filterCraftRecipesByCategory(craftCategory);
+
+  if (recipes.length === 0) {
+    const catLabel = CRAFT_CATEGORIES.find((c) => c.id === craftCategory)?.label || 'このカテゴリー';
+    const emptyBox = document.createElement('div');
+    emptyBox.className = 'craft-empty-state';
+    const emptyTitle = document.createElement('p');
+    emptyTitle.className = 'craft-empty-title';
+    emptyTitle.textContent = `「${catLabel}」のレシピは準備中です`;
+    const emptyDesc = document.createElement('p');
+    emptyDesc.className = 'craft-empty-desc';
+    emptyDesc.textContent = `今後クラフトできる${catLabel}が追加されます！現在は「アイテム」からクラフトできます。`;
+    emptyBox.appendChild(emptyTitle);
+    emptyBox.appendChild(emptyDesc);
+    craftRecipeGrid.appendChild(emptyBox);
+    return;
+  }
+
+  recipes.forEach((recipe) => {
+    const check = canCraftRecipe(profile, recipe.id);
+    const card = document.createElement('article');
+    card.className = `craft-recipe-card ${check.alreadyOwned ? 'is-owned' : ''}`.trim();
+    card.dataset.recipeId = recipe.id;
+
+    const head = document.createElement('div');
+    head.className = 'craft-recipe-head';
+
+    const iconBox = document.createElement('div');
+    iconBox.className = 'craft-recipe-icon';
+    iconBox.innerHTML = getCraftRecipeSvgHtml(recipe);
+
+    const titleCol = document.createElement('div');
+    titleCol.className = 'craft-recipe-title-col';
+
+    const badges = document.createElement('div');
+    badges.className = 'craft-recipe-badges';
+
+    const catBadge = document.createElement('span');
+    catBadge.className = 'craft-recipe-badge';
+    catBadge.textContent = recipe.categoryLabel || 'アイテム';
+    badges.appendChild(catBadge);
+
+    if (check.alreadyOwned) {
+      const activeBadge = document.createElement('span');
+      activeBadge.className = 'craft-recipe-badge is-active';
+      activeBadge.textContent = '効果発動中';
+      badges.appendChild(activeBadge);
+    } else if (recipe.badge) {
+      const effBadge = document.createElement('span');
+      effBadge.className = 'craft-recipe-badge is-effect';
+      effBadge.textContent = recipe.badge;
+      badges.appendChild(effBadge);
+    }
+
+    const nameEl = document.createElement('h2');
+    nameEl.className = 'craft-recipe-name';
+    nameEl.textContent = recipe.name;
+
+    titleCol.appendChild(badges);
+    titleCol.appendChild(nameEl);
+    head.appendChild(iconBox);
+    head.appendChild(titleCol);
+
+    const descEl = document.createElement('p');
+    descEl.className = 'craft-recipe-desc';
+    descEl.textContent = recipe.description;
+
+    const ingBox = document.createElement('div');
+    ingBox.className = 'craft-recipe-ingredients';
+    const ingLabel = document.createElement('span');
+    ingLabel.className = 'craft-recipe-ing-label';
+    ingLabel.textContent = '必要素材';
+    ingBox.appendChild(ingLabel);
+
+    Object.entries(recipe.ingredients || {}).forEach(([matId, needed]) => {
+      const mat = MATERIAL_CATALOG[matId];
+      const have = getMaterialCount(profile, matId);
+      const isMet = have >= needed;
+
+      const row = document.createElement('div');
+      row.className = 'craft-recipe-ing-row';
+
+      const left = document.createElement('span');
+      left.className = 'craft-recipe-ing-left';
+      left.innerHTML = `${getMaterialSvgHtml(matId)}<span>${mat ? mat.name : matId}</span>`;
+
+      const qtyEl = document.createElement('span');
+      qtyEl.className = `craft-recipe-ing-qty ${check.alreadyOwned ? 'is-owned-ing' : isMet ? 'is-met' : 'is-short'}`;
+      qtyEl.textContent = check.alreadyOwned ? '作成済み' : `${have.toLocaleString()} / ${needed.toLocaleString()}個`;
+
+      row.appendChild(left);
+      row.appendChild(qtyEl);
+      ingBox.appendChild(row);
+    });
+
+    const actionBtn = document.createElement('button');
+    actionBtn.type = 'button';
+    if (check.alreadyOwned) {
+      actionBtn.className = 'arcade-btn-sm craft-action-btn is-owned-btn';
+      actionBtn.textContent = '所持済み・効果発動中';
+      actionBtn.disabled = true;
+    } else if (check.canCraft) {
+      actionBtn.className = 'arcade-btn-sm btn-gold craft-action-btn';
+      actionBtn.textContent = 'クラフトする';
+    } else {
+      actionBtn.className = 'arcade-btn-sm btn-slate craft-action-btn';
+      const firstMissingQty = Object.values(check.missing || {})[0] || 0;
+      actionBtn.textContent = firstMissingQty > 0 ? `素材不足（あと${firstMissingQty}個）` : '素材不足';
+      actionBtn.disabled = true;
+    }
+
+    actionBtn.addEventListener('click', () => {
+      const res = performCraftRecipe(profile, recipe.id);
+      if (!res.ok) {
+        playErrorSound(profile.volume);
+        showCraftFeedback(res.message, true);
+        renderCraftScreen();
+        return;
+      }
+      profile = res.nextProfile;
+      saveProfile(profile);
+      renderHud();
+      renderCraftScreen();
+      playSaveSound(profile.volume);
+      showCraftFeedback(res.message, false);
+    });
+
+    card.appendChild(head);
+    card.appendChild(descEl);
+    card.appendChild(ingBox);
+    card.appendChild(actionBtn);
+    craftRecipeGrid.appendChild(card);
+  });
+}
+
+function renderMaterialGuideModal() {
+  if (!materialGuideModal || !materialGuideList) return;
+  const spiritActive = hasSpongeSpiritItem(profile);
+  const currentChancePct = Math.round(getSpongeFragmentDropChance(profile) * 100);
+
+  if (materialGuideBoostBanner) {
+    materialGuideBoostBanner.className = `material-guide-boost-banner ${spiritActive ? 'is-active' : ''}`.trim();
+    materialGuideBoostBanner.textContent = spiritActive
+      ? '✨「スポンジの精霊」所持中！スポンジ系からの「スポンジのかけら」ドロップ率が 50% → 100% に上昇中！'
+      : '💡 クラフトで「スポンジの精霊」（かけら10個）を作ると、スポンジ系からのドロップ率が 50% → 100% になります！';
+  }
+
+  materialGuideList.innerHTML = '';
+  MATERIAL_LIST.forEach((mat) => {
+    const owned = getMaterialCount(profile, mat.id);
+    const card = document.createElement('div');
+    card.className = 'material-guide-card';
+
+    const top = document.createElement('div');
+    top.className = 'material-guide-card-top';
+
+    const icon = document.createElement('div');
+    icon.className = 'material-guide-icon';
+    icon.innerHTML = getMaterialSvgHtml(mat.id);
+
+    const headText = document.createElement('div');
+    headText.className = 'material-guide-head-text';
+
+    const nameRow = document.createElement('div');
+    nameRow.className = 'material-guide-name-row';
+
+    const nameEl = document.createElement('h3');
+    nameEl.className = 'material-guide-name';
+    nameEl.textContent = mat.name;
+
+    const ownedEl = document.createElement('span');
+    ownedEl.className = 'material-guide-owned';
+    ownedEl.textContent = `所持: ${owned.toLocaleString()}個`;
+
+    nameRow.appendChild(nameEl);
+    nameRow.appendChild(ownedEl);
+
+    const descEl = document.createElement('p');
+    descEl.className = 'craft-recipe-desc';
+    descEl.textContent = mat.description;
+
+    headText.appendChild(nameRow);
+    headText.appendChild(descEl);
+    top.appendChild(icon);
+    top.appendChild(headText);
+
+    const stats = document.createElement('div');
+    stats.className = 'material-guide-stats';
+
+    const probBox = document.createElement('div');
+    probBox.className = `material-guide-stat-box ${spiritActive ? 'is-boosted' : ''}`.trim();
+    const probLbl = document.createElement('span');
+    probLbl.className = 'material-guide-stat-label';
+    probLbl.textContent = 'ドロップ確率';
+    const probVal = document.createElement('span');
+    probVal.className = 'material-guide-stat-value';
+    probVal.textContent = spiritActive ? `${currentChancePct}% (精霊効果!)` : `${currentChancePct}%`;
+    probBox.appendChild(probLbl);
+    probBox.appendChild(probVal);
+
+    const qtyBox = document.createElement('div');
+    qtyBox.className = 'material-guide-stat-box';
+    const qtyLbl = document.createElement('span');
+    qtyLbl.className = 'material-guide-stat-label';
+    qtyLbl.textContent = '1回の獲得数';
+    const qtyVal = document.createElement('span');
+    qtyVal.className = 'material-guide-stat-value';
+    qtyVal.textContent = `${mat.dropMin}〜${mat.dropMax}個`;
+    qtyBox.appendChild(qtyLbl);
+    qtyBox.appendChild(qtyVal);
+
+    stats.appendChild(probBox);
+    stats.appendChild(qtyBox);
+
+    const sourceEl = document.createElement('p');
+    sourceEl.className = 'material-guide-source';
+    sourceEl.textContent = `落とす敵: ${mat.sourceSummary}`;
+
+    card.appendChild(top);
+    card.appendChild(stats);
+    card.appendChild(sourceEl);
+    materialGuideList.appendChild(card);
+  });
+}
+
+function openMaterialGuideModal() {
+  if (!materialGuideModal) return;
+  playOpenSound(profile.volume);
+  renderMaterialGuideModal();
+  materialGuideModal.classList.remove('hidden');
+}
+
+function closeMaterialGuideModal({ playSound = true } = {}) {
+  if (!materialGuideModal || materialGuideModal.classList.contains('hidden')) return;
+  if (playSound) playClickSound(profile.volume);
+  materialGuideModal.classList.add('hidden');
+}
+
+if (openMaterialGuideBtn) {
+  openMaterialGuideBtn.addEventListener('click', openMaterialGuideModal);
+}
+if (materialGuideXBtn) {
+  materialGuideXBtn.addEventListener('click', () => closeMaterialGuideModal());
+}
+if (materialGuideCloseBtn) {
+  materialGuideCloseBtn.addEventListener('click', () => closeMaterialGuideModal());
+}
+if (materialGuideModal) {
+  materialGuideModal.addEventListener('click', (e) => {
+    if (e.target === materialGuideModal) closeMaterialGuideModal();
+  });
+}
 
 // Mid-Battle Resume Prompt Modal
 function openBattleResumeModal(restored) {

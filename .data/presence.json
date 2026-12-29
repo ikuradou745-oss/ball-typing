@@ -51,12 +51,24 @@
     "visitorId": "69c601db4b6b8cc7d10e6a8c",
     "username": "Rioto_管理者",
     "isAdminVerified": true,
-    "dayKey": "2026-12-27",
+    "dayKey": "2026-12-28",
     "isOnline": true,
-    "lastLoginAt": "2026-12-27T05:54:50.654Z",
-    "lastLoginAtMs": 1798350890654,
-    "lastSeenAt": "2026-12-27T06:10:26.448Z",
-    "lastSeenAtMs": 1798351826448,
+    "lastLoginAt": "2026-12-28T10:51:26.470Z",
+    "lastLoginAtMs": 1798455086470,
+    "lastSeenAt": "2026-12-28T10:53:39.520Z",
+    "lastSeenAtMs": 1798455219520,
+    "existsInFirestore": true
+  },
+  "b511970da4ef86cc11ab4454": {
+    "visitorId": "b511970da4ef86cc11ab4454",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-28",
+    "isOnline": false,
+    "lastLoginAt": "2026-12-28T12:55:48.141Z",
+    "lastLoginAtMs": 1798462548141,
+    "lastSeenAt": "2026-12-28T12:56:18.860Z",
+    "lastSeenAtMs": 1798462578860,
     "existsInFirestore": true
   },
   "a515edcba8b823c78b73fcd1": {
@@ -287,6 +299,18 @@
     "lastSeenAtMs": 1797586924730,
     "existsInFirestore": true
   },
+  "bd20738cf002049fdfececf3": {
+    "visitorId": "bd20738cf002049fdfececf3",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-27",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-27T09:10:25.251Z",
+    "lastLoginAtMs": 1798362625251,
+    "lastSeenAt": "2026-12-27T09:11:16.702Z",
+    "lastSeenAtMs": 1798362676702,
+    "existsInFirestore": true
+  },
   "6343ae1cf77f95cc442c55b0": {
     "visitorId": "6343ae1cf77f95cc442c55b0",
     "username": "プレイヤー1",
@@ -459,12 +483,12 @@
     "visitorId": "c998a707cfd3844b139c0097",
     "username": "ピカごり @ゆっけ",
     "isAdminVerified": false,
-    "dayKey": "2026-12-26",
+    "dayKey": "2026-12-28",
     "isOnline": true,
-    "lastLoginAt": "2026-12-26T08:28:23.375Z",
-    "lastLoginAtMs": 1798273703375,
-    "lastSeenAt": "2026-12-26T09:08:36.352Z",
-    "lastSeenAtMs": 1798276116352,
+    "lastLoginAt": "2026-12-28T06:57:12.328Z",
+    "lastLoginAtMs": 1798441032328,
+    "lastSeenAt": "2026-12-28T06:57:12.328Z",
+    "lastSeenAtMs": 1798441032328,
     "existsInFirestore": true
   },
   "49a16a232835960960c4a850": {
@@ -495,12 +519,12 @@
     "visitorId": "cd49fa01a52d632413345dd6",
     "username": "ナイフ",
     "isAdminVerified": false,
-    "dayKey": "2026-12-25",
-    "isOnline": false,
-    "lastLoginAt": "2026-12-24T23:20:27.527Z",
-    "lastLoginAtMs": 1798154427527,
-    "lastSeenAt": "2026-12-25T02:14:43.563Z",
-    "lastSeenAtMs": 1798164883563,
+    "dayKey": "2026-12-28",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-27T22:00:13.106Z",
+    "lastLoginAtMs": 1798408813106,
+    "lastSeenAt": "2026-12-27T22:00:13.106Z",
+    "lastSeenAtMs": 1798408813106,
     "existsInFirestore": true
   },
   "55b7b9b2ef05a0b8971ad2e2": {
@@ -827,6 +851,18 @@
     "lastSeenAtMs": 1795333624552,
     "existsInFirestore": true
   },
+  "62442c1adb8f05cc00073e82": {
+    "visitorId": "62442c1adb8f05cc00073e82",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-28",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-28T12:24:14.472Z",
+    "lastLoginAtMs": 1798460654472,
+    "lastSeenAt": "2026-12-28T12:26:37.753Z",
+    "lastSeenAtMs": 1798460797753,
+    "existsInFirestore": true
+  },
   "712ed8e3dab7ab62e0c5ea22": {
     "visitorId": "712ed8e3dab7ab62e0c5ea22",
     "username": "プレイヤー1",
@@ -837,6 +873,18 @@
     "lastLoginAtMs": 1797755834550,
     "lastSeenAt": "2026-12-20T08:37:14.550Z",
     "lastSeenAtMs": 1797755834550,
+    "existsInFirestore": true
+  },
+  "b00053a949913665052f1ed7": {
+    "visitorId": "b00053a949913665052f1ed7",
+    "username": "テスト勢",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-28",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-28T13:01:48.810Z",
+    "lastLoginAtMs": 1798462908810,
+    "lastSeenAt": "2026-12-28T13:01:54.589Z",
+    "lastSeenAtMs": 1798462914589,
     "existsInFirestore": true
   },
   "f83f0c076f5e9c1975fdcd67": {
@@ -1005,6 +1053,18 @@
     "lastLoginAtMs": 1796716925397,
     "lastSeenAt": "2026-12-08T08:02:15.372Z",
     "lastSeenAtMs": 1796716935372,
+    "existsInFirestore": true
+  },
+  "b32b4fa9d09bf2c0cd84ca07": {
+    "visitorId": "b32b4fa9d09bf2c0cd84ca07",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-28",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-28T12:38:17.239Z",
+    "lastLoginAtMs": 1798461497239,
+    "lastSeenAt": "2026-12-28T12:38:17.239Z",
+    "lastSeenAtMs": 1798461497239,
     "existsInFirestore": true
   },
   "1e07f1743f7ea9c98f9773f6": {
@@ -1487,6 +1547,18 @@
     "lastSeenAtMs": 1796716458664,
     "existsInFirestore": true
   },
+  "80cfe51bc50c1b82156f7962": {
+    "visitorId": "80cfe51bc50c1b82156f7962",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-28",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-28T12:37:51.577Z",
+    "lastLoginAtMs": 1798461471577,
+    "lastSeenAt": "2026-12-28T12:37:51.577Z",
+    "lastSeenAtMs": 1798461471577,
+    "existsInFirestore": true
+  },
   "6c71c3b8a673316569473c62": {
     "visitorId": "6c71c3b8a673316569473c62",
     "username": "プレイヤー1",
@@ -1713,6 +1785,18 @@
     "lastLoginAtMs": 1796462626396,
     "lastSeenAt": "2026-12-05T09:23:53.240Z",
     "lastSeenAtMs": 1796462633240,
+    "existsInFirestore": true
+  },
+  "782245bbdeed95898900858a": {
+    "visitorId": "782245bbdeed95898900858a",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-27",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-27T09:12:07.845Z",
+    "lastLoginAtMs": 1798362727845,
+    "lastSeenAt": "2026-12-27T09:12:07.845Z",
+    "lastSeenAtMs": 1798362727845,
     "existsInFirestore": true
   },
   "fae7ed0e777544a3f2a95981": {
@@ -2051,6 +2135,18 @@
     "lastSeenAtMs": 1798018511850,
     "existsInFirestore": true
   },
+  "dda5d2e863c000d3eac82563": {
+    "visitorId": "dda5d2e863c000d3eac82563",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-28",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-28T12:57:07.943Z",
+    "lastLoginAtMs": 1798462627943,
+    "lastSeenAt": "2026-12-28T12:57:39.483Z",
+    "lastSeenAtMs": 1798462659483,
+    "existsInFirestore": true
+  },
   "ffa1c09d3c31d07fc2826100": {
     "visitorId": "ffa1c09d3c31d07fc2826100",
     "username": "プレイヤー1",
@@ -2121,6 +2217,18 @@
     "lastLoginAtMs": 1796530668648,
     "lastSeenAt": "2026-12-06T04:17:58.488Z",
     "lastSeenAtMs": 1796530678488,
+    "existsInFirestore": true
+  },
+  "824f19104be38b0bf735c06a": {
+    "visitorId": "824f19104be38b0bf735c06a",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-28",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-28T12:20:54.591Z",
+    "lastLoginAtMs": 1798460454591,
+    "lastSeenAt": "2026-12-28T12:23:22.048Z",
+    "lastSeenAtMs": 1798460602048,
     "existsInFirestore": true
   },
   "f659b91d9c7c39c5b4f8fc5c": {
@@ -2483,6 +2591,18 @@
     "lastSeenAtMs": 1798187753431,
     "existsInFirestore": true
   },
+  "8879ae7b021634edfd808958": {
+    "visitorId": "8879ae7b021634edfd808958",
+    "username": "テスト勢",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-28",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-28T13:04:09.189Z",
+    "lastLoginAtMs": 1798463049189,
+    "lastSeenAt": "2026-12-28T13:04:17.876Z",
+    "lastSeenAtMs": 1798463057876,
+    "existsInFirestore": true
+  },
   "7cf9b41079cbd2f0cc638b5b": {
     "visitorId": "7cf9b41079cbd2f0cc638b5b",
     "username": "プレイヤー1",
@@ -2493,6 +2613,18 @@
     "lastLoginAtMs": 1796979283013,
     "lastSeenAt": "2026-12-11T08:54:43.775Z",
     "lastSeenAtMs": 1796979283775,
+    "existsInFirestore": true
+  },
+  "d6681fcaa6829239ef48ac05": {
+    "visitorId": "d6681fcaa6829239ef48ac05",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-28",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-28T12:30:43.733Z",
+    "lastLoginAtMs": 1798461043733,
+    "lastSeenAt": "2026-12-28T12:32:23.541Z",
+    "lastSeenAtMs": 1798461143541,
     "existsInFirestore": true
   },
   "3f7157d3b00eed41d2eb137c": {
@@ -2639,6 +2771,18 @@
     "lastSeenAtMs": 1796462930876,
     "existsInFirestore": true
   },
+  "97b052ff98d0a1cb64515d1b": {
+    "visitorId": "97b052ff98d0a1cb64515d1b",
+    "username": "テスト勢",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-28",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-28T13:03:08.911Z",
+    "lastLoginAtMs": 1798462988911,
+    "lastSeenAt": "2026-12-28T13:03:15.977Z",
+    "lastSeenAtMs": 1798462995977,
+    "existsInFirestore": true
+  },
   "0c917ff7d27bb71df27a06ea": {
     "visitorId": "0c917ff7d27bb71df27a06ea",
     "username": "プレイヤー1",
@@ -2759,6 +2903,30 @@
     "lastSeenAtMs": 1797501505032,
     "existsInFirestore": true
   },
+  "550bb668d7e70ed727135750": {
+    "visitorId": "550bb668d7e70ed727135750",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-28",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-28T12:50:41.834Z",
+    "lastLoginAtMs": 1798462241834,
+    "lastSeenAt": "2026-12-28T12:51:42.453Z",
+    "lastSeenAtMs": 1798462302453,
+    "existsInFirestore": true
+  },
+  "8c44ba520ad0c50942b7f5e3": {
+    "visitorId": "8c44ba520ad0c50942b7f5e3",
+    "username": "テスト勢",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-28",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-28T13:05:05.054Z",
+    "lastLoginAtMs": 1798463105054,
+    "lastSeenAt": "2026-12-28T13:05:13.486Z",
+    "lastSeenAtMs": 1798463113486,
+    "existsInFirestore": true
+  },
   "d515e6b637fc306ff847ddc5": {
     "visitorId": "d515e6b637fc306ff847ddc5",
     "username": "AdminTester",
@@ -2865,6 +3033,18 @@
     "lastLoginAtMs": 1795523836046,
     "lastSeenAt": "2026-11-24T12:37:16.046Z",
     "lastSeenAtMs": 1795523836046,
+    "existsInFirestore": true
+  },
+  "6971b2cf6c3176807d0df989": {
+    "visitorId": "6971b2cf6c3176807d0df989",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-27",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-27T09:12:41.480Z",
+    "lastLoginAtMs": 1798362761480,
+    "lastSeenAt": "2026-12-27T09:12:41.480Z",
+    "lastSeenAtMs": 1798362761480,
     "existsInFirestore": true
   },
   "fb0ec89a1992f491bdbd191f": {
@@ -3181,14 +3361,14 @@
   },
   "15e63c7274848bda21bc762e": {
     "visitorId": "15e63c7274848bda21bc762e",
-    "username": "ハッカー",
+    "username": "らもスマホ",
     "isAdminVerified": true,
-    "dayKey": "2026-12-27",
-    "isOnline": false,
-    "lastLoginAt": "2026-12-27T05:57:50.619Z",
-    "lastLoginAtMs": 1798351070619,
-    "lastSeenAt": "2026-12-27T06:10:46.869Z",
-    "lastSeenAtMs": 1798351846869,
+    "dayKey": "2026-12-28",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-28T11:08:53.294Z",
+    "lastLoginAtMs": 1798456133294,
+    "lastSeenAt": "2026-12-28T11:10:28.065Z",
+    "lastSeenAtMs": 1798456228065,
     "existsInFirestore": true
   },
   "bbb07eb857dde3e97c79f79b": {
@@ -3215,6 +3395,18 @@
     "lastSeenAtMs": 1797754997117,
     "existsInFirestore": true
   },
+  "7421b138fde4a1a726d29cb0": {
+    "visitorId": "7421b138fde4a1a726d29cb0",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-28",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-28T12:19:53.017Z",
+    "lastLoginAtMs": 1798460393017,
+    "lastSeenAt": "2026-12-28T12:19:53.017Z",
+    "lastSeenAtMs": 1798460393017,
+    "existsInFirestore": true
+  },
   "c33d4abbb71e1d480984a390": {
     "visitorId": "c33d4abbb71e1d480984a390",
     "username": "プレイヤー1",
@@ -3225,6 +3417,18 @@
     "lastLoginAtMs": 1798018313271,
     "lastSeenAt": "2026-12-23T09:31:53.271Z",
     "lastSeenAtMs": 1798018313271,
+    "existsInFirestore": true
+  },
+  "283bc46e6844e7fbad69f109": {
+    "visitorId": "283bc46e6844e7fbad69f109",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-28",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-28T12:18:31.464Z",
+    "lastLoginAtMs": 1798460311464,
+    "lastSeenAt": "2026-12-28T12:18:31.464Z",
+    "lastSeenAtMs": 1798460311464,
     "existsInFirestore": true
   },
   "2b4efa5038869f7dbe005696": {
@@ -3273,6 +3477,18 @@
     "lastLoginAtMs": 1797501527074,
     "lastSeenAt": "2026-12-17T09:58:47.074Z",
     "lastSeenAtMs": 1797501527074,
+    "existsInFirestore": true
+  },
+  "65f1758e1e67e3e13631665f": {
+    "visitorId": "65f1758e1e67e3e13631665f",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-28",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-28T12:34:37.043Z",
+    "lastLoginAtMs": 1798461277043,
+    "lastSeenAt": "2026-12-28T12:35:09.143Z",
+    "lastSeenAtMs": 1798461309143,
     "existsInFirestore": true
   },
   "7f90ba9053a6a278a7545091": {
@@ -3465,6 +3681,18 @@
     "lastLoginAtMs": 1798361576179,
     "lastSeenAt": "2026-12-27T08:53:04.976Z",
     "lastSeenAtMs": 1798361584976,
+    "existsInFirestore": true
+  },
+  "4b0d218b83953da0a7973116": {
+    "visitorId": "4b0d218b83953da0a7973116",
+    "username": "テスト勢",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-28",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-28T13:01:19.483Z",
+    "lastLoginAtMs": 1798462879483,
+    "lastSeenAt": "2026-12-28T13:01:25.737Z",
+    "lastSeenAtMs": 1798462885737,
     "existsInFirestore": true
   },
   "c2dfe6266ca1160fdc2ce686": {
@@ -3707,6 +3935,18 @@
     "lastSeenAtMs": 1796463047691,
     "existsInFirestore": true
   },
+  "95bbb13b256aa351fc7f306b": {
+    "visitorId": "95bbb13b256aa351fc7f306b",
+    "username": "テスト勢",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-28",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-28T13:00:01.695Z",
+    "lastLoginAtMs": 1798462801695,
+    "lastSeenAt": "2026-12-28T13:00:09.364Z",
+    "lastSeenAtMs": 1798462809364,
+    "existsInFirestore": true
+  },
   "e68eb2aeb648e4df6adf4236": {
     "visitorId": "e68eb2aeb648e4df6adf4236",
     "username": "プレイヤー1",
@@ -3765,6 +4005,18 @@
     "lastLoginAtMs": 1798345526936,
     "lastSeenAt": "2026-12-27T04:25:26.936Z",
     "lastSeenAtMs": 1798345526936,
+    "existsInFirestore": true
+  },
+  "6c9cdcac9e027d2c660e8dc2": {
+    "visitorId": "6c9cdcac9e027d2c660e8dc2",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-28",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-28T12:18:58.014Z",
+    "lastLoginAtMs": 1798460338014,
+    "lastSeenAt": "2026-12-28T12:18:58.014Z",
+    "lastSeenAtMs": 1798460338014,
     "existsInFirestore": true
   },
   "f82d082710d5399460d7e576": {
@@ -4007,6 +4259,18 @@
     "lastSeenAtMs": 1795523793348,
     "existsInFirestore": true
   },
+  "062065c121197e240e52090e": {
+    "visitorId": "062065c121197e240e52090e",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-28",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-28T12:52:04.991Z",
+    "lastLoginAtMs": 1798462324991,
+    "lastSeenAt": "2026-12-28T12:52:04.991Z",
+    "lastSeenAtMs": 1798462324991,
+    "existsInFirestore": true
+  },
   "edf3e7c24099ea30e924eaa4": {
     "visitorId": "edf3e7c24099ea30e924eaa4",
     "username": "プレイヤー1",
@@ -4029,6 +4293,18 @@
     "lastLoginAtMs": 1796462737556,
     "lastSeenAt": "2026-12-05T09:26:04.343Z",
     "lastSeenAtMs": 1796462764343,
+    "existsInFirestore": true
+  },
+  "80d79aeb2cba8af8de55c6ce": {
+    "visitorId": "80d79aeb2cba8af8de55c6ce",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-28",
+    "isOnline": false,
+    "lastLoginAt": "2026-12-28T12:36:02.282Z",
+    "lastLoginAtMs": 1798461362282,
+    "lastSeenAt": "2026-12-28T12:37:14.743Z",
+    "lastSeenAtMs": 1798461434743,
     "existsInFirestore": true
   },
   "c292713cb9f2d377117ef65e": {
@@ -4093,14 +4369,14 @@
   },
   "4397f32f0ccfbf8b5f1cac80": {
     "visitorId": "4397f32f0ccfbf8b5f1cac80",
-    "username": "バナナライド",
+    "username": "プレイヤー１",
     "isAdminVerified": false,
-    "dayKey": "2026-12-27",
+    "dayKey": "2026-12-28",
     "isOnline": false,
-    "lastLoginAt": "2026-12-26T23:40:50.119Z",
-    "lastLoginAtMs": 1798328450119,
-    "lastSeenAt": "2026-12-26T23:52:38.823Z",
-    "lastSeenAtMs": 1798329158823,
+    "lastLoginAt": "2026-12-28T12:57:52.460Z",
+    "lastLoginAtMs": 1798462672460,
+    "lastSeenAt": "2026-12-28T12:59:12.880Z",
+    "lastSeenAtMs": 1798462752880,
     "existsInFirestore": true
   },
   "7ff076bada95b5f7a955bb9f": {
@@ -4199,6 +4475,18 @@
     "lastSeenAtMs": 1797476241085,
     "existsInFirestore": true
   },
+  "7426196fc78e6b911d50dde7": {
+    "visitorId": "7426196fc78e6b911d50dde7",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-28",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-28T12:17:22.872Z",
+    "lastLoginAtMs": 1798460242872,
+    "lastSeenAt": "2026-12-28T12:17:22.872Z",
+    "lastSeenAtMs": 1798460242872,
+    "existsInFirestore": true
+  },
   "2136abba602889cf03a0d17b": {
     "visitorId": "2136abba602889cf03a0d17b",
     "username": "プレイヤー1",
@@ -4281,6 +4569,18 @@
     "lastLoginAtMs": 1798347868188,
     "lastSeenAt": "2026-12-27T05:04:37.847Z",
     "lastSeenAtMs": 1798347877847,
+    "existsInFirestore": true
+  },
+  "d041b135dbc0bf8e31798f6a": {
+    "visitorId": "d041b135dbc0bf8e31798f6a",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-28",
+    "isOnline": false,
+    "lastLoginAt": "2026-12-28T12:52:59.802Z",
+    "lastLoginAtMs": 1798462379802,
+    "lastSeenAt": "2026-12-28T12:53:05.951Z",
+    "lastSeenAtMs": 1798462385951,
     "existsInFirestore": true
   },
   "729533b8bfef8df0c8830391": {
@@ -4487,6 +4787,18 @@
     "lastSeenAtMs": 1797586170452,
     "existsInFirestore": true
   },
+  "fb860ba42ece45b70760f733": {
+    "visitorId": "fb860ba42ece45b70760f733",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-28",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-28T12:44:29.067Z",
+    "lastLoginAtMs": 1798461869067,
+    "lastSeenAt": "2026-12-28T12:44:29.067Z",
+    "lastSeenAtMs": 1798461869067,
+    "existsInFirestore": true
+  },
   "d5656cd3eb171d417c89db0c": {
     "visitorId": "d5656cd3eb171d417c89db0c",
     "username": "プレイヤー1",
@@ -4521,6 +4833,18 @@
     "lastLoginAtMs": 1797674368103,
     "lastSeenAt": "2026-12-19T09:59:28.103Z",
     "lastSeenAtMs": 1797674368103,
+    "existsInFirestore": true
+  },
+  "6ddaf3a2aafcd080d5e533f2": {
+    "visitorId": "6ddaf3a2aafcd080d5e533f2",
+    "username": "テスト勢",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-28",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-28T12:58:40.295Z",
+    "lastLoginAtMs": 1798462720295,
+    "lastSeenAt": "2026-12-28T12:58:47.837Z",
+    "lastSeenAtMs": 1798462727837,
     "existsInFirestore": true
   },
   "bd84223a3081b35e091a71de": {
@@ -4643,6 +4967,18 @@
     "lastSeenAtMs": 1796463875330,
     "existsInFirestore": true
   },
+  "f14e27741e206af0b20b8e07": {
+    "visitorId": "f14e27741e206af0b20b8e07",
+    "username": "プレイヤー1",
+    "isAdminVerified": false,
+    "dayKey": "2026-12-28",
+    "isOnline": true,
+    "lastLoginAt": "2026-12-28T12:27:39.761Z",
+    "lastLoginAtMs": 1798460859761,
+    "lastSeenAt": "2026-12-28T12:30:21.788Z",
+    "lastSeenAtMs": 1798461021788,
+    "existsInFirestore": true
+  },
   "da51c0175845049f268ef551": {
     "visitorId": "da51c0175845049f268ef551",
     "username": "プレイヤー1",
@@ -4707,12 +5043,12 @@
     "visitorId": "ccd229e5a848ae8263dc2a05",
     "username": "大丈夫、開発進めてる",
     "isAdminVerified": true,
-    "dayKey": "2026-12-27",
+    "dayKey": "2026-12-28",
     "isOnline": true,
-    "lastLoginAt": "2026-12-27T04:02:17.210Z",
-    "lastLoginAtMs": 1798344137210,
-    "lastSeenAt": "2026-12-27T08:38:19.211Z",
-    "lastSeenAtMs": 1798360699211,
+    "lastLoginAt": "2026-12-28T08:28:30.794Z",
+    "lastLoginAtMs": 1798446510794,
+    "lastSeenAt": "2026-12-28T12:19:42.553Z",
+    "lastSeenAtMs": 1798460382553,
     "existsInFirestore": true
   },
   "735e380aa587306e30128af7": {
@@ -4763,17 +5099,17 @@
     "lastSeenAtMs": 1797754896161,
     "existsInFirestore": true
   },
-  "bd20738cf002049fdfececf3": {
-    "visitorId": "bd20738cf002049fdfececf3",
-    "username": "プレイヤー1",
+  "38bae685b0a1874cc2019352": {
+    "visitorId": "38bae685b0a1874cc2019352",
+    "username": "テスト勢",
     "isAdminVerified": false,
-    "dayKey": "2026-12-27",
-    "isOnline": true,
-    "lastLoginAt": "2026-12-27T09:10:23.659Z",
-    "lastLoginAtMs": 1798362623659,
-    "lastSeenAt": "2026-12-27T09:11:15.993Z",
-    "lastSeenAtMs": 1798362675993,
-    "lastFsWriteAtMs": 1798362675993,
+    "dayKey": "2026-12-28",
+    "isOnline": false,
+    "lastLoginAt": "2026-12-28T13:06:15.412Z",
+    "lastLoginAtMs": 1798463175412,
+    "lastSeenAt": "2026-12-28T13:06:27.673Z",
+    "lastSeenAtMs": 1798463187673,
+    "lastFsWriteAtMs": 1798463180444,
     "existsInFirestore": true
   }
 }

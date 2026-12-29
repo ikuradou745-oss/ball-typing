@@ -472,6 +472,11 @@ body {
   color: #ffffff;
 }
 
+.menu-btn-craft {
+  background-color: #f97316;
+  color: #ffffff;
+}
+
 .menu-btn-equip {
   background-color: #28c76f;
   color: #000000;
@@ -501,7 +506,7 @@ body {
   flex-direction: column;
   gap: 16px;
   width: 100%;
-  max-width: 340px;
+  max-width: 392px;
 }
 
 .mode-vs-row {
@@ -521,13 +526,17 @@ body {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 68px;
+  width: 64px;
   min-height: 70px;
   padding: 0;
   border-radius: 14px;
   background-color: #fffdf7;
-  font-size: 30px;
+  font-size: 28px;
   line-height: 1;
+}
+
+.mode-guide-material-btn {
+  background-color: #fef3c7;
 }
 
 .mode-btn {
@@ -6897,6 +6906,464 @@ body {
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
+}
+
+/* Craft Screen */
+.craft-stage {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  padding: 16px 16px 36px;
+}
+
+.craft-board {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 920px;
+  padding: 20px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #fff7ed 0%, #ffedd5 100%);
+}
+
+.craft-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.craft-title-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.craft-title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+}
+
+.craft-subtitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: #7c2d12;
+}
+
+.craft-materials-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.craft-material-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 2.5px solid #000000;
+  border-radius: 12px;
+  background-color: #ffffff;
+  box-shadow: 0 3px 0 #000000;
+}
+
+.craft-material-chip-icon {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+}
+
+.craft-material-chip-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.craft-material-chip-name {
+  font-size: 13px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.craft-material-chip-count {
+  padding: 2px 8px;
+  border: 2px solid #000000;
+  border-radius: 8px;
+  background-color: #fef08a;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 900;
+  color: #713f12;
+  font-variant-numeric: tabular-nums;
+}
+
+.craft-tab-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  max-width: 580px;
+}
+
+.craft-tab-btn {
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background-color: #ffffff;
+  color: #1e293b;
+  font-size: 15px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.craft-tab-btn-active {
+  background-color: #f97316;
+  color: #ffffff;
+}
+
+.craft-recipe-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 14px;
+}
+
+.craft-recipe-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  border: 3px solid #000000;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #fffdf7 0%, #fef3c7 100%);
+  box-shadow: 0 5px 0 #000000;
+}
+
+.craft-recipe-card.is-owned {
+  background: linear-gradient(180deg, #ecfdf5 0%, #d1fae5 100%);
+}
+
+.craft-recipe-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.craft-recipe-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 62px;
+  height: 62px;
+  padding: 6px;
+  border: 2.5px solid #000000;
+  border-radius: 14px;
+  background-color: #ffffff;
+  box-shadow: 0 3px 0 #000000;
+}
+
+.craft-recipe-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.craft-recipe-title-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.craft-recipe-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.craft-recipe-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 2px solid #000000;
+  border-radius: 8px;
+  background-color: #fed7aa;
+  font-size: 11px;
+  font-weight: 900;
+  color: #7c2d12;
+  white-space: nowrap;
+}
+
+.craft-recipe-badge.is-effect {
+  background-color: #dbeafe;
+  color: #1e3a8a;
+}
+
+.craft-recipe-badge.is-active {
+  background-color: #86efac;
+  color: #14532d;
+}
+
+.craft-recipe-name {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.craft-recipe-desc {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: #334155;
+}
+
+.craft-recipe-ingredients {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 2px solid #000000;
+  border-radius: 12px;
+  background-color: rgba(255, 255, 255, 0.85);
+}
+
+.craft-recipe-ing-label {
+  font-size: 11px;
+  font-weight: 900;
+  color: #64748b;
+}
+
+.craft-recipe-ing-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.craft-recipe-ing-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.craft-recipe-ing-left svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.craft-recipe-ing-qty {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.craft-recipe-ing-qty.is-met,
+.craft-recipe-ing-qty.is-owned-ing {
+  color: #15803d;
+}
+
+.craft-recipe-ing-qty.is-short {
+  color: #dc2626;
+}
+
+.craft-action-btn {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.craft-action-btn.is-owned-btn {
+  background-color: #bbf7d0;
+  color: #14532d;
+  opacity: 1;
+}
+
+.craft-empty-state {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 180px;
+  padding: 24px 16px;
+  border: 3px dashed #9a3412;
+  border-radius: 16px;
+  background-color: rgba(255, 255, 255, 0.72);
+  text-align: center;
+}
+
+.craft-empty-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 900;
+  color: #7c2d12;
+}
+
+.craft-empty-desc {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #9a3412;
+}
+
+/* Material Drop Guide Modal (🛍️) */
+.material-guide-dialog {
+  max-width: 600px;
+}
+
+.material-guide-boost-banner {
+  padding: 10px 14px;
+  border: 2.5px solid #000000;
+  border-radius: 12px;
+  background-color: #f1f5f9;
+  font-size: 13px;
+  font-weight: 900;
+  color: #1e293b;
+  text-align: center;
+}
+
+.material-guide-boost-banner.is-active {
+  background: linear-gradient(180deg, #dcfce7 0%, #bbf7d0 100%);
+  color: #14532d;
+}
+
+.material-guide-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.material-guide-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 3px solid #000000;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #fffdf7 0%, #fef3c7 100%);
+  box-shadow: 0 4px 0 #000000;
+}
+
+.material-guide-card-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.material-guide-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 54px;
+  height: 54px;
+  padding: 6px;
+  border: 2.5px solid #000000;
+  border-radius: 12px;
+  background-color: #ffffff;
+}
+
+.material-guide-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.material-guide-head-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.material-guide-name-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.material-guide-name {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.material-guide-owned {
+  padding: 2px 10px;
+  border: 2px solid #000000;
+  border-radius: 8px;
+  background-color: #fef08a;
+  font-size: 12px;
+  font-weight: 900;
+  color: #713f12;
+  white-space: nowrap;
+}
+
+.material-guide-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.material-guide-stat-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 2px solid #000000;
+  border-radius: 10px;
+  background-color: #ffffff;
+}
+
+.material-guide-stat-box.is-boosted {
+  background-color: #dcfce7;
+}
+
+.material-guide-stat-label {
+  font-size: 11px;
+  font-weight: 900;
+  color: #64748b;
+}
+
+.material-guide-stat-value {
+  font-size: 16px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.material-guide-source {
+  margin: 0;
+  padding: 8px 10px;
+  border: 2px solid #000000;
+  border-radius: 10px;
+  background-color: rgba(255, 255, 255, 0.82);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.45;
+  color: #334155;
 }
 
 .shop-item-title-group {
