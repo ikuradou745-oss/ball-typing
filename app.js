@@ -186,6 +186,10 @@ import {
   sanitizeWebKey,
 } from './lib/webKeyBackupHelpers.js';
 import {
+  buildIndexSections,
+  filterIndexSections,
+} from './lib/indexHelpers.js';
+import {
   TYPING_SHIELD_MAX,
   TYPING_WORDS,
   applyTypingMistake,
@@ -1431,6 +1435,13 @@ const openPlayBtn = document.getElementById('open-play-btn');
 const openShopBtn = document.getElementById('open-shop-btn');
 const openUpgradeBtn = document.getElementById('open-upgrade-btn');
 const upgradeScreenEl = document.getElementById('upgrade-screen');
+const openIndexBtn = document.getElementById('open-index-btn');
+const indexScreenEl = document.getElementById('index-screen');
+const indexProgressTextEl = document.getElementById('index-progress-text');
+const indexProgressBarEl = document.getElementById('index-progress-bar');
+const indexFilterBarEl = document.getElementById('index-filter-bar');
+const indexStatusMsgEl = document.getElementById('index-status-msg');
+const indexSectionsEl = document.getElementById('index-sections');
 const openTradeBtn = document.getElementById('open-trade-btn');
 const openCraftBtn = document.getElementById('open-craft-btn');
 const openEquipBtn = document.getElementById('open-equip-btn');
@@ -10756,6 +10767,7 @@ function applyScreenVisibility() {
   const isParty = currentScreen === 'party';
   const isShop = currentScreen === 'shop';
   const isUpgrade = currentScreen === 'upgrade';
+  const isIndex = currentScreen === 'index';
   const isTrade = currentScreen === 'trade';
   const isCraft = currentScreen === 'craft';
   const isEquip = currentScreen === 'equip';
@@ -10778,6 +10790,7 @@ function applyScreenVisibility() {
   if (partyScreenEl) partyScreenEl.classList.toggle('hidden', !isParty);
   if (shopScreenEl) shopScreenEl.classList.toggle('hidden', !isShop);
   if (upgradeScreenEl) upgradeScreenEl.classList.toggle('hidden', !isUpgrade);
+  if (indexScreenEl) indexScreenEl.classList.toggle('hidden', !isIndex);
   if (tradeScreenEl) tradeScreenEl.classList.toggle('hidden', !isTrade);
   if (craftScreenEl) craftScreenEl.classList.toggle('hidden', !isCraft);
   if (equipScreenEl) equipScreenEl.classList.toggle('hidden', !isEquip);
@@ -12906,6 +12919,7 @@ function setScreen(screen) {
   currentScreen = screen;
   const isShop = currentScreen === 'shop';
   const isUpgrade = currentScreen === 'upgrade';
+  const isIndex = currentScreen === 'index';
   const isTrade = currentScreen === 'trade';
   const isCraft = currentScreen === 'craft';
   const isEquip = currentScreen === 'equip';
@@ -13007,6 +13021,12 @@ function setScreen(screen) {
     renderTradePlaza();
   } else {
     stopTradeOnlinePlayersSubscription();
+  }
+
+  if (isIndex) {
+    indexFilterRarity = 'all';
+    showIndexFeedback('');
+    renderIndexScreen();
   }
 
   if (isCraft) {
@@ -13540,6 +13560,13 @@ if (openTradeBtn) {
   openTradeBtn.addEventListener('click', () => {
     playOpenSound(profile.volume);
     setScreen('trade');
+  });
+}
+
+if (openIndexBtn) {
+  openIndexBtn.addEventListener('click', () => {
+    playOpenSound(profile.volume);
+    setScreen('index');
   });
 }
 
@@ -15061,6 +15088,161 @@ function renderCraftScreen() {
     card.appendChild(ingBox);
     card.appendChild(actionBtn);
     craftRecipeGrid.appendChild(card);
+  });
+}
+
+let indexFilterRarity = 'all';
+
+function showIndexFeedback(message, isError = false) {
+  if (!indexStatusMsgEl) return;
+  if (!message) {
+    indexStatusMsgEl.textContent = '';
+    indexStatusMsgEl.classList.add('hidden');
+    indexStatusMsgEl.classList.remove('equip-feedback-error');
+    return;
+  }
+  indexStatusMsgEl.textContent = message;
+  indexStatusMsgEl.classList.remove('hidden');
+  indexStatusMsgEl.classList.toggle('equip-feedback-error', Boolean(isError));
+}
+
+function renderIndexScreen() {
+  if (!indexScreenEl || !indexSectionsEl) return;
+  const { sections, totalCount, ownedCount, completionPct } = buildIndexSections(
+    BALL_CATALOG,
+    RARITY_STYLES,
+    profile.ownedBalls
+  );
+
+  if (indexProgressTextEl) {
+    indexProgressTextEl.textContent = `${ownedCount} / ${totalCount} 体 (${completionPct}%)`;
+  }
+  if (indexProgressBarEl) {
+    indexProgressBarEl.style.width = `${completionPct}%`;
+  }
+
+  if (indexFilterBarEl) {
+    indexFilterBarEl.innerHTML = '';
+    const allBtn = document.createElement('button');
+    allBtn.type = 'button';
+    allBtn.setAttribute('role', 'tab');
+    allBtn.setAttribute('aria-selected', String(indexFilterRarity === 'all'));
+    allBtn.className = `index-filter-btn ${indexFilterRarity === 'all' ? 'is-active' : ''}`.trim();
+    allBtn.textContent = `すべて (${totalCount})`;
+    allBtn.addEventListener('click', () => {
+      if (indexFilterRarity === 'all') return;
+      playClickSound(profile.volume);
+      indexFilterRarity = 'all';
+      showIndexFeedback('');
+      renderIndexScreen();
+    });
+    indexFilterBarEl.appendChild(allBtn);
+
+    sections.forEach((sec) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', String(indexFilterRarity === sec.rarity));
+      btn.className = `index-filter-btn ${indexFilterRarity === sec.rarity ? 'is-active' : ''}`.trim();
+      btn.dataset.indexRarity = sec.rarity;
+      btn.textContent = `${sec.label} (${sec.ownedCount}/${sec.totalCount})`;
+      btn.addEventListener('click', () => {
+        if (indexFilterRarity === sec.rarity) return;
+        playClickSound(profile.volume);
+        indexFilterRarity = sec.rarity;
+        showIndexFeedback('');
+        renderIndexScreen();
+      });
+      indexFilterBarEl.appendChild(btn);
+    });
+  }
+
+  indexSectionsEl.innerHTML = '';
+  const visibleSections = filterIndexSections(sections, indexFilterRarity);
+  visibleSections.forEach((sec) => {
+    const sectionEl = document.createElement('section');
+    sectionEl.className = 'index-rarity-section';
+    sectionEl.dataset.rarity = sec.rarity;
+
+    const headerEl = document.createElement('div');
+    headerEl.className = 'index-rarity-header';
+    headerEl.style.background = sec.cardBg;
+
+    const titleEl = document.createElement('h2');
+    titleEl.className = 'index-rarity-title';
+    titleEl.textContent = sec.label;
+
+    const countEl = document.createElement('span');
+    countEl.className = 'index-rarity-count';
+    countEl.textContent = `${sec.ownedCount} / ${sec.totalCount}`;
+
+    headerEl.appendChild(titleEl);
+    headerEl.appendChild(countEl);
+
+    const gridEl = document.createElement('div');
+    gridEl.className = 'index-ball-grid';
+
+    sec.entries.forEach((entry) => {
+      const ownedBase = profile.ownedBalls.includes(entry.id);
+      const cloneId = toClonedBallId(entry.id);
+      const ownedClone = !ownedBase && profile.ownedBalls.includes(cloneId);
+      const ownedTargetId = ownedBase ? entry.id : ownedClone ? cloneId : entry.id;
+      const cardBtn = document.createElement('button');
+      cardBtn.type = 'button';
+      cardBtn.dataset.indexBallId = entry.id;
+
+      if (entry.isOwned) {
+        const displaySpec = getBallWithCurrentLevel({
+          ...entry.spec,
+          id: ownedTargetId,
+          isCloned: ownedClone,
+        });
+        cardBtn.className = `index-ball-card is-owned ${getBallCardRarityClass(entry.rarity)}`.trim();
+        cardBtn.style.background = sec.cardBg;
+        cardBtn.setAttribute('aria-label', `${entry.spec.name}（${entry.rarityLabel}）詳細を見る`);
+        cardBtn.innerHTML = `
+          <span class="index-ball-card-top">
+            <span class="ball-tag">${entry.rarityLabel}</span>
+            <span class="index-ball-owned-pill">所持</span>
+          </span>
+          <span class="index-ball-sprite">${displaySpec.svg}</span>
+          <p class="index-ball-name">${displaySpec.name}</p>
+          <span class="index-ball-stats">
+            <span class="index-stat-chip">HP ${formatStat(displaySpec.hp)}</span>
+            <span class="index-stat-chip">ATK ${formatAtkDisplay(displaySpec.atk, displaySpec)}</span>
+          </span>
+        `;
+        cardBtn.addEventListener('click', () => {
+          showIndexFeedback('');
+          openBallDetailModal(displaySpec);
+        });
+      } else {
+        cardBtn.className = 'index-ball-card is-locked';
+        cardBtn.setAttribute('aria-label', `未所持のボール（${entry.rarityLabel}）`);
+        cardBtn.innerHTML = `
+          <span class="index-ball-card-top">
+            <span class="ball-tag">${entry.rarityLabel}</span>
+            <span class="index-ball-owned-pill">未所持</span>
+          </span>
+          <span class="index-ball-sprite" aria-hidden="true">${entry.spec.svg}</span>
+          <p class="index-ball-name">？？？</p>
+          <span class="index-ball-stats">
+            <span class="index-stat-chip">HP ???</span>
+            <span class="index-stat-chip">ATK ???</span>
+          </span>
+        `;
+        cardBtn.addEventListener('click', () => {
+          playErrorSound(profile.volume);
+          showIndexFeedback('まだ持っていないボールです。入手すると姿とステータスが見れるようになります！', false);
+        });
+      }
+
+      gridEl.appendChild(cardBtn);
+    });
+
+    sectionEl.appendChild(headerEl);
+    sectionEl.appendChild(gridEl);
+    indexSectionsEl.appendChild(sectionEl);
   });
 }
 

@@ -866,5 +866,33 @@
     "ballsJson": "[{\"id\":\"dj_ball\",\"c\":1,\"l\":1},{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
     "totalBalls": 2,
     "updatedAtMs": 1798463190405
+  },
+  "26a336f97dce721b3c7b8015": {
+    "visitorId": "26a336f97dce721b3c7b8015",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798544102835
+  },
+  "797748f90d83491c9376268a": {
+    "visitorId": "797748f90d83491c9376268a",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798544150403
+  },
+  "36b60f4d76d611ae8865a4d3": {
+    "visitorId": "36b60f4d76d611ae8865a4d3",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798544217536
+  },
+  "67bc0e1d6cab4efbdcd71cf8": {
+    "visitorId": "67bc0e1d6cab4efbdcd71cf8",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798544273770
   }
 }

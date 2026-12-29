@@ -59,6 +59,16 @@
     "updatedAtMs": 1798455145396,
     "existsInFirestore": true
   },
+  "2026-12-26_2f41ef8bf3fa6a604ee5e259": {
+    "id": "2026-12-26_2f41ef8bf3fa6a604ee5e259",
+    "weekId": "2026-12-26",
+    "visitorId": "2f41ef8bf3fa6a604ee5e259",
+    "username": "BestニキNO，2",
+    "bestWave": 1,
+    "boardScope": "public_endless",
+    "updatedAtMs": 1798535618187,
+    "existsInFirestore": true
+  },
   "2026-12-05_0137c3db1907da778ae88019": {
     "id": "2026-12-05_0137c3db1907da778ae88019",
     "weekId": "2026-12-05",

@@ -289,19 +289,28 @@
           <button id="open-shop-btn" type="button" class="arcade-btn menu-btn menu-btn-shop" data-menu-btn>
             <span class="arcade-outline-white">ショップ</span>
           </button>
+          <button id="open-equip-btn" type="button" class="arcade-btn menu-btn menu-btn-equip">
+            装備
+          </button>
           <button id="open-upgrade-btn" type="button" class="arcade-btn menu-btn menu-btn-upgrade">
             <span class="arcade-outline-white">アップグレード</span>
           </button>
-          <button id="open-trade-btn" type="button" class="arcade-btn menu-btn menu-btn-trade">
-            <span class="arcade-outline-white">トレード</span>
+          <button id="open-index-btn" type="button" class="arcade-btn menu-btn menu-btn-index">
+            <span class="arcade-outline-white">インデックス</span>
           </button>
           <button id="open-craft-btn" type="button" class="arcade-btn menu-btn menu-btn-craft">
             <span class="arcade-outline-white">クラフト</span>
           </button>
-          <button id="open-equip-btn" type="button" class="arcade-btn menu-btn menu-btn-equip">
-            装備
+          <button id="open-trade-btn" type="button" class="arcade-btn menu-btn menu-btn-trade">
+            <span class="arcade-outline-white">トレード</span>
           </button>
         </nav>
+
+        <!-- Lobby Bottom Announcement -->
+        <div class="home-newyear-banner" role="note" aria-label="イベント告知">
+          <span class="home-newyear-icon" aria-hidden="true">🎍</span>
+          <span class="home-newyear-text">1月1日から正月イベントの制作スタート！</span>
+        </div>
 
         <!-- Christmas Event Button (Event Ended) -->
         <div class="home-christmas-cta-wrap hidden" aria-hidden="true">
@@ -1248,6 +1257,33 @@
           <p id="craft-status-msg" class="equip-feedback hidden" role="status" aria-live="polite"></p>
 
           <div id="craft-recipe-grid" class="craft-recipe-grid" aria-live="polite"></div>
+        </div>
+      </main>
+
+      <!-- Ball Index Screen -->
+      <main id="index-screen" class="index-stage hidden" aria-label="ボールインデックス画面">
+        <div class="arcade-card index-board">
+          <div class="index-header">
+            <div class="index-title-block">
+              <h1 class="index-title arcade-outline-white">インデックス</h1>
+              <p class="index-subtitle">レアリティ順に全ボールのステータスを確認できます！（未所持は真っ黒で非表示）</p>
+            </div>
+            <div class="index-progress-card" aria-label="コレクション進捗">
+              <div class="index-progress-top">
+                <span class="index-progress-label">発見数</span>
+                <span id="index-progress-text" class="index-progress-text tabular-nums">0 / 0 体 (0%)</span>
+              </div>
+              <div class="index-progress-track">
+                <div id="index-progress-bar" class="index-progress-bar" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="index-filter-bar" class="index-filter-bar" role="tablist" aria-label="レアリティ絞り込み"></div>
+
+          <p id="index-status-msg" class="equip-feedback hidden" role="status" aria-live="polite"></p>
+
+          <div id="index-sections" class="index-sections" aria-live="polite"></div>
         </div>
       </main>
 
