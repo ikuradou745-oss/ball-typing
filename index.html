@@ -24,7 +24,7 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=M+PLUS+Rounded+1c:wght@500;700;800;900&family=Outfit:wght@700;800;900&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./styles.css?v=1.61" />
     <script type="module" src="./lib/consoleGuard.js"></script>
   </head>
   <body>
@@ -112,7 +112,7 @@
                 aria-label="その他のメニューを開く"
                 aria-expanded="false"
                 aria-controls="home-more-menu-panel"
-                title="インデックス・クラフト・トレード"
+                title="インデックス・クラフト・トレード・アップデート内容"
               >
                 <svg viewBox="0 0 24 24" class="hud-more-plus-svg" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" aria-hidden="true">
                   <path d="M12 5v14M5 12h14" />
@@ -147,6 +147,14 @@
                   class="arcade-btn hud-more-item menu-btn-trade"
                 >
                   <span class="arcade-outline-white">トレード</span>
+                </button>
+                <button
+                  id="open-updates-btn"
+                  type="button"
+                  role="menuitem"
+                  class="arcade-btn hud-more-item menu-btn-updates"
+                >
+                  <span class="arcade-outline-white">アップデート内容</span>
                 </button>
               </div>
             </div>
@@ -1323,6 +1331,85 @@
           <p id="index-status-msg" class="equip-feedback hidden" role="status" aria-live="polite"></p>
 
           <div id="index-sections" class="index-sections" aria-live="polite"></div>
+        </div>
+      </main>
+
+      <!-- Update Notes & Showcase Theater Screen -->
+      <main id="updates-screen" class="updates-stage hidden" aria-label="アップデート内容画面">
+        <div class="arcade-card updates-board">
+          <div class="updates-header">
+            <div class="updates-title-block">
+              <div class="updates-title-row">
+                <h1 class="updates-title arcade-outline-white">アップデート内容</h1>
+                <span id="updates-current-version" class="updates-ver-badge tabular-nums">Ver 1.61</span>
+              </div>
+              <p class="updates-subtitle">Ver 1.0 を基準に、アプデの種類ごとにバージョンが自動で上がります！</p>
+            </div>
+            <div class="updates-rule-chips" aria-label="バージョン上昇ルール">
+              <span class="updates-rule-chip kind-feature">仕様追加 +0.1</span>
+              <span class="updates-rule-chip kind-event">イベント追加 +0.1</span>
+              <span class="updates-rule-chip kind-bugfix">バグ修正 +0.01</span>
+            </div>
+          </div>
+
+          <!-- Interactive Video-Style Showcase Theater -->
+          <section id="updates-theater" class="updates-theater" aria-label="紹介映像シアター">
+            <div class="updates-theater-top">
+              <span class="updates-theater-label">📺 紹介映像シアター</span>
+              <div id="updates-reel-tabs" class="updates-reel-tabs" role="tablist" aria-label="紹介映像の切り替え"></div>
+            </div>
+
+            <div id="updates-stage-screen" class="updates-stage-screen theme-fanbot" role="region" aria-live="polite">
+              <div class="updates-spotlight updates-spotlight-left" aria-hidden="true"></div>
+              <div class="updates-spotlight updates-spotlight-right" aria-hidden="true"></div>
+              <div class="updates-particles" aria-hidden="true">
+                <span class="u-dot u-dot-1"></span>
+                <span class="u-dot u-dot-2"></span>
+                <span class="u-dot u-dot-3"></span>
+                <span class="u-dot u-dot-4"></span>
+                <span class="u-dot u-dot-5"></span>
+                <span class="u-dot u-dot-6"></span>
+              </div>
+
+              <div class="updates-stage-top-meta">
+                <span id="updates-reel-badge" class="updates-reel-badge">SHOWCASE</span>
+                <span id="updates-scene-counter" class="updates-scene-counter tabular-nums">1 / 4</span>
+              </div>
+
+              <div id="updates-stage-body" class="updates-stage-body"></div>
+
+              <div class="updates-caption-bar">
+                <p id="updates-caption-text" class="updates-caption-text"></p>
+              </div>
+            </div>
+
+            <div class="updates-controls">
+              <div class="updates-transport-btns">
+                <button id="updates-prev-scene-btn" type="button" class="arcade-btn-sm updates-ctrl-btn" aria-label="前のシーンへ">⏮</button>
+                <button id="updates-play-pause-btn" type="button" class="arcade-btn-sm updates-ctrl-btn updates-ctrl-play" aria-label="再生・一時停止">⏸ 一時停止</button>
+                <button id="updates-next-scene-btn" type="button" class="arcade-btn-sm updates-ctrl-btn" aria-label="次のシーンへ">⏭</button>
+              </div>
+              <div id="updates-timeline-track" class="updates-timeline-track" role="slider" aria-label="再生位置" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+                <div id="updates-timeline-fill" class="updates-timeline-fill" style="width: 0%"></div>
+              </div>
+              <div id="updates-scene-dots" class="updates-scene-dots" aria-label="シーン選択"></div>
+            </div>
+          </section>
+
+          <!-- History Filter & List -->
+          <section class="updates-history-section" aria-label="更新履歴一覧">
+            <div class="updates-history-header">
+              <h2 class="updates-history-title">更新履歴</h2>
+              <div id="updates-filter-bar" class="updates-filter-bar" role="tablist" aria-label="更新の種類で絞り込み">
+                <button type="button" role="tab" aria-selected="true" data-update-filter="all" class="updates-filter-btn is-active">すべて</button>
+                <button type="button" role="tab" aria-selected="false" data-update-filter="feature" class="updates-filter-btn">仕様追加 (+0.1)</button>
+                <button type="button" role="tab" aria-selected="false" data-update-filter="event" class="updates-filter-btn">イベント (+0.1)</button>
+                <button type="button" role="tab" aria-selected="false" data-update-filter="bugfix" class="updates-filter-btn">バグ修正 (+0.01)</button>
+              </div>
+            </div>
+
+            <div id="updates-history-list" class="updates-history-list"></div>
+          </section>
         </div>
       </main>
 
@@ -4376,6 +4463,6 @@
       </div>
     </div>
 
-    <script type="module" src="./app.js"></script>
+    <script type="module" src="./app.js?v=1.61"></script>
   </body>
 </html>

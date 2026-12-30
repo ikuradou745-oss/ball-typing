@@ -84,9 +84,9 @@
     "weekId": "2026-12-26",
     "visitorId": "c998a707cfd3844b139c0097",
     "username": "ピカごり @ゆっけ",
-    "bestWave": 6,
+    "bestWave": 25,
     "boardScope": "public_endless",
-    "updatedAtMs": 1798274700001,
+    "updatedAtMs": 1798548667474,
     "existsInFirestore": true
   },
   "2026-12-19_c998a707cfd3844b139c0097": {
