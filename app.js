@@ -183,10 +183,11 @@ import {
   SHOWCASE_REELS,
   UPDATE_ENTRIES_RAW,
   buildUpdateLog,
+  computeBattleDemoFrame,
   filterUpdateLog,
   getCurrentAppVersion,
   getShowcaseReelById,
-} from './lib/updateLogHelpers.js';
+} from './lib/updateLogHelpers.js?v=1.62';
 import {
   TYPING_SHIELD_MAX,
   TYPING_WORDS,
@@ -15342,6 +15343,149 @@ function getActiveShowcaseReel() {
   return getShowcaseReelById(activeReelId);
 }
 
+function escapeDemoHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function buildDemoUnitMarkup(unit, side, idx) {
+  const spec = BALL_CATALOG[unit.id];
+  const svg = spec?.svg || '';
+  const maxHp = Math.max(1, Number(unit.maxHp || unit.hpBefore || 1));
+  const hp = Math.max(0, Number(unit.hpBefore ?? maxHp));
+  const pct = Math.max(0, Math.min(100, (hp / maxHp) * 100));
+  const roleClass = unit.role === 'front' ? 'is-front' : 'is-bench';
+  return `
+    <div class="demo-unit demo-unit-${side} ${roleClass}" data-demo-unit="${side}-${idx}">
+      <div class="demo-unit-sprite-wrap">
+        <span class="demo-stun-stars" aria-hidden="true">💫</span>
+        <span class="demo-absorb-shield" aria-hidden="true">🛡️</span>
+        <span class="demo-revive-ring" aria-hidden="true"></span>
+        <div class="demo-unit-sprite">${svg}</div>
+      </div>
+      <div class="demo-unit-hud">
+        <div class="demo-unit-name">${escapeDemoHtml(unit.label || spec?.name || '')}</div>
+        <div class="demo-hp-track">
+          <div class="demo-hp-fill demo-hp-fill-${side}" style="width: ${pct}%"></div>
+        </div>
+        <div class="demo-unit-meta tabular-nums">
+          <span class="demo-hp-text">${hp}/${maxHp}</span>
+          <span class="demo-atk-text">${escapeDemoHtml(unit.atkText || '')}</span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function buildBattleDemoMarkup(demo) {
+  const alliesHtml = (demo.allies || []).map((u, i) => buildDemoUnitMarkup(u, 'ally', i)).join('');
+  const enemiesHtml = (demo.enemies || []).map((u, i) => buildDemoUnitMarkup(u, 'enemy', i)).join('');
+  const word = String(demo.typingWord || 'attack');
+  const lettersHtml = word
+    .split('')
+    .map((ch, idx) => `<span class="demo-key-char" data-demo-char="${idx}">${escapeDemoHtml(ch)}</span>`)
+    .join('');
+
+  return `
+    <div class="demo-arena ${escapeDemoHtml(demo.arenaTheme || 'arena-meadow')}" data-demo-root="1">
+      <div class="demo-arena-sky" aria-hidden="true"></div>
+      <div class="demo-arena-horizon" aria-hidden="true"></div>
+      <div class="demo-arena-ground" aria-hidden="true"></div>
+
+      <div class="demo-arena-hud">
+        <span class="demo-arena-label">${escapeDemoHtml(demo.arenaLabel || '')}</span>
+        <span class="demo-turn-label tabular-nums">${escapeDemoHtml(demo.turnLabel || 'TURN 1')}</span>
+      </div>
+
+      <div class="demo-arena-lane">
+        <div class="demo-team demo-team-ally">
+          <div class="demo-buff-pop">${escapeDemoHtml(demo.allyBuffText || '')}</div>
+          ${alliesHtml}
+        </div>
+
+        <div class="demo-fx-center" aria-hidden="true">
+          <div class="demo-beam"></div>
+          <div class="demo-impact-pop">
+            <span class="demo-impact-main">${escapeDemoHtml(demo.impactCallout || '')}</span>
+            <span class="demo-impact-sub">${escapeDemoHtml(demo.impactSub || '')}</span>
+          </div>
+          <div class="demo-loot-pop">${escapeDemoHtml(demo.lootPopup || '')}</div>
+        </div>
+
+        <div class="demo-team demo-team-enemy">
+          ${enemiesHtml}
+        </div>
+      </div>
+
+      <div class="demo-cutscene-banner">${escapeDemoHtml(demo.cutsceneBanner || '')}</div>
+
+      <div class="demo-typing-dock">
+        <span class="demo-typing-hint">TYPE</span>
+        <span class="demo-typing-word">${lettersHtml}</span>
+        <span class="demo-typing-ok">OK!</span>
+      </div>
+    </div>
+  `;
+}
+
+function updateBattleDemoFrameDOM(scene, progressRatio) {
+  if (!scene || scene.kind !== 'battle_demo' || !scene.battleDemo || !updatesStageBodyEl) return;
+  const root = updatesStageBodyEl.querySelector('[data-demo-root="1"]');
+  if (!root) return;
+  const demo = scene.battleDemo;
+  const frame = computeBattleDemoFrame(demo, progressRatio);
+
+  root.dataset.phase = frame.phase;
+  root.classList.toggle('is-buff', frame.showBuff);
+  root.classList.toggle('is-cutscene', frame.showCutscene);
+  root.classList.toggle('is-impact', frame.showImpact);
+  root.classList.toggle('is-loot', frame.showLoot);
+  root.classList.toggle('is-typing-done', frame.typingDone);
+
+  const beamEl = root.querySelector('.demo-beam');
+  if (beamEl) {
+    beamEl.className = frame.showBeam ? `demo-beam is-active beam-${frame.beamStyle}` : 'demo-beam';
+  }
+
+  root.querySelectorAll('.demo-key-char').forEach((el, idx) => {
+    el.classList.toggle('is-typed', idx < frame.typedCount);
+    el.classList.toggle('is-next', idx === frame.typedCount && !frame.typingDone);
+  });
+
+  (demo.allies || []).forEach((u, idx) => {
+    const unitEl = root.querySelector(`[data-demo-unit="ally-${idx}"]`);
+    if (!unitEl) return;
+    const hp = frame.allyHpValues[idx] ?? u.hpBefore ?? u.maxHp;
+    const maxHp = Math.max(1, Number(u.maxHp || hp || 1));
+    const fill = unitEl.querySelector('.demo-hp-fill');
+    const txt = unitEl.querySelector('.demo-hp-text');
+    if (fill) fill.style.width = `${Math.max(0, Math.min(100, (hp / maxHp) * 100))}%`;
+    if (txt) txt.textContent = `${hp}/${maxHp}`;
+    unitEl.classList.toggle('is-lunge', frame.attackerLunge && u.role === 'front');
+    unitEl.classList.toggle('is-buffed', frame.showBuff);
+  });
+
+  (demo.enemies || []).forEach((u, idx) => {
+    const unitEl = root.querySelector(`[data-demo-unit="enemy-${idx}"]`);
+    if (!unitEl) return;
+    const hp = frame.enemyHpValues[idx] ?? u.hpBefore ?? u.maxHp;
+    const maxHp = Math.max(1, Number(u.maxHp || hp || 1));
+    const fill = unitEl.querySelector('.demo-hp-fill');
+    const txt = unitEl.querySelector('.demo-hp-text');
+    if (fill) fill.style.width = `${Math.max(0, Math.min(100, (hp / maxHp) * 100))}%`;
+    if (txt) txt.textContent = `${hp}/${maxHp}`;
+    const isFront = u.role === 'front';
+    unitEl.classList.toggle('is-flash', frame.enemyFlash && isFront);
+    unitEl.classList.toggle('is-defeated', Boolean(frame.enemyDefeated[idx]));
+    unitEl.classList.toggle('is-stunned', frame.showStunStars && isFront);
+    unitEl.classList.toggle('is-absorbing', frame.showAbsorbShield && isFront);
+    unitEl.classList.toggle('is-revived', frame.showReviveAura && isFront);
+  });
+}
+
 function updateShowcaseControlsUI() {
   const reel = getActiveShowcaseReel();
   if (!reel) return;
@@ -15372,6 +15516,9 @@ function updateShowcaseControlsUI() {
       dot.classList.toggle('is-active', idx === activeSceneIndex);
     });
   }
+  if (currentScene && currentScene.kind === 'battle_demo') {
+    updateBattleDemoFrameDOM(currentScene, progressRatio);
+  }
 }
 
 function renderActiveShowcaseScene() {
@@ -15379,13 +15526,16 @@ function renderActiveShowcaseScene() {
   if (!reel || !updatesStageBodyEl) return;
   const scene = reel.scenes[activeSceneIndex] || reel.scenes[0];
   if (!scene) return;
+  const isBattleDemo = scene.kind === 'battle_demo' && Boolean(scene.battleDemo);
 
   if (updatesStageScreenEl) {
     updatesStageScreenEl.classList.remove('theme-fanbot', 'theme-latest');
     updatesStageScreenEl.classList.add(reel.theme || 'theme-fanbot');
+    updatesStageScreenEl.classList.toggle('is-battle-demo', isBattleDemo);
   }
   if (updatesReelBadgeEl) {
-    updatesReelBadgeEl.textContent = reel.badge || 'SHOWCASE';
+    updatesReelBadgeEl.classList.toggle('is-rec', isBattleDemo);
+    updatesReelBadgeEl.textContent = isBattleDemo ? '● 実戦映像' : (reel.badge || 'SHOWCASE');
   }
 
   // Re-trigger scene fade-in animation cleanly
@@ -15393,41 +15543,52 @@ function renderActiveShowcaseScene() {
   void updatesStageBodyEl.offsetWidth;
   updatesStageBodyEl.style.animation = '';
 
-  const ballsHtml = (scene.ballIds || [])
-    .map((ballId, idx, arr) => {
-      const spec = BALL_CATALOG[ballId];
-      if (!spec?.svg) return '';
-      const isSilhouette = Boolean(scene.silhouetteLast && idx === arr.length - 1);
-      return `<div class="updates-stage-ball ${isSilhouette ? 'is-silhouette' : ''}">${spec.svg}</div>`;
-    })
-    .join('');
+  if (isBattleDemo) {
+    updatesStageBodyEl.innerHTML = buildBattleDemoMarkup(scene.battleDemo);
+    const progressRatio = Math.max(0, Math.min(1, activeSceneElapsedMs / Math.max(1, scene.durationMs)));
+    updateBattleDemoFrameDOM(scene, progressRatio);
+  } else {
+    const ballsHtml = (scene.ballIds || [])
+      .map((ballId, idx, arr) => {
+        const spec = BALL_CATALOG[ballId];
+        if (!spec?.svg) return '';
+        const isSilhouette = Boolean(scene.silhouetteLast && idx === arr.length - 1);
+        return `<div class="updates-stage-ball ${isSilhouette ? 'is-silhouette' : ''}">${spec.svg}</div>`;
+      })
+      .join('');
 
-  updatesStageBodyEl.innerHTML = `
-    <span class="updates-stage-kicker" style="color: ${scene.accent || '#fde047'}">${scene.kicker || ''}</span>
-    <div class="updates-stage-balls">${ballsHtml}</div>
-    <h3 class="updates-stage-headline">${scene.headline || ''}</h3>
-    <p class="updates-stage-subline">${scene.subline || ''}</p>
-  `;
+    updatesStageBodyEl.innerHTML = `
+      <span class="updates-stage-kicker" style="color: ${scene.accent || '#fde047'}">${escapeDemoHtml(scene.kicker || '')}</span>
+      <div class="updates-stage-balls">${ballsHtml}</div>
+      <h3 class="updates-stage-headline">${escapeDemoHtml(scene.headline || '')}</h3>
+      <p class="updates-stage-subline">${escapeDemoHtml(scene.subline || '')}</p>
+    `;
+  }
 
   if (updatesCaptionTextEl) {
     updatesCaptionTextEl.textContent = scene.caption || '';
   }
 
   if (updatesSceneDotsEl) {
-    updatesSceneDotsEl.innerHTML = '';
-    reel.scenes.forEach((sc, idx) => {
-      const dot = document.createElement('button');
-      dot.type = 'button';
-      dot.className = `updates-scene-dot ${idx === activeSceneIndex ? 'is-active' : ''}`.trim();
-      dot.setAttribute('aria-label', `シーン ${idx + 1}: ${sc.headline}`);
-      dot.addEventListener('click', () => {
-        playClickSound(profile.volume);
-        activeSceneIndex = idx;
-        activeSceneElapsedMs = 0;
-        renderActiveShowcaseScene();
+    const dotsKey = `${reel.id}:${reel.scenes.length}`;
+    if (updatesSceneDotsEl.dataset.reelKey !== dotsKey) {
+      updatesSceneDotsEl.dataset.reelKey = dotsKey;
+      updatesSceneDotsEl.innerHTML = '';
+      reel.scenes.forEach((sc, idx) => {
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        const dotClass = sc.kind === 'battle_demo' ? 'is-demo-dot' : '';
+        dot.className = `updates-scene-dot ${dotClass} ${idx === activeSceneIndex ? 'is-active' : ''}`.trim();
+        dot.setAttribute('aria-label', `シーン ${idx + 1}: ${sc.headline}`);
+        dot.addEventListener('click', () => {
+          playClickSound(profile.volume);
+          activeSceneIndex = idx;
+          activeSceneElapsedMs = 0;
+          renderActiveShowcaseScene();
+        });
+        updatesSceneDotsEl.appendChild(dot);
       });
-      updatesSceneDotsEl.appendChild(dot);
-    });
+    }
   }
 
   updateShowcaseControlsUI();

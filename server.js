@@ -3349,9 +3349,22 @@ app.get('/api/admin/commands/pending', (req, res) => {
   res.json({ ok: true, commands: matched.slice(0, 100) });
 });
 
-app.use(express.static(__dirname));
+const setNoCacheAssetHeaders = (res, filePath) => {
+  if (!filePath || /\.(html|js|mjs|css)$/i.test(filePath)) {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+  }
+};
+
+app.use(express.static(__dirname, {
+  etag: false,
+  lastModified: false,
+  setHeaders: setNoCacheAssetHeaders,
+}));
 
 app.use((_req, res) => {
+  setNoCacheAssetHeaders(res, 'index.html');
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
