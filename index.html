@@ -24,7 +24,7 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=M+PLUS+Rounded+1c:wght@500;700;800;900&family=Outfit:wght@700;800;900&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=1.62" />
+    <link rel="stylesheet" href="./styles.css?v=1.71" />
     <script type="module" src="./lib/consoleGuard.js"></script>
   </head>
   <body>
@@ -353,10 +353,17 @@
           </button>
         </nav>
 
-        <!-- Lobby Bottom Announcement -->
-        <div class="home-newyear-banner" role="note" aria-label="イベント告知">
-          <span class="home-newyear-icon" aria-hidden="true">🎍</span>
-          <span class="home-newyear-text">1月1日から正月イベントの制作スタート！</span>
+        <!-- Lobby Bottom: New Year Event CTA -->
+        <div class="home-newyear-cta-wrap">
+          <button
+            id="open-newyear-event-btn"
+            type="button"
+            class="arcade-btn menu-btn-newyear"
+            aria-label="正月イベントを開く"
+          >
+            <span class="menu-btn-newyear-icon" aria-hidden="true">🎍</span>
+            <span class="arcade-outline-white">正月イベント</span>
+          </button>
         </div>
 
         <!-- Christmas Event Button (Event Ended) -->
@@ -434,6 +441,29 @@
           </button>
           <button id="xmas-final-sale-btn" type="button" class="arcade-btn menu-btn menu-btn-xmas-final-sale">
             <span class="arcade-outline-white">🎉 最終セール</span>
+          </button>
+        </nav>
+      </main>
+
+      <!-- New Year Event Hub Screen -->
+      <main id="newyear-event-screen" class="newyear-event-stage hidden" aria-label="正月イベント画面">
+        <div class="title-wrap">
+          <h1 class="newyear-hub-title arcade-outline-white">🎍 正月イベント</h1>
+          <p class="newyear-hub-subtitle">各コンテンツはただいま準備中です</p>
+        </div>
+
+        <nav class="menu-stack newyear-menu-stack" aria-label="正月イベントメニュー">
+          <button id="newyear-play-btn" type="button" class="arcade-btn menu-btn menu-btn-newyear-play" data-newyear-section="play">
+            <span class="newyear-btn-label arcade-outline-white">プレイ</span>
+            <span class="newyear-btn-status">準備中</span>
+          </button>
+          <button id="newyear-shop-btn" type="button" class="arcade-btn menu-btn menu-btn-newyear-shop" data-newyear-section="shop">
+            <span class="newyear-btn-label arcade-outline-white">ショップ</span>
+            <span class="newyear-btn-status">準備中</span>
+          </button>
+          <button id="newyear-task-btn" type="button" class="arcade-btn menu-btn menu-btn-newyear-task" data-newyear-section="task">
+            <span class="newyear-btn-label arcade-outline-white">タスク</span>
+            <span class="newyear-btn-status">準備中</span>
           </button>
         </nav>
       </main>
@@ -3290,6 +3320,41 @@
       </div>
     </div>
 
+    <!-- New Year Event Coming-Soon Modal -->
+    <div
+      id="newyear-prep-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="newyear-prep-title"
+    >
+      <div class="arcade-card notice-dialog newyear-prep-dialog">
+        <div class="modal-header modal-header-between">
+          <h2 id="newyear-prep-title" class="modal-title arcade-outline-white">🎍 正月イベント</h2>
+          <button
+            id="newyear-prep-x-btn"
+            type="button"
+            class="arcade-btn-sm btn-close-x"
+            aria-label="閉じる"
+          >
+            <svg viewBox="0 0 24 24" class="icon-svg" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="notice-body">
+          <p id="newyear-prep-lead" class="notice-highlight newyear-prep-lead">ただいま準備中です！</p>
+          <p id="newyear-prep-desc" class="newyear-prep-desc">公開まで楽しみにお待ちください。</p>
+        </div>
+        <div class="modal-footer modal-footer-center">
+          <button id="newyear-prep-close-btn" type="button" class="arcade-btn btn-gold btn-close-notice">
+            閉じる
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- Top-Left Real-Time Party Invite Notifications -->
     <div
       id="party-invite-toast-stack"
@@ -4463,6 +4528,6 @@
       </div>
     </div>
 
-    <script type="module" src="./app.js?v=1.62"></script>
+    <script type="module" src="./app.js?v=1.71"></script>
   </body>
 </html>

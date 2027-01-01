@@ -187,7 +187,7 @@ import {
   filterUpdateLog,
   getCurrentAppVersion,
   getShowcaseReelById,
-} from './lib/updateLogHelpers.js?v=1.62';
+} from './lib/updateLogHelpers.js?v=1.71';
 import {
   TYPING_SHIELD_MAX,
   TYPING_WORDS,
@@ -1627,6 +1627,18 @@ const xmasFinalSaleBtn = document.getElementById('xmas-final-sale-btn');
 const xmasComingSoonModal = document.getElementById('xmas-coming-soon-modal');
 const xmasComingSoonXBtn = document.getElementById('xmas-coming-soon-x-btn');
 const xmasComingSoonCloseBtn = document.getElementById('xmas-coming-soon-close-btn');
+
+const openNewYearEventBtn = document.getElementById('open-newyear-event-btn');
+const newYearEventScreenEl = document.getElementById('newyear-event-screen');
+const newYearPlayBtn = document.getElementById('newyear-play-btn');
+const newYearShopBtn = document.getElementById('newyear-shop-btn');
+const newYearTaskBtn = document.getElementById('newyear-task-btn');
+const newYearPrepModal = document.getElementById('newyear-prep-modal');
+const newYearPrepTitleEl = document.getElementById('newyear-prep-title');
+const newYearPrepLeadEl = document.getElementById('newyear-prep-lead');
+const newYearPrepDescEl = document.getElementById('newyear-prep-desc');
+const newYearPrepXBtn = document.getElementById('newyear-prep-x-btn');
+const newYearPrepCloseBtn = document.getElementById('newyear-prep-close-btn');
 
 const christmasFinalSaleScreenEl = document.getElementById('christmas-final-sale-screen');
 const finalSalePresentBalanceEl = document.getElementById('final-sale-present-balance');
@@ -10378,7 +10390,8 @@ function handleTypingChar(rawChar) {
     (marketBuyConfirmModal && !marketBuyConfirmModal.classList.contains('hidden')) ||
     (storyPlayerModal && !storyPlayerModal.classList.contains('hidden')) ||
     (storyPrepModal && !storyPrepModal.classList.contains('hidden')) ||
-    (storyArchiveModal && !storyArchiveModal.classList.contains('hidden'))
+    (storyArchiveModal && !storyArchiveModal.classList.contains('hidden')) ||
+    (newYearPrepModal && !newYearPrepModal.classList.contains('hidden'))
   ) {
     return;
   }
@@ -10800,6 +10813,7 @@ function applyScreenVisibility() {
   const isEquip = currentScreen === 'equip';
   const isBattle = currentScreen === 'battle';
   const isChristmasEvent = currentScreen === 'christmas_event';
+  const isNewYearEvent = currentScreen === 'newyear_event';
   const isAdventCalendar = currentScreen === 'advent_calendar';
   const isChristmasShop = currentScreen === 'christmas_shop';
   const isFinalSale = currentScreen === 'final_sale';
@@ -10826,6 +10840,7 @@ function applyScreenVisibility() {
   if (craftScreenEl) craftScreenEl.classList.toggle('hidden', !isCraft);
   if (equipScreenEl) equipScreenEl.classList.toggle('hidden', !isEquip);
   if (christmasEventScreenEl) christmasEventScreenEl.classList.toggle('hidden', !isChristmasEvent);
+  if (newYearEventScreenEl) newYearEventScreenEl.classList.toggle('hidden', !isNewYearEvent);
   if (adventCalendarScreenEl) adventCalendarScreenEl.classList.toggle('hidden', !isAdventCalendar);
   if (christmasShopScreenEl) christmasShopScreenEl.classList.toggle('hidden', !isChristmasShop);
   if (christmasFinalSaleScreenEl) christmasFinalSaleScreenEl.classList.toggle('hidden', !isFinalSale);
@@ -12983,6 +12998,9 @@ function setScreen(screen) {
     closeStoryPrepModal({ playSound: false });
     closeStoryArchiveModal({ playSound: false });
   }
+  if (currentScreen !== 'newyear_event') {
+    closeNewYearPrepModal({ playSound: false });
+  }
   if (!isBattle && !isParty && currentPartyRoom) {
     leaveCurrentPartyRoomIfJoined();
   }
@@ -13394,6 +13412,71 @@ if (openChristmasEventBtn) {
   openChristmasEventBtn.addEventListener('click', () => {
     playOpenSound(profile.volume);
     setScreen('christmas_event');
+  });
+}
+
+const NEW_YEAR_PREP_COPY = {
+  play: {
+    title: '🎍 正月イベント・プレイ',
+    lead: '「プレイ」はただいま準備中です！',
+    desc: '特別なバトルや報酬を用意しています。公開まで楽しみにお待ちください。',
+  },
+  shop: {
+    title: '🎍 正月イベント・ショップ',
+    lead: '「ショップ」はただいま準備中です！',
+    desc: '正月限定のボールやアイテムを準備しています。公開まで楽しみにお待ちください。',
+  },
+  task: {
+    title: '🎍 正月イベント・タスク',
+    lead: '「タスク」はただいま準備中です！',
+    desc: '毎日挑戦できるタスクや記念ミッションを準備しています。公開まで楽しみにお待ちください。',
+  },
+};
+
+function openNewYearPrepModal(sectionKey) {
+  if (!newYearPrepModal) return;
+  const copy = NEW_YEAR_PREP_COPY[sectionKey] || {
+    title: '🎍 正月イベント',
+    lead: 'ただいま準備中です！',
+    desc: '公開まで楽しみにお待ちください。',
+  };
+  if (newYearPrepTitleEl) newYearPrepTitleEl.textContent = copy.title;
+  if (newYearPrepLeadEl) newYearPrepLeadEl.textContent = copy.lead;
+  if (newYearPrepDescEl) newYearPrepDescEl.textContent = copy.desc;
+  playOpenSound(profile.volume);
+  newYearPrepModal.classList.remove('hidden');
+}
+
+function closeNewYearPrepModal({ playSound = true } = {}) {
+  if (!newYearPrepModal || newYearPrepModal.classList.contains('hidden')) return;
+  if (playSound) playClickSound(profile.volume);
+  newYearPrepModal.classList.add('hidden');
+}
+
+if (openNewYearEventBtn) {
+  openNewYearEventBtn.addEventListener('click', () => {
+    playOpenSound(profile.volume);
+    setScreen('newyear_event');
+  });
+}
+if (newYearPlayBtn) {
+  newYearPlayBtn.addEventListener('click', () => openNewYearPrepModal('play'));
+}
+if (newYearShopBtn) {
+  newYearShopBtn.addEventListener('click', () => openNewYearPrepModal('shop'));
+}
+if (newYearTaskBtn) {
+  newYearTaskBtn.addEventListener('click', () => openNewYearPrepModal('task'));
+}
+if (newYearPrepXBtn) {
+  newYearPrepXBtn.addEventListener('click', () => closeNewYearPrepModal());
+}
+if (newYearPrepCloseBtn) {
+  newYearPrepCloseBtn.addEventListener('click', () => closeNewYearPrepModal());
+}
+if (newYearPrepModal) {
+  newYearPrepModal.addEventListener('click', (e) => {
+    if (e.target === newYearPrepModal) closeNewYearPrepModal();
   });
 }
 if (xmasPlayBtn) {
@@ -14205,6 +14288,10 @@ window.addEventListener('keydown', (e) => {
     }
     if (storyArchiveModal && !storyArchiveModal.classList.contains('hidden')) {
       closeStoryArchiveModal();
+      return;
+    }
+    if (newYearPrepModal && !newYearPrepModal.classList.contains('hidden')) {
+      closeNewYearPrepModal();
       return;
     }
     if (xmasComingSoonModal && !xmasComingSoonModal.classList.contains('hidden')) {
