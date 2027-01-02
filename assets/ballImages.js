@@ -2048,6 +2048,108 @@ export const BALL_CATALOG = {
       'エリートスポンジボールと同じ能力を持つ。死亡時、1度だけ最大HPの50%で復活し攻撃力を1.5倍にする。さらに6ターンに一度ダメージを吸収し、吸収分の25%自分のHPを回復する（最大15まで）。',
     svg: createLilEliteSpongeBallSvg(),
   },
+  mochi_ball: {
+    id: 'mochi_ball',
+    name: 'お餅ボール',
+    rarity: 'uncommon',
+    level: 1,
+    hp: 15,
+    atk: 1.3,
+    attributes: ['正月限定', '4T毎 もち包み(1Tスタン)'],
+    piercing: false,
+    isPhysical: true,
+    excludeFromVs: true,
+    isCrateBall: true,
+    isEventBall: true,
+    abilityTitle: '特殊能力（アンコモン・正月）',
+    ability: '4ターンに一度お餅ボールをグーンと伸ばして相手のボールを包み、1ターン動けなくします。（お餅ボールは通常通り攻撃します。）',
+    svg: createMochiBallSvg(),
+  },
+  kakizome_ball: {
+    id: 'kakizome_ball',
+    name: '書き初めボール',
+    rarity: 'rare',
+    level: 1,
+    hp: 18,
+    atk: 1.7,
+    attributes: ['正月限定', '4T毎 視界妨害(3Tに1回ミス)'],
+    piercing: false,
+    isPhysical: true,
+    excludeFromVs: true,
+    isCrateBall: true,
+    isEventBall: true,
+    abilityTitle: '特殊能力（レア・正月）',
+    ability: '4ターンに一度相手のボールに書き初めをして視界を悪くし、相手は3ターンに1度攻撃を外すようになります。（書き初めボールがやられると効果が消えます。）',
+    svg: createKakizomeBallSvg(),
+  },
+  shrine_ball: {
+    id: 'shrine_ball',
+    name: '神社ボール',
+    rarity: 'super_rare',
+    level: 1,
+    hp: 25,
+    atk: 2,
+    attributes: ['正月限定', '3T毎 味方全員シールド(最大20)'],
+    piercing: false,
+    isPhysical: true,
+    excludeFromVs: true,
+    isCrateBall: true,
+    isEventBall: true,
+    abilityTitle: '特殊能力（スーパーレア・正月）',
+    ability: '3ターンに一度味方のボールを神社に潜らせ、味方全員にシールドを付与します（計算式: 攻撃力×1.5、重ねがけ可能で最大20まで）。',
+    svg: createShrineBallSvg(),
+  },
+  otoshidama_ball: {
+    id: 'otoshidama_ball',
+    name: 'お年玉ボール',
+    rarity: 'legend',
+    level: 1,
+    hp: 50,
+    atk: 0,
+    attributes: ['正月限定', '攻撃毎 コイン報酬+0.1倍(最大3倍)'],
+    piercing: false,
+    isPhysical: true,
+    excludeFromVs: true,
+    isCrateBall: true,
+    isEventBall: true,
+    abilityTitle: '特殊能力（レジェンド・正月）',
+    ability: '攻撃力は0ですが、攻撃するごとにお金の報酬倍率が+0.1倍ずつ溜まっていきます（1.1→1.2…重ねがけ可能で最大3倍まで）。',
+    svg: createOtoshidamaBallSvg(),
+  },
+  osechi_ball: {
+    id: 'osechi_ball',
+    name: 'おせちボール',
+    rarity: 'mythic',
+    level: 1,
+    hp: 60,
+    atk: 4,
+    attributes: ['正月限定', '三段重(20×3)', '攻撃/防御/能力切替'],
+    piercing: false,
+    isPhysical: true,
+    excludeFromVs: true,
+    isCrateBall: true,
+    isEventBall: true,
+    abilityTitle: '特殊能力（ミシック・三段重）',
+    ability: 'HPは20×3の三段構え！上段（攻4）：4T毎に具材で2倍攻撃（自傷最大HP15%）。中段（攻3）：4T毎に最大HP25%シールド（上限最大HPの2倍）。下段（攻3.5）：HP半分以下で1度だけ「和」の2.5倍撃＋25%回復、さらに7T毎に15%回復。',
+    svg: createOsechiBallSvg(),
+  },
+  hatsuhinode_ball: {
+    id: 'hatsuhinode_ball',
+    name: '初日の出ボール',
+    rarity: 'unique',
+    level: 1,
+    hp: 65,
+    atk: 4,
+    attributes: ['正月限定', '5T毎 全体初日の出', '通常炎上', '死亡時バフ'],
+    piercing: false,
+    isPhysical: true,
+    excludeFromVs: true,
+    isCrateBall: true,
+    isEventBall: true,
+    abilityTitle: '特殊能力（ユニーク・正月）',
+    ability: '5ターンに一度「初日の出」アニメで敵全体を攻撃（1体目150% / 2体目80% / 3体目50% / 4体目以降25%）。通常攻撃は敵を燃やします。死亡時、味方全員に初日の出バフ（最大HP1.25倍＋10T毎に最大HP10%回復）を付与します。',
+    svg: createHatsuhinodeBallSvg(),
+  },
 };
 
 export const ELF_MINION_SPEC = Object.freeze({
@@ -2201,6 +2303,18 @@ const CRATE_SVGS = Object.freeze({
       <rect x="20" y="28" width="24" height="16" rx="4" fill="#09090B" stroke="#F472B6" stroke-width="2" />
       <circle cx="27" cy="36" r="2.8" fill="#22D3EE" />
       <circle cx="37" cy="36" r="2.8" fill="#F472B6" />
+    </svg>
+  `.trim(),
+  newyear_crate: `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <rect x="8" y="20" width="48" height="36" rx="5" fill="#B91C1C" stroke="#000000" stroke-width="3.2" />
+      <rect x="8" y="20" width="24" height="36" rx="4" fill="#DC2626" opacity="0.55" />
+      <rect x="6" y="13" width="52" height="10" rx="4" fill="#991B1B" stroke="#000000" stroke-width="3" />
+      <rect x="27" y="13" width="10" height="43" fill="#FACC15" stroke="#000000" stroke-width="2" />
+      <rect x="8" y="34" width="48" height="9" fill="#FACC15" stroke="#000000" stroke-width="2" />
+      <path d="M22 13 C15 4 27 4 32 13 C37 4 49 4 42 13 Z" fill="#FDE047" stroke="#000000" stroke-width="2.2" stroke-linejoin="round" />
+      <circle cx="32" cy="38.5" r="7" fill="#FEF9C3" stroke="#991B1B" stroke-width="2.2" />
+      <circle cx="32" cy="38.5" r="3" fill="#DC2626" />
     </svg>
   `.trim(),
 });
@@ -2495,6 +2609,114 @@ function createLilEliteSpongeBallSvg() {
       <circle cx="39.2" cy="33.2" r="1.4" fill="#F97316" />
       <path d="M27 42 Q32 46 37 42" fill="none" stroke="#7C2D12" stroke-width="2.6" stroke-linecap="round" />
       <ellipse cx="22" cy="23" rx="5.2" ry="2.4" transform="rotate(-24 22 23)" fill="#FFFFFF" opacity="0.86" />
+    </svg>
+  `.trim();
+}
+
+function createMochiBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <ellipse cx="32" cy="46" rx="22" ry="7" fill="#DC2626" stroke="#000000" stroke-width="3" />
+      <rect x="13" y="42" width="38" height="14" rx="4" fill="#B91C1C" stroke="#000000" stroke-width="3" />
+      <path d="M12 40 C12 20 52 20 52 40 C52 46 12 46 12 40 Z" fill="#FFFDF7" stroke="#000000" stroke-width="3.6" />
+      <ellipse cx="32" cy="25" rx="12" ry="8" fill="#FFFFFF" stroke="#000000" stroke-width="3" />
+      <circle cx="32" cy="14" r="6" fill="#F97316" stroke="#000000" stroke-width="2.6" />
+      <path d="M32 8 Q35 4 38 7" fill="none" stroke="#16A34A" stroke-width="2.8" stroke-linecap="round" />
+      <circle cx="25" cy="36" r="2.6" fill="#18181B" />
+      <circle cx="39" cy="36" r="2.6" fill="#18181B" />
+      <path d="M29 40 Q32 43 35 40" fill="none" stroke="#991B1B" stroke-width="2" stroke-linecap="round" />
+    </svg>
+  `.trim();
+}
+
+function createKakizomeBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <rect x="10" y="9" width="38" height="46" rx="4" fill="#FEFCE8" stroke="#000000" stroke-width="3.5" />
+      <rect x="8" y="6" width="42" height="5" rx="2" fill="#92400E" stroke="#000000" stroke-width="2" />
+      <rect x="8" y="53" width="42" height="5" rx="2" fill="#92400E" stroke="#000000" stroke-width="2" />
+      <circle cx="29" cy="32" r="16" fill="#FFFFFF" stroke="#000000" stroke-width="3.2" />
+      <path d="M21 24 Q29 21 37 25 M29 19 L29 42 M20 34 Q29 31 38 35" fill="none" stroke="#09090B" stroke-width="2.8" stroke-linecap="round" />
+      <rect x="44" y="16" width="6" height="32" rx="3" fill="#B45309" stroke="#000000" stroke-width="2.2" transform="rotate(14 47 32)" />
+      <path d="M40 46 L46 47 L41 55 Z" fill="#0F172A" stroke="#000000" stroke-width="1.6" />
+      <circle cx="23" cy="29" r="2.2" fill="#09090B" />
+      <circle cx="35" cy="29" r="2.2" fill="#09090B" />
+    </svg>
+  `.trim();
+}
+
+function createShrineBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <rect x="14" y="20" width="7" height="36" rx="2" fill="#B91C1C" stroke="#000000" stroke-width="2.6" />
+      <rect x="43" y="20" width="7" height="36" rx="2" fill="#B91C1C" stroke="#000000" stroke-width="2.6" />
+      <path d="M6 12 Q32 18 58 12 L56 19 Q32 24 8 19 Z" fill="#DC2626" stroke="#000000" stroke-width="2.8" stroke-linejoin="round" />
+      <rect x="10" y="25" width="44" height="6" rx="2" fill="#EF4444" stroke="#000000" stroke-width="2.4" />
+      <rect x="29" y="17" width="6" height="11" fill="#18181B" stroke="#FACC15" stroke-width="1.6" />
+      <circle cx="32" cy="40" r="16" fill="#FEE2E2" stroke="#000000" stroke-width="3.4" />
+      <circle cx="32" cy="40" r="11" fill="none" stroke="#DC2626" stroke-width="2.2" opacity="0.6" />
+      <circle cx="26" cy="39" r="2.4" fill="#18181B" />
+      <circle cx="38" cy="39" r="2.4" fill="#18181B" />
+      <path d="M28 45 Q32 48 36 45" fill="none" stroke="#991B1B" stroke-width="2.2" stroke-linecap="round" />
+    </svg>
+  `.trim();
+}
+
+function createOtoshidamaBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <rect x="11" y="7" width="42" height="50" rx="6" fill="#DC2626" stroke="#000000" stroke-width="3.5" />
+      <rect x="11" y="7" width="42" height="14" rx="5" fill="#991B1B" stroke="#000000" stroke-width="2.8" />
+      <line x1="11" y1="30" x2="53" y2="30" stroke="#FACC15" stroke-width="4" />
+      <line x1="32" y1="21" x2="32" y2="57" stroke="#FACC15" stroke-width="4" />
+      <circle cx="32" cy="30" r="13" fill="#FACC15" stroke="#000000" stroke-width="3.2" />
+      <circle cx="32" cy="30" r="8.5" fill="#FEF08A" stroke="#B45309" stroke-width="1.6" />
+      <text x="32" y="35" text-anchor="middle" fill="#991B1B" font-size="13" font-weight="900">福</text>
+      <circle cx="24" cy="48" r="2.5" fill="#FEF08A" />
+      <circle cx="40" cy="48" r="2.5" fill="#FEF08A" />
+    </svg>
+  `.trim();
+}
+
+function createOsechiBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <rect x="8" y="40" width="48" height="15" rx="4" fill="#18181B" stroke="#000000" stroke-width="3.2" />
+      <rect x="12" y="43" width="40" height="9" rx="2" fill="#991B1B" />
+      <rect x="8" y="25" width="48" height="15" rx="4" fill="#18181B" stroke="#000000" stroke-width="3.2" />
+      <rect x="12" y="28" width="40" height="9" rx="2" fill="#B45309" />
+      <rect x="8" y="10" width="48" height="15" rx="4" fill="#18181B" stroke="#000000" stroke-width="3.2" />
+      <rect x="12" y="13" width="12" height="9" rx="2" fill="#EF4444" />
+      <rect x="26" y="13" width="12" height="9" rx="2" fill="#FACC15" />
+      <rect x="40" y="13" width="12" height="9" rx="2" fill="#22C55E" />
+      <circle cx="22" cy="32.5" r="3" fill="#FEF08A" />
+      <circle cx="32" cy="32.5" r="3" fill="#F43F5E" />
+      <circle cx="42" cy="32.5" r="3" fill="#FEF08A" />
+      <text x="32" y="51" text-anchor="middle" fill="#FEF08A" font-size="9.5" font-weight="900">和</text>
+      <rect x="10" y="10" width="44" height="45" rx="4" fill="none" stroke="#FACC15" stroke-width="1.6" opacity="0.65" />
+    </svg>
+  `.trim();
+}
+
+function createHatsuhinodeBallSvg() {
+  return `
+    <svg viewBox="0 0 64 64" class="ball-vector-svg" aria-hidden="true">
+      <circle cx="32" cy="32" r="27" fill="#DC2626" stroke="#000000" stroke-width="3.8" />
+      <circle cx="32" cy="30" r="22" fill="#F97316" opacity="0.92" />
+      <circle cx="32" cy="29" r="16.5" fill="#FACC15" opacity="0.85" />
+      <g stroke="#FEF08A" stroke-width="2.4" stroke-linecap="round" opacity="0.9">
+        <line x1="32" y1="6" x2="32" y2="12" />
+        <line x1="15" y1="12" x2="19" y2="17" />
+        <line x1="49" y1="12" x2="45" y2="17" />
+        <line x1="8" y1="27" x2="14" y2="29" />
+        <line x1="56" y1="27" x2="50" y2="29" />
+      </g>
+      <circle cx="32" cy="30" r="12" fill="#FEF08A" stroke="#DC2626" stroke-width="2.2" />
+      <polygon points="8,49 25,28 39,28 56,49" fill="#1E293B" stroke="#000000" stroke-width="2.6" stroke-linejoin="round" />
+      <polygon points="22,31 25,28 39,28 42,31 36,34 32,31 28,34" fill="#F8FAFC" />
+      <path d="M12 49 Q32 45 52 49 L47 55 Q32 59 17 55 Z" fill="#0F172A" opacity="0.82" />
+      <circle cx="27" cy="29" r="2" fill="#991B1B" />
+      <circle cx="37" cy="29" r="2" fill="#991B1B" />
     </svg>
   `.trim();
 }

@@ -17471,4 +17471,374 @@ body:has(#boost-timer-widget:not(.hidden)) .ramo-admin-effect-fab {
   }
 }
 
+.newyear-btn-status-open {
+  color: #fef08a;
+  font-weight: 900;
+}
+
+/* New Year Shop Screen */
+.newyear-shop-board {
+  background: linear-gradient(180deg, #fffdf7 0%, #fff1f2 100%);
+  border: 4px solid #000000;
+  box-shadow: 0 8px 0 #000000;
+}
+
+.newyear-shop-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.newyear-shop-subtitle {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.newyear-pochibukuro-pill {
+  background: linear-gradient(135deg, #fee2e2 0%, #fef08a 100%);
+  border: 3px solid #000000;
+  color: #991b1b;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.newyear-shop-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 18px;
+}
+
+.newyear-crate-card {
+  background: linear-gradient(180deg, #ffffff 0%, #fef2f2 100%);
+  border: 4px solid #000000;
+  border-radius: 18px;
+  box-shadow: 0 6px 0 #000000;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.newyear-crate-hero {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.newyear-crate-icon-wrap {
+  width: 84px;
+  height: 84px;
+  flex-shrink: 0;
+  border-radius: 16px;
+  border: 3px solid #000000;
+  background: linear-gradient(135deg, #fef08a 0%, #fca5a5 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  box-shadow: 0 4px 0 #000000;
+}
+
+.newyear-crate-icon-wrap svg {
+  width: 100%;
+  height: 100%;
+}
+
+.newyear-crate-info {
+  flex: 1;
+  min-width: 220px;
+}
+
+.newyear-crate-title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.newyear-crate-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 900;
+  color: #991b1b;
+}
+
+.newyear-crate-owned {
+  font-size: 14px;
+  font-weight: 900;
+  color: #1e293b;
+}
+
+.newyear-crate-desc {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #334155;
+  line-height: 1.55;
+}
+
+.newyear-crate-buy-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.newyear-buy-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 58px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 3px solid #000000;
+  font-weight: 900;
+  color: #ffffff;
+  box-shadow: 0 4px 0 #000000;
+  cursor: pointer;
+  transition: transform 0.12s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.newyear-buy-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 #000000;
+}
+
+.newyear-buy-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #000000;
+}
+
+.newyear-buy-btn-1 {
+  background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
+}
+
+.newyear-buy-btn-10 {
+  background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
+}
+
+.newyear-buy-btn-100 {
+  background: linear-gradient(180deg, #7c3aed 0%, #5b21b6 100%);
+}
+
+.newyear-buy-btn-qty {
+  font-size: 16px;
+  white-space: nowrap;
+}
+
+.newyear-buy-btn-cost {
+  font-size: 12.5px;
+  color: #fef08a;
+  white-space: nowrap;
+}
+
+.newyear-crate-open-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.newyear-rates-section {
+  border-top: 2px dashed rgba(153, 27, 27, 0.25);
+  padding-top: 14px;
+}
+
+.newyear-rates-heading {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 900;
+  color: #991b1b;
+}
+
+.newyear-rates-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.newyear-rate-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 2.5px solid #000000;
+  box-shadow: 0 3px 0 #000000;
+  min-width: 0;
+}
+
+.newyear-rate-icon {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+}
+
+.newyear-rate-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.newyear-rate-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.newyear-rate-name {
+  font-size: 13px;
+  font-weight: 900;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.newyear-rate-sub {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: rgba(15, 23, 42, 0.85);
+}
+
+.newyear-rate-item.is-dark-rarity .newyear-rate-name,
+.newyear-rate-item.is-dark-rarity .newyear-rate-sub {
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+
+/* Hatsuhinode Sunrise Cutscene Overlay */
+.hatsuhinode-cutscene {
+  position: absolute;
+  inset: 0;
+  z-index: 65;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.66);
+  backdrop-filter: blur(2px);
+  padding: 16px;
+}
+
+.hatsuhinode-stage {
+  width: min(92vw, 440px);
+  background: linear-gradient(180deg, #450a0a 0%, #7f1d1d 100%);
+  border: 4px solid #fde047;
+  border-radius: 18px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  padding: 12px;
+  color: #fef9c3;
+}
+
+.hatsuhinode-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  gap: 8px;
+}
+
+.hatsuhinode-tag {
+  font-size: 12px;
+  font-weight: 900;
+  color: #fef08a;
+  letter-spacing: 0.08em;
+}
+
+.hatsuhinode-actor {
+  font-size: 13px;
+  font-weight: 900;
+  color: #ffffff;
+}
+
+.hatsuhinode-svg {
+  width: 100%;
+  display: block;
+  border-radius: 10px;
+  border: 2px solid #000000;
+}
+
+.hatsuhinode-caption {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 900;
+  color: #fef08a;
+}
+
+.hatsuhinode-cutscene.is-playing .hatsuhinode-sun {
+  animation: hatsuhinodeSunRise 1.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.hatsuhinode-cutscene.is-playing .hatsuhinode-rays {
+  transform-box: view-box;
+  transform-origin: 210px 120px;
+  animation: hatsuhinodeRaysSpin 1.6s linear infinite;
+}
+
+.hatsuhinode-cutscene.is-playing .hatsuhinode-stage {
+  animation: hatsuhinodeStageIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes hatsuhinodeSunRise {
+  0% { transform: translateY(44px) scale(0.82); opacity: 0.7; }
+  65% { transform: translateY(-20px) scale(1.06); opacity: 1; }
+  100% { transform: translateY(-24px) scale(1.0); opacity: 1; }
+}
+
+@keyframes hatsuhinodeRaysSpin {
+  from { transform: translate(210px, 120px) rotate(0deg); }
+  to { transform: translate(210px, 120px) rotate(24deg); }
+}
+
+@keyframes hatsuhinodeStageIn {
+  from { transform: scale(0.92); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.battle-chip-ny {
+  background: linear-gradient(135deg, #b91c1c, #f59e0b);
+  color: #fef9c3;
+}
+
+.battle-chip-kakizome {
+  background: #1e293b;
+  color: #f8fafc;
+}
+
+@media (max-width: 760px) {
+  .newyear-rates-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .newyear-crate-buy-row {
+    grid-template-columns: 1fr;
+  }
+
+  .newyear-rates-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .newyear-crate-card {
+    padding: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hatsuhinode-cutscene.is-playing .hatsuhinode-sun,
+  .hatsuhinode-cutscene.is-playing .hatsuhinode-rays,
+  .hatsuhinode-cutscene.is-playing .hatsuhinode-stage {
+    animation: none !important;
+  }
+}
+
 

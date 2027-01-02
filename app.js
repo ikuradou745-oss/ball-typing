@@ -169,6 +169,10 @@ import {
   XMAS_HARD_ENEMIES,
   XMAS_NIGHTMARE_CLEAR_PRESENTS,
   XMAS_NIGHTMARE_ENEMIES,
+  NEWYEAR_CRATE_ID,
+  NEWYEAR_CRATE_PRICE,
+  NEWYEAR_CRATE_DROPS,
+  purchaseNewYearCrate,
 } from './lib/christmasEventHelpers.js';
 import {
   applyPartialInventoryRecovery,
@@ -187,7 +191,7 @@ import {
   filterUpdateLog,
   getCurrentAppVersion,
   getShowcaseReelById,
-} from './lib/updateLogHelpers.js?v=1.71';
+} from './lib/updateLogHelpers.js?v=1.81';
 import {
   TYPING_SHIELD_MAX,
   TYPING_WORDS,
@@ -339,6 +343,36 @@ import {
   triggerEliteSpongeRevive,
   advanceEliteSpongeAbsorbCharge,
   consumeEliteSpongeAbsorb,
+  MOCHI_STUN_INTERVAL,
+  shouldTriggerMochiWrap,
+  applyMochiWrapStun,
+  KAKIZOME_INTERVAL,
+  KAKIZOME_MISS_EVERY,
+  shouldTriggerKakizome,
+  applyKakizomeBlind,
+  clearKakizomeBlindFromSource,
+  consumeKakizomeBlindCheck,
+  SHRINE_INTERVAL,
+  shouldTriggerShrineShield,
+  applyShrineTeamShield,
+  getOtoshidamaCoinMult,
+  incrementOtoshidamaCoinMult,
+  OSECHI_TOP_ATK_MULT,
+  OSECHI_BOT_WA_ATK_MULT,
+  getOsechiTier,
+  getOsechiTierLabel,
+  getOsechiEffectiveAtk,
+  shouldTriggerOsechiTopBurst,
+  applyOsechiTopSelfDamage,
+  tryApplyOsechiMiddleShield,
+  tryTriggerOsechiBottomWaBurst,
+  tryTriggerOsechiBottomAbsorbHeal,
+  HATSUHINODE_AOE_INTERVAL,
+  HATSUHINODE_BURN_TURNS,
+  shouldTriggerHatsuhinodeSunrise,
+  getHatsuhinodeAoeMult,
+  applyHatsuhinodeDeathBuff,
+  tickHatsuhinodeBuffHeal,
 } from './lib/ballCombatHelpers.js';
 import {
   MAX_MARKET_LISTINGS_PER_PLAYER,
@@ -694,6 +728,7 @@ function normalizeParsedProfile(raw) {
       activePresentBoost: null,
       activeLuckBoost: null,
       presents: 0,
+      pochibukuro: 0,
       crates: normalizeCrates(null),
       ownedItems: normalizeOwnedItems({}),
       equippedItems: [],
@@ -743,6 +778,7 @@ function normalizeParsedProfile(raw) {
   const activePresentBoost = normalizeActivePresentBoost(parsed.activePresentBoost);
   const activeLuckBoost = normalizeActiveLuckBoost(parsed.activeLuckBoost);
   const presents = typeof parsed.presents === 'number' ? Math.max(0, Math.floor(parsed.presents)) : 0;
+  const pochibukuro = typeof parsed.pochibukuro === 'number' ? Math.max(0, Math.floor(parsed.pochibukuro)) : 0;
   const crates = normalizeCrates(parsed.crates);
   const ownedItems = normalizeOwnedItems(parsed.ownedItems);
   const equippedItems = normalizeEquippedItems(parsed.equippedItems, ownedItems);
@@ -858,6 +894,7 @@ function normalizeParsedProfile(raw) {
     activePresentBoost,
     activeLuckBoost,
     presents,
+    pochibukuro,
     crates,
     ownedItems,
     equippedItems,
@@ -1639,6 +1676,10 @@ const newYearPrepLeadEl = document.getElementById('newyear-prep-lead');
 const newYearPrepDescEl = document.getElementById('newyear-prep-desc');
 const newYearPrepXBtn = document.getElementById('newyear-prep-x-btn');
 const newYearPrepCloseBtn = document.getElementById('newyear-prep-close-btn');
+const newYearShopScreenEl = document.getElementById('newyear-shop-screen');
+const newYearShopPochibukuroBalanceEl = document.getElementById('newyear-shop-pochibukuro-balance');
+const newYearShopStatusMsg = document.getElementById('newyear-shop-status-msg');
+const newYearShopGrid = document.getElementById('newyear-shop-grid');
 
 const christmasFinalSaleScreenEl = document.getElementById('christmas-final-sale-screen');
 const finalSalePresentBalanceEl = document.getElementById('final-sale-present-balance');
@@ -1894,6 +1935,8 @@ const battleRewardClaimedMsg = document.getElementById('battle-reward-claimed-ms
 const battleArenaEl = document.querySelector('.battle-arena');
 const dragonGliderCutsceneEl = document.getElementById('dragon-glider-cutscene');
 const dragonGliderActorLabelEl = document.getElementById('dragon-glider-actor-label');
+const hatsuhinodeCutsceneEl = document.getElementById('hatsuhinode-cutscene');
+const hatsuhinodeActorLabelEl = document.getElementById('hatsuhinode-actor-label');
 const battleRetryBtn = document.getElementById('battle-retry-btn');
 const battleResultNextBtn = document.getElementById('battle-result-next-btn');
 const battleResultPartyRoomBtn = document.getElementById('battle-result-party-room-btn');
@@ -2956,6 +2999,112 @@ function renderChristmasShopScreen() {
   });
 }
 
+function renderNewYearShopScreen() {
+  if (newYearShopPochibukuroBalanceEl) {
+    newYearShopPochibukuroBalanceEl.textContent = (profile.pochibukuro || 0).toLocaleString();
+  }
+  if (!newYearShopGrid) return;
+
+  const cratesMap = normalizeCrates(profile.crates);
+  const ownedCrates = cratesMap[NEWYEAR_CRATE_ID] || 0;
+
+  const ratesHtml = NEWYEAR_CRATE_DROPS.map((drop) => {
+    const ball = resolveBallSpec(drop.ballId, BALL_CATALOG);
+    const rStyle = ball ? (RARITY_STYLES[ball.rarity] || RARITY_STYLES.common) : RARITY_STYLES.common;
+    const isDark = ball && (ball.rarity === 'mythic' || ball.rarity === 'unique' || ball.rarity === 'godly' || ball.rarity === 'admin' || ball.rarity === 'boss');
+    const name = ball ? ball.name : drop.ballId;
+    const thumb = ball ? ball.svg : '🎍';
+    const pctText = drop.label || `${(drop.chance * 100).toFixed(drop.chance < 0.01 ? 2 : drop.chance < 0.1 ? 1 : 0)}%`;
+    return `
+      <div class="newyear-rate-item ${isDark ? 'is-dark-rarity' : ''}" style="background: ${rStyle.cardBg}" title="${name} (${rStyle.label} / ${pctText})">
+        <div class="newyear-rate-icon" aria-hidden="true">${thumb}</div>
+        <div class="newyear-rate-meta">
+          <div class="newyear-rate-name">${name}</div>
+          <div class="newyear-rate-sub">${rStyle.label}・${pctText}</div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  newYearShopGrid.innerHTML = `
+    <article class="newyear-crate-card">
+      <div class="newyear-crate-hero">
+        <div class="newyear-crate-icon-wrap" aria-hidden="true">${getCrateSvg(NEWYEAR_CRATE_ID)}</div>
+        <div class="newyear-crate-info">
+          <div class="newyear-crate-title-row">
+            <h2 class="newyear-crate-title">正月クレート</h2>
+            <span class="newyear-crate-owned tabular-nums">所持: ${ownedCrates.toLocaleString()}個</span>
+          </div>
+          <p class="newyear-crate-desc">1個 ${NEWYEAR_CRATE_PRICE.toLocaleString()} 🧧ポチ袋で、お餅・書き初め・神社・お年玉・おせち・初日の出の正月限定ボール6種が当たる！（10個・100個まとめ買い対応）</p>
+        </div>
+      </div>
+
+      <div class="newyear-crate-buy-row">
+        <button type="button" class="newyear-buy-btn newyear-buy-btn-1" data-ny-buy="1">
+          <span class="newyear-buy-btn-qty">1個 購入</span>
+          <span class="newyear-buy-btn-cost tabular-nums">🧧 ${NEWYEAR_CRATE_PRICE.toLocaleString()}</span>
+        </button>
+        <button type="button" class="newyear-buy-btn newyear-buy-btn-10" data-ny-buy="10">
+          <span class="newyear-buy-btn-qty">10個 購入</span>
+          <span class="newyear-buy-btn-cost tabular-nums">🧧 ${(NEWYEAR_CRATE_PRICE * 10).toLocaleString()}</span>
+        </button>
+        <button type="button" class="newyear-buy-btn newyear-buy-btn-100" data-ny-buy="100">
+          <span class="newyear-buy-btn-qty">100個 購入</span>
+          <span class="newyear-buy-btn-cost tabular-nums">🧧 ${(NEWYEAR_CRATE_PRICE * 100).toLocaleString()}</span>
+        </button>
+      </div>
+
+      ${
+        ownedCrates > 0
+          ? `<div class="newyear-crate-open-row">
+              <button id="newyear-open-crate-btn" type="button" class="arcade-btn arcade-btn-small">🎁 クレートを開封する（${ownedCrates.toLocaleString()}個）</button>
+            </div>`
+          : ''
+      }
+
+      <div class="newyear-rates-section">
+        <h3 class="newyear-rates-heading">排出ラインナップ・確率</h3>
+        <div class="newyear-rates-grid">${ratesHtml}</div>
+      </div>
+    </article>
+  `;
+
+  newYearShopGrid.querySelectorAll('[data-ny-buy]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const qty = Math.max(1, Number(btn.dataset.nyBuy) || 1);
+      const res = purchaseNewYearCrate(profile, qty);
+      if (!res.ok) {
+        playErrorSound(profile.volume);
+        if (newYearShopStatusMsg) {
+          newYearShopStatusMsg.textContent = res.message;
+          newYearShopStatusMsg.classList.remove('hidden');
+        }
+        return;
+      }
+      profile = {
+        ...profile,
+        pochibukuro: res.pochibukuro,
+        crates: res.crates,
+      };
+      saveProfile(profile);
+      renderHud();
+      renderNewYearShopScreen();
+      playSaveSound(profile.volume);
+      if (newYearShopStatusMsg) {
+        newYearShopStatusMsg.textContent = `${res.message}（下の「クレートを開封する」または装備画面から開封できます）`;
+        newYearShopStatusMsg.classList.remove('hidden');
+      }
+    });
+  });
+
+  const openBtn = document.getElementById('newyear-open-crate-btn');
+  if (openBtn) {
+    openBtn.addEventListener('click', () => {
+      openCrateOpenModal(NEWYEAR_CRATE_ID);
+    });
+  }
+}
+
 function renderShopScreen() {
   if (!shopScreenEl) return;
   const isBoost = shopTab === 'boost';
@@ -3325,6 +3474,9 @@ function handleOpenCrates(openRequest) {
   playVictoryFanfare(profile.volume);
   renderHud();
   renderEquipScreen();
+  if (currentScreen === 'newyear_shop') {
+    renderNewYearShopScreen();
+  }
   refreshCrateOpenModalUI();
   setCrateOpenFeedback(res.message);
 
@@ -3838,6 +3990,11 @@ function createUnitInstance(ball, uid) {
     titanTreeCharge: 0,
     titanTreeWitherUsed: false,
     isWithered: false,
+    kakizomeBlindByUid: '',
+    kakizomeAttackCount: 0,
+    osechiWaUsed: false,
+    hatsuhinodeBuff: false,
+    hatsuhinodeBuffTurns: 0,
     witheredTurns: 0,
     isFlowerField: false,
     flowerFieldCount: 0,
@@ -4247,6 +4404,7 @@ function initBattleState(mode = 'vs', startWave = 1) {
     rewardClaimed: false,
     pendingPresentRewards: [],
     earnedMaterials: {},
+    otoshidamaCoinMult: 1.0,
   };
 }
 
@@ -4505,6 +4663,52 @@ function createBattleUnitElement(unit, isEnemy, isFrontTank, isFrontAttacker) {
     }
     if ((unit.eatenTurns || 0) > 0) {
       chips.push(`<span class="battle-unit-status-chip battle-chip-eaten">捕食(${unit.eatenTurns})</span>`);
+    }
+    if (unit.kakizomeBlindByUid) {
+      chips.push(`<span class="battle-unit-status-chip battle-chip-kakizome">書視界悪化(${(Number(unit.kakizomeAttackCount) || 0) % KAKIZOME_MISS_EVERY}/${KAKIZOME_MISS_EVERY})</span>`);
+    }
+    if (unit.hatsuhinodeBuff) {
+      chips.push(`<span class="battle-unit-status-chip battle-chip-ny">初日の出バフ</span>`);
+    }
+    if (baseId === 'mochi_ball') {
+      const mStep = (Number(unit.turnCounter) || 0) % MOCHI_STUN_INTERVAL;
+      chips.push(
+        mStep === MOCHI_STUN_INTERVAL - 1
+          ? '<span class="battle-unit-status-chip battle-chip-ny">次 餅包み!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-ny">餅 ${mStep}/${MOCHI_STUN_INTERVAL}</span>`
+      );
+    }
+    if (baseId === 'kakizome_ball') {
+      const kStep = (Number(unit.turnCounter) || 0) % KAKIZOME_INTERVAL;
+      chips.push(
+        kStep === KAKIZOME_INTERVAL - 1
+          ? '<span class="battle-unit-status-chip battle-chip-kakizome">次 書き初め!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-kakizome">書 ${kStep}/${KAKIZOME_INTERVAL}</span>`
+      );
+    }
+    if (baseId === 'shrine_ball') {
+      const shStep = (Number(unit.turnCounter) || 0) % SHRINE_INTERVAL;
+      chips.push(
+        shStep === SHRINE_INTERVAL - 1
+          ? '<span class="battle-unit-status-chip battle-chip-ny">次 神社盾!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-ny">神社 ${shStep}/${SHRINE_INTERVAL}</span>`
+      );
+    }
+    if (baseId === 'otoshidama_ball') {
+      const otMult = getOtoshidamaCoinMult(battleState);
+      chips.push(`<span class="battle-unit-status-chip battle-chip-ny">🧧×${otMult.toFixed(1)}</span>`);
+    }
+    if (baseId === 'osechi_ball') {
+      const tier = getOsechiTier(unit);
+      chips.push(`<span class="battle-unit-status-chip battle-chip-ny">${getOsechiTierLabel(tier)}</span>`);
+    }
+    if (baseId === 'hatsuhinode_ball') {
+      const hStep = (Number(unit.turnCounter) || 0) % HATSUHINODE_AOE_INTERVAL;
+      chips.push(
+        hStep === HATSUHINODE_AOE_INTERVAL - 1
+          ? '<span class="battle-unit-status-chip battle-chip-ny">次 初日の出!</span>'
+          : `<span class="battle-unit-status-chip battle-chip-ny">日の出 ${hStep}/${HATSUHINODE_AOE_INTERVAL}</span>`
+      );
     }
     if (unit.atkDebuffTurns > 0) {
       const atkPct = Math.round((Number(unit.atkMultiplier) || 0.75) * 100);
@@ -5316,6 +5520,32 @@ async function playDragonGliderCutscene(attacker, sessionId) {
   }
 }
 
+function hideHatsuhinodeCutscene() {
+  if (!hatsuhinodeCutsceneEl) return;
+  hatsuhinodeCutsceneEl.classList.remove('is-playing');
+  hatsuhinodeCutsceneEl.classList.add('hidden');
+}
+
+async function playHatsuhinodeCutscene(attacker, sessionId) {
+  if (!hatsuhinodeCutsceneEl) return;
+  if (hatsuhinodeActorLabelEl) {
+    hatsuhinodeActorLabelEl.textContent = `${attacker?.name || '初日の出ボール'} — 初日の出の輝き！`;
+  }
+  playOpenSound(profile.volume);
+  hatsuhinodeCutsceneEl.classList.remove('is-playing', 'hidden');
+  void hatsuhinodeCutsceneEl.offsetWidth;
+  hatsuhinodeCutsceneEl.classList.add('is-playing');
+  try {
+    await battleDelay(1650);
+  } finally {
+    if (!battleState || battleState.sessionId === sessionId) {
+      hideHatsuhinodeCutscene();
+    } else {
+      hideHatsuhinodeCutscene();
+    }
+  }
+}
+
 function spawnLaserBeamFx(fromUid, toUid, beamVariant = 'blue') {
   if (!battleFxLayer) return;
   const fromPos = getUnitSpriteCenterInFxLayer(fromUid);
@@ -5855,6 +6085,10 @@ function openPartyBattleResultModal(didWin) {
       if (hasSantaBallInTeam(profile.equippedBalls)) {
         earnedCoins = Math.round(earnedCoins * 1.2);
       }
+      const otoshidamaMultParty = getOtoshidamaCoinMult(battleState);
+      if (otoshidamaMultParty > 1) {
+        earnedCoins = Math.round(earnedCoins * otoshidamaMultParty);
+      }
       if (isRamoAdminEffectActive(liveEventState)) {
         earnedCoins = applyRamoAdminCoinMultiplier(earnedCoins, liveEventState);
       }
@@ -5883,9 +6117,10 @@ function openPartyBattleResultModal(didWin) {
 
   const ramoCoinNoteParty = isRamoAdminEffectActive(liveEventState) ? ` (らもAdmin ×${RAMO_ADMIN_COIN_MULT})` : '';
   const upCoinNoteParty = coinUpgradeMultUsed > 1 ? ` (強化×${coinUpgradeMultUsed.toFixed(2)})` : '';
+  const otoshidamaMultPartyNote = getOtoshidamaCoinMult(battleState) > 1 ? ` (お年玉×${getOtoshidamaCoinMult(battleState).toFixed(1)})` : '';
   battleResultSummary.textContent = isEndless
     ? `到達Wave: Wave ${achievedWave} / 自己ベスト: Wave ${profile.endlessBestWave || achievedWave} / 入力単語数: ${battleState.wordsCompleted}語`
-    : `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${(battleState.maxMultiplierReached || 1).toFixed(1)}${didWin ? `（パーティー戦）${earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙${boostMultiplierUsed > 1 ? ` (×${boostMultiplierUsed})` : ''}${upCoinNoteParty}${ramoCoinNoteParty}` : ''}${earnedXp > 0 ? ` / +${earnedXp.toLocaleString()} XP${xpLevelUpNotice}` : ''}${presentRewardSummary}` : ''}`;
+    : `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${(battleState.maxMultiplierReached || 1).toFixed(1)}${didWin ? `（パーティー戦）${earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙${boostMultiplierUsed > 1 ? ` (×${boostMultiplierUsed})` : ''}${upCoinNoteParty}${otoshidamaMultPartyNote}${ramoCoinNoteParty}` : ''}${earnedXp > 0 ? ` / +${earnedXp.toLocaleString()} XP${xpLevelUpNotice}` : ''}${presentRewardSummary}` : ''}`;
 
   battleRewardSection.classList.add('hidden');
   battleRewardGrid.innerHTML = '';
@@ -6113,6 +6348,10 @@ function openBattleResultModal(didWin) {
       if (hasSantaBallInTeam(profile.equippedBalls)) {
         earnedCoins = Math.round(earnedCoins * 1.2);
       }
+      const otoshidamaMultSolo = getOtoshidamaCoinMult(battleState);
+      if (otoshidamaMultSolo > 1) {
+        earnedCoins = Math.round(earnedCoins * otoshidamaMultSolo);
+      }
       if (isRamoAdminEffectActive(liveEventState)) {
         earnedCoins = applyRamoAdminCoinMultiplier(earnedCoins, liveEventState);
       }
@@ -6148,6 +6387,7 @@ function openBattleResultModal(didWin) {
           : 'イージー';
   const ramoCoinNoteSolo = isRamoAdminEffectActive(liveEventState) ? ` (らもAdmin ×${RAMO_ADMIN_COIN_MULT})` : '';
   const upCoinNoteSolo = coinUpgradeMultUsed > 1 ? ` (強化×${coinUpgradeMultUsed.toFixed(2)})` : '';
+  const otoshidamaMultSoloNote = getOtoshidamaCoinMult(battleState) > 1 ? ` (お年玉×${getOtoshidamaCoinMult(battleState).toFixed(1)})` : '';
   const earnedMaterialEntries = Object.entries(battleState.earnedMaterials || {}).filter(([, qty]) => qty > 0);
   const earnedMaterialNote =
     earnedMaterialEntries.length > 0
@@ -6165,7 +6405,7 @@ function openBattleResultModal(didWin) {
         ? didWin
           ? `クリスマスバトル（${diffLabel}）勝利！ / 獲得プレゼント: +${earnedPresents.toLocaleString()} 🎁${presentBoostMultUsed > 1 ? ` (×${presentBoostMultUsed})` : ''}${presentRewardSummary} / 入力単語数: ${battleState.wordsCompleted}語`
           : `クリスマスバトル（${diffLabel}）敗北... もう一度挑戦してみよう！ / 入力単語数: ${battleState.wordsCompleted}語`
-        : `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${battleState.maxMultiplierReached.toFixed(1)}${didWin && earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙${boostMultiplierUsed > 1 ? ` (×${boostMultiplierUsed})` : ''}${upCoinNoteSolo}${ramoCoinNoteSolo}` : ''}${didWin && earnedXp > 0 ? ` / +${earnedXp.toLocaleString()} XP${xpLevelUpNotice}` : ''}${didWin ? presentRewardSummary : ''}${earnedMaterialNote}`;
+        : `入力単語数: ${battleState.wordsCompleted}語 / パーフェクト: ${battleState.perfectWordsCount}回 / 最大倍率: ×${battleState.maxMultiplierReached.toFixed(1)}${didWin && earnedCoins > 0 ? ` / 獲得コイン: +${earnedCoins.toLocaleString()} 🪙${boostMultiplierUsed > 1 ? ` (×${boostMultiplierUsed})` : ''}${upCoinNoteSolo}${otoshidamaMultSoloNote}${ramoCoinNoteSolo}` : ''}${didWin && earnedXp > 0 ? ` / +${earnedXp.toLocaleString()} XP${xpLevelUpNotice}` : ''}${didWin ? presentRewardSummary : ''}${earnedMaterialNote}`;
   renderBoostTimerWidget();
 
   if (!isEndless && !isChristmasBattle && !isStory && didWin) {
@@ -6504,6 +6744,39 @@ async function handleUnitDefeat(unit, opposingTeam, ownTeam, sessionId) {
         showUnitImpactAndPopup(
           allyUpd.uid,
           `+${formatStat(allyUpd.hpBonus)} 最大HP+10%`,
+          'battle-float-heal',
+          false
+        );
+      }
+      await battleDelay(240);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    }
+  }
+
+  // Kakizome Ball: when defeated, clears its calligraphy blind from opposing team
+  if (baseId === 'kakizome_ball') {
+    const clearedUids = clearKakizomeBlindFromSource(defenderTeam, unit.uid);
+    if (clearedUids.length > 0) {
+      renderBattleUnits();
+      for (const uid of clearedUids) {
+        showUnitImpactAndPopup(uid, '書き初め解除!', 'battle-float-heal', false);
+      }
+    }
+  }
+
+  // Hatsuhinode Ball: on death grants Hatsuhinode buff (maxHP x1.25 + 10T 10% heal) to living allies
+  if (baseId === 'hatsuhinode_ball') {
+    const hhBuff = applyHatsuhinodeDeathBuff(unit, ownTeam);
+    if (hhBuff.triggered) {
+      renderBattleUnits();
+      playHealSound(profile.volume);
+      showUnitImpactAndPopup(unit.uid, '🌅 初日の出バフ! 味方最大HP×1.25', 'battle-float-heal', false);
+      for (const allyUpd of hhBuff.updatedAllies) {
+        spawnHealWaveFx(unit.uid, allyUpd.uid);
+        spawnUnitFxOverlay(allyUpd.uid, 'heal');
+        showUnitImpactAndPopup(
+          allyUpd.uid,
+          `最大HP+${formatStat(allyUpd.bonus)} (初日の出)`,
           'battle-float-heal',
           false
         );
@@ -7061,6 +7334,19 @@ async function executeUnitTurn(
   const baseId = getBaseBallId(attacker.ballId);
   const isAbilitySealed = false;
 
+  // Hatsuhinode buff: heals 10% of own max HP every 10 turns
+  if (attacker.hatsuhinodeBuff) {
+    const hhHeal = tickHatsuhinodeBuffHeal(attacker);
+    if (hhHeal.healed > 0) {
+      renderBattleUnits();
+      playHealSound(profile.volume);
+      spawnUnitFxOverlay(attacker.uid, 'heal');
+      showUnitImpactAndPopup(attacker.uid, `+${formatStat(hhHeal.healed)} (初日の出回復!)`, 'battle-float-heal', false);
+      await battleDelay(260);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    }
+  }
+
   // Elite Sponge Ball / Lil' Elite Sponge Ball (Boss): every 6 turns arms absorb barrier
   if (!isAbilitySealed && isEliteSpongeBall(baseId)) {
     const abCharge = advanceEliteSpongeAbsorbCharge(attacker);
@@ -7310,6 +7596,72 @@ async function executeUnitTurn(
       spawnUnitFxOverlay(freezeTarget.uid, 'ice-freeze');
       showUnitImpactAndPopup(freezeTarget.uid, '凍結 (1ターン)!', 'battle-float-ice', false);
       await battleDelay(320);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    }
+  }
+
+  // Mochi Ball: every 4 turns stretches & wraps enemy -> 1-turn stun (still attacks)
+  if (!isAbilitySealed && shouldTriggerMochiWrap(attacker)) {
+    const mochiTarget = findFrontTarget(defenderTeam);
+    if (mochiTarget && !mochiTarget.dead) {
+      applyMochiWrapStun(mochiTarget);
+      renderBattleUnits();
+      playOpenSound(profile.volume);
+      showUnitImpactAndPopup(attacker.uid, '🍡 のび〜る餅包み!', 'battle-float-shield', false);
+      showUnitImpactAndPopup(mochiTarget.uid, '行動不能 (1T)!', 'battle-float-stun', true);
+      await battleDelay(280);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    }
+  }
+
+  // Kakizome Ball: every 4 turns writes calligraphy on enemy -> misses every 3rd attack
+  if (!isAbilitySealed && shouldTriggerKakizome(attacker)) {
+    const kakiTarget = findFrontTarget(defenderTeam);
+    if (kakiTarget && !kakiTarget.dead) {
+      applyKakizomeBlind(kakiTarget, attacker.uid);
+      renderBattleUnits();
+      playOpenSound(profile.volume);
+      showUnitImpactAndPopup(attacker.uid, '🖌 書き初め!', 'battle-float-debuff', false);
+      showUnitImpactAndPopup(kakiTarget.uid, '視界悪化 (3回に1回MISS)', 'battle-float-miss', true);
+      await battleDelay(280);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    }
+  }
+
+  // Shrine Ball: every 3 turns grants team shield = atk * 1.5 (max 20)
+  if (!isAbilitySealed && shouldTriggerShrineShield(attacker)) {
+    const shRes = applyShrineTeamShield(attacker, ownTeam);
+    if (shRes.triggered && shRes.updatedAllies.length > 0) {
+      renderBattleUnits();
+      playHealSound(profile.volume);
+      showUnitImpactAndPopup(attacker.uid, `⛩ 神社加護! 全員盾+${formatStat(shRes.amount)}`, 'battle-float-shield', false);
+      for (const allyUpd of shRes.updatedAllies) {
+        spawnUnitFxOverlay(allyUpd.uid, 'shield-up');
+        showUnitImpactAndPopup(allyUpd.uid, `+${formatStat(allyUpd.gained)} 盾`, 'battle-float-shield', false);
+      }
+      await battleDelay(280);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    }
+  }
+
+  // Osechi Ball: Tier 2 shield (+25% maxHP every 4T, cap 2x) / Tier 3 absorb heal (+15% maxHP every 7T)
+  if (!isAbilitySealed && baseId === 'osechi_ball') {
+    const midRes = tryApplyOsechiMiddleShield(attacker);
+    if (midRes.triggered && midRes.gained > 0) {
+      renderBattleUnits();
+      playHealSound(profile.volume);
+      spawnUnitFxOverlay(attacker.uid, 'shield-up');
+      showUnitImpactAndPopup(attacker.uid, `二の重・防! 盾+${formatStat(midRes.gained)}`, 'battle-float-shield', false);
+      await battleDelay(260);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    }
+    const botHealRes = tryTriggerOsechiBottomAbsorbHeal(attacker);
+    if (botHealRes.triggered && botHealRes.healed > 0) {
+      renderBattleUnits();
+      playHealSound(profile.volume);
+      spawnUnitFxOverlay(attacker.uid, 'heal');
+      showUnitImpactAndPopup(attacker.uid, `三の重・吸収! +${formatStat(botHealRes.healed)} HP`, 'battle-float-heal', false);
+      await battleDelay(260);
       if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
     }
   }
@@ -7587,6 +7939,14 @@ async function executeUnitTurn(
       missedAttack = true;
     }
   }
+  let kakizomeMissed = false;
+  if (!missedAttack && attacker.kakizomeBlindByUid) {
+    const kakiChk = consumeKakizomeBlindCheck(attacker);
+    if (kakiChk.missed) {
+      missedAttack = true;
+      kakizomeMissed = true;
+    }
+  }
   if (missedAttack) {
     if (attacker.atkDebuffTurns > 0) {
       attacker.atkDebuffTurns -= 1;
@@ -7608,7 +7968,7 @@ async function executeUnitTurn(
     if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
     renderBattleUnits();
     playErrorSound(profile.volume);
-    showUnitImpactAndPopup(initialDefender.uid, 'MISS!', 'battle-float-miss', false);
+    showUnitImpactAndPopup(initialDefender.uid, kakizomeMissed ? '書き初めMISS!' : 'MISS!', 'battle-float-miss', false);
     return;
   }
 
@@ -7866,6 +8226,78 @@ async function executeUnitTurn(
     return;
   }
 
+  // Hatsuhinode Ball: every 5 turns plays mountain sunrise cutscene & hits ALL enemies (150% / 80% / 50% / 25%...)
+  if (!isAbilitySealed && shouldTriggerHatsuhinodeSunrise(attacker)) {
+    const targets = defenderTeam.filter((u) => u && !u.dead);
+    if (targets.length > 0) {
+      await playHatsuhinodeCutscene(attacker, sessionId);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+
+      const baseHhAtk = decodeInfinityToken(attacker.atk, 0);
+      const hhTurnFanbotMult =
+        Math.max(1, Number(attacker.fanbotAtkMult) || 1) *
+        ((Number(attacker.fanbotDjBoostTurns) || 0) > 0 ? FANBOT_DJ_BOOST_MULT : 1);
+      const hhDefeated = [];
+      for (let i = 0; i < targets.length; i += 1) {
+        const target = targets[i];
+        if (!target || target.dead) continue;
+        const aoeMult = getHatsuhinodeAoeMult(i);
+        let dmg =
+          baseHhAtk === Infinity
+            ? Infinity
+            : baseHhAtk *
+              aoeMult *
+              (isPlayerAttacker ? typingMultiplier : 1) *
+              titanAtkDebuffMult *
+              hhTurnFanbotMult *
+              getEffectiveIncomingDamageMultiplier(target);
+        if (target.isHardened && dmg !== Infinity) dmg *= 0.5;
+        dmg = applyMoyomotoCubeRounding(roundStat(dmg), attacker, target);
+        const hitRes = applyDamageWithShield(target, dmg);
+        if (!hitRes.died) {
+          target.burnTurns = Math.max(Number(target.burnTurns) || 0, HATSUHINODE_BURN_TURNS);
+        }
+        spawnUnitFxOverlay(target.uid, 'burn-burst');
+        showUnitImpactAndPopup(
+          target.uid,
+          `-${formatStat(hitRes.totalDamage)} (初日の出 ${Math.round(aoeMult * 100)}%)`,
+          'battle-float-fire',
+          true,
+          'fire'
+        );
+        if (hitRes.died) hhDefeated.push(target);
+      }
+      playAttackHitSound(profile.volume, true);
+      if (hhDefeated.length > 0) playKnockoutSound(profile.volume);
+      renderBattleUnits();
+      for (const deadTarget of hhDefeated) {
+        if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+        await handleUnitDefeat(deadTarget, ownTeam, defenderTeam, sessionId);
+      }
+      await battleDelay(260);
+      return;
+    }
+  }
+
+  // Otoshidama Ball: each attack raises coin reward multiplier by +0.1x (max 3.0x), even at ATK 0
+  if (baseId === 'otoshidama_ball') {
+    const otRes = incrementOtoshidamaCoinMult(battleState);
+    renderBattleUnits();
+    playOpenSound(profile.volume);
+    showUnitImpactAndPopup(
+      attacker.uid,
+      otRes.increased ? `🧧 お年玉倍率 ×${otRes.mult.toFixed(1)}!` : `🧧 倍率MAX ×${otRes.mult.toFixed(1)}`,
+      'battle-float-crit',
+      false
+    );
+    await battleDelay(240);
+    if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    if (decodeInfinityToken(attacker.atk, 0) <= 0) {
+      attacker.attacksMade += 1;
+      return;
+    }
+  }
+
   const willCastMagicianSpell = !isAbilitySealed && shouldTriggerMagicianSpell(attacker);
   let chosenSpell = null;
   if (willCastMagicianSpell) {
@@ -8008,7 +8440,35 @@ async function executeUnitTurn(
   const attackIsPhysical = chosenSpell ? false : attacker.isPhysical !== false;
   const effectivePiercing = Boolean(attacker.piercing);
   const multiHitCount = turnShotInfo.shotCount;
-  const baseAtkVal = decodeInfinityToken(attacker.atk, 0);
+  // Osechi Ball: tier-dependent base ATK, Top burst (2x + self 15% maxHP), Bottom Wa burst (2.5x + heal 25% maxHP once)
+  let osechiTopBurst = false;
+  let osechiMult = 1;
+  if (!isAbilitySealed && baseId === 'osechi_ball') {
+    const waRes = tryTriggerOsechiBottomWaBurst(attacker);
+    if (waRes.triggered) {
+      osechiMult = waRes.atkMult;
+      renderBattleUnits();
+      playHealSound(profile.volume);
+      spawnUnitFxOverlay(attacker.uid, 'heal');
+      showUnitImpactAndPopup(
+        attacker.uid,
+        `「和」!! 攻×${OSECHI_BOT_WA_ATK_MULT} / +${formatStat(waRes.healed)} HP`,
+        'battle-float-crit',
+        false
+      );
+      await battleDelay(260);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+    } else if (shouldTriggerOsechiTopBurst(attacker)) {
+      osechiTopBurst = true;
+      osechiMult = OSECHI_TOP_ATK_MULT;
+      showUnitImpactAndPopup(attacker.uid, `一の重・具材強撃×${OSECHI_TOP_ATK_MULT}!`, 'battle-float-crit', false);
+    }
+  }
+
+  const baseAtkVal =
+    baseId === 'osechi_ball'
+      ? getOsechiEffectiveAtk(attacker)
+      : decodeInfinityToken(attacker.atk, 0);
 
   for (let shotIndex = 0; shotIndex < multiHitCount; shotIndex += 1) {
     if (attacker.dead) break;
@@ -8076,6 +8536,7 @@ async function executeUnitTurn(
             rubberMult *
             upgradedTitanRubberMult *
             upgradedTitanPlasticMult *
+            osechiMult *
             spellMult *
             getEffectiveIncomingDamageMultiplier(defender);
 
@@ -8189,6 +8650,9 @@ async function executeUnitTurn(
         }
         if (isGlitchAttack && shotIndex === 0) {
           applyGlitchDebuff(defender);
+        }
+        if (baseId === 'hatsuhinode_ball' && shotIndex === 0) {
+          defender.burnTurns = Math.max(Number(defender.burnTurns) || 0, HATSUHINODE_BURN_TURNS);
         }
       }
 
@@ -8392,6 +8856,27 @@ async function executeUnitTurn(
     if (attacker.dead) {
       playKnockoutSound(profile.volume);
       await handleUnitDefeat(attacker, defenderTeam, ownTeam, sessionId);
+    }
+  }
+
+  // Osechi Ball (Top tier burst): self-damage equal to 15% of own max HP
+  if (osechiTopBurst && !attacker.dead) {
+    const osechiSelf = applyOsechiTopSelfDamage(attacker);
+    if (osechiSelf.selfDmg > 0) {
+      renderBattleUnits();
+      playAttackHitSound(profile.volume, false);
+      showUnitImpactAndPopup(
+        attacker.uid,
+        `-${formatStat(osechiSelf.selfDmg)} (一の重反動15%)`,
+        'battle-float-dmg',
+        true
+      );
+      await battleDelay(260);
+      if (!battleState || battleState.sessionId !== sessionId || currentScreen !== 'battle') return;
+      if (osechiSelf.died) {
+        playKnockoutSound(profile.volume);
+        await handleUnitDefeat(attacker, defenderTeam, ownTeam, sessionId);
+      }
     }
   }
 }
@@ -10814,6 +11299,7 @@ function applyScreenVisibility() {
   const isBattle = currentScreen === 'battle';
   const isChristmasEvent = currentScreen === 'christmas_event';
   const isNewYearEvent = currentScreen === 'newyear_event';
+  const isNewYearShop = currentScreen === 'newyear_shop';
   const isAdventCalendar = currentScreen === 'advent_calendar';
   const isChristmasShop = currentScreen === 'christmas_shop';
   const isFinalSale = currentScreen === 'final_sale';
@@ -10841,6 +11327,7 @@ function applyScreenVisibility() {
   if (equipScreenEl) equipScreenEl.classList.toggle('hidden', !isEquip);
   if (christmasEventScreenEl) christmasEventScreenEl.classList.toggle('hidden', !isChristmasEvent);
   if (newYearEventScreenEl) newYearEventScreenEl.classList.toggle('hidden', !isNewYearEvent);
+  if (newYearShopScreenEl) newYearShopScreenEl.classList.toggle('hidden', !isNewYearShop);
   if (adventCalendarScreenEl) adventCalendarScreenEl.classList.toggle('hidden', !isAdventCalendar);
   if (christmasShopScreenEl) christmasShopScreenEl.classList.toggle('hidden', !isChristmasShop);
   if (christmasFinalSaleScreenEl) christmasFinalSaleScreenEl.classList.toggle('hidden', !isFinalSale);
@@ -12976,6 +13463,7 @@ function setScreen(screen) {
   const isBattle = currentScreen === 'battle';
   const isAdventCalendar = currentScreen === 'advent_calendar';
   const isChristmasShop = currentScreen === 'christmas_shop';
+  const isNewYearShop = currentScreen === 'newyear_shop';
   const isFinalSale = currentScreen === 'final_sale';
   if (currentScreen !== 'mode' && materialGuideModal && !materialGuideModal.classList.contains('hidden')) {
     materialGuideModal.classList.add('hidden');
@@ -12983,7 +13471,7 @@ function setScreen(screen) {
   if (!isParty) {
     closePartyInviteModal({ playSound: false });
   }
-  if (!isEquip) {
+  if (!isEquip && !isNewYearShop) {
     closeEquipItemDetailModal({ playSound: false });
     closeCrateOpenModal({ playSound: false });
   }
@@ -13008,6 +13496,7 @@ function setScreen(screen) {
 
   if (!isBattle) {
     hideDragonGliderCutscene();
+    hideHatsuhinodeCutscene();
     resolvePendingMagicianChoice(null);
     battleSessionCounter += 1;
     battleState = null;
@@ -13059,6 +13548,11 @@ function setScreen(screen) {
 
   if (isChristmasShop) {
     renderChristmasShopScreen();
+  }
+
+  if (isNewYearShop) {
+    if (newYearShopStatusMsg) newYearShopStatusMsg.classList.add('hidden');
+    renderNewYearShopScreen();
   }
 
   if (isFinalSale) {
@@ -13463,7 +13957,10 @@ if (newYearPlayBtn) {
   newYearPlayBtn.addEventListener('click', () => openNewYearPrepModal('play'));
 }
 if (newYearShopBtn) {
-  newYearShopBtn.addEventListener('click', () => openNewYearPrepModal('shop'));
+  newYearShopBtn.addEventListener('click', () => {
+    playOpenSound(profile.volume);
+    setScreen('newyear_shop');
+  });
 }
 if (newYearTaskBtn) {
   newYearTaskBtn.addEventListener('click', () => openNewYearPrepModal('task'));
@@ -13773,6 +14270,10 @@ equipBackBtn.addEventListener('click', () => {
   }
   if (currentScreen === 'endless' || currentScreen === 'story') {
     setScreen('mode');
+    return;
+  }
+  if (currentScreen === 'newyear_shop') {
+    setScreen('newyear_event');
     return;
   }
   setScreen('home');

@@ -125,6 +125,7 @@ test('rare rarity style is light blue and laser_ball, sword_ball, bandage_ball a
   const rares = getCatalogBallsByRarity('rare').map((b) => b.id);
   assert.deepEqual(rares.sort(), [
     'bandage_ball',
+    'kakizome_ball',
     'laser_ball',
     'snow_sponge_ball',
     'spear_ball',
@@ -304,6 +305,7 @@ test('super_rare rarity follows rare in yellow-green and registers red_laser_bal
     'radio_fanbot_ball',
     'red_laser_ball',
     'shield_ball',
+    'shrine_ball',
   ]);
 
   // Rare -> Super Rare upgrade probability is 1.25% when owning 6+ rare balls
@@ -527,6 +529,7 @@ test('legend rarity registers iron_ball, yellow_laser_ball, and frost_ball with 
     'glitch_ball',
     'iron_ball',
     'medic_ball',
+    'otoshidama_ball',
     'present_elf_ball',
     'purple_laser_ball',
     'santa_ball',

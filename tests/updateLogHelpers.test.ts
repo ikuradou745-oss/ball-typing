@@ -44,11 +44,11 @@ test('buildUpdateLog computes sequential versions starting from 1.0', () => {
   assert.equal(getCurrentAppVersion(custom), '1.21');
 });
 
-test('real UPDATE_ENTRIES_RAW produces exact version progression ending at 1.71', () => {
+test('real UPDATE_ENTRIES_RAW produces exact version progression ending at 1.81', () => {
   const log = buildUpdateLog(UPDATE_ENTRIES_RAW);
   assert.equal(log[0].version, '1.0');
-  assert.equal(log[log.length - 1].version, '1.71');
-  assert.equal(getCurrentAppVersion(), '1.71');
+  assert.equal(log[log.length - 1].version, '1.81');
+  assert.equal(getCurrentAppVersion(), '1.81');
 
   const bugfixes = filterUpdateLog(log, 'bugfix');
   assert.ok(bugfixes.length >= 1);

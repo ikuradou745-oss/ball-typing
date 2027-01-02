@@ -24,7 +24,7 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=M+PLUS+Rounded+1c:wght@500;700;800;900&family=Outfit:wght@700;800;900&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=1.71" />
+    <link rel="stylesheet" href="./styles.css?v=1.81" />
     <script type="module" src="./lib/consoleGuard.js"></script>
   </head>
   <body>
@@ -449,7 +449,7 @@
       <main id="newyear-event-screen" class="newyear-event-stage hidden" aria-label="正月イベント画面">
         <div class="title-wrap">
           <h1 class="newyear-hub-title arcade-outline-white">🎍 正月イベント</h1>
-          <p class="newyear-hub-subtitle">各コンテンツはただいま準備中です</p>
+          <p class="newyear-hub-subtitle">ショップ公開中！プレイ・タスクはただいま準備中です</p>
         </div>
 
         <nav class="menu-stack newyear-menu-stack" aria-label="正月イベントメニュー">
@@ -459,13 +459,33 @@
           </button>
           <button id="newyear-shop-btn" type="button" class="arcade-btn menu-btn menu-btn-newyear-shop" data-newyear-section="shop">
             <span class="newyear-btn-label arcade-outline-white">ショップ</span>
-            <span class="newyear-btn-status">準備中</span>
+            <span class="newyear-btn-status newyear-btn-status-open">公開中</span>
           </button>
           <button id="newyear-task-btn" type="button" class="arcade-btn menu-btn menu-btn-newyear-task" data-newyear-section="task">
             <span class="newyear-btn-label arcade-outline-white">タスク</span>
             <span class="newyear-btn-status">準備中</span>
           </button>
         </nav>
+      </main>
+
+      <!-- New Year Shop Screen -->
+      <main id="newyear-shop-screen" class="shop-stage hidden" aria-label="正月ショップ画面">
+        <div class="arcade-card shop-board newyear-shop-board">
+          <div class="shop-header newyear-shop-header">
+            <div>
+              <h1 class="shop-title arcade-outline-white">🎍 正月ショップ</h1>
+              <p class="newyear-shop-subtitle">専用通貨「🧧ポチ袋」で正月クレートを購入できます（プレイは準備中のため現在入手不可）</p>
+            </div>
+            <div class="advent-present-pill newyear-pochibukuro-pill" title="現在の所持ポチ袋">
+              <span aria-hidden="true">🧧</span>
+              <span id="newyear-shop-pochibukuro-balance" class="advent-present-balance tabular-nums">0</span>
+              <span>ポチ袋</span>
+            </div>
+          </div>
+
+          <p id="newyear-shop-status-msg" class="equip-feedback hidden" role="status" aria-live="polite"></p>
+          <div id="newyear-shop-grid" class="newyear-shop-grid"></div>
+        </div>
       </main>
 
       <!-- Advent Calendar Screen (Dec 11 - Dec 25 JST) -->
@@ -1813,6 +1833,56 @@
               </svg>
               <div class="dragon-glider-caption">
                 絶望感を敵に投げつけた！（攻撃×1.75倍 ＋ 1ターンスタン）
+              </div>
+            </div>
+          </div>
+
+          <!-- Hatsuhinode (New Year Sunrise) Cutscene Overlay -->
+          <div
+            id="hatsuhinode-cutscene"
+            class="hatsuhinode-cutscene hidden"
+            role="status"
+            aria-live="assertive"
+            aria-label="初日の出 カットシーン"
+          >
+            <div class="hatsuhinode-stage">
+              <div class="hatsuhinode-header">
+                <span class="hatsuhinode-tag">正月限定</span>
+                <span id="hatsuhinode-actor-label" class="hatsuhinode-actor">初日の出ボール</span>
+              </div>
+              <svg viewBox="0 0 420 180" class="hatsuhinode-svg" aria-hidden="true">
+                <defs>
+                  <linearGradient id="hhCutSky" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#1e1b4b" />
+                    <stop offset="48%" stop-color="#dc2626" />
+                    <stop offset="100%" stop-color="#fde047" />
+                  </linearGradient>
+                  <radialGradient id="hhCutSun" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#fef9c3" />
+                    <stop offset="60%" stop-color="#facc15" />
+                    <stop offset="100%" stop-color="#f97316" />
+                  </radialGradient>
+                </defs>
+                <rect x="0" y="0" width="420" height="180" rx="12" fill="url(#hhCutSky)" />
+                <g class="hatsuhinode-rays" transform="translate(210, 120)">
+                  <polygon points="0,-130 -18,0 18,0" fill="#fef08a" opacity="0.28" />
+                  <polygon points="0,-130 -18,0 18,0" fill="#fef08a" opacity="0.28" transform="rotate(30)" />
+                  <polygon points="0,-130 -18,0 18,0" fill="#fef08a" opacity="0.28" transform="rotate(60)" />
+                  <polygon points="0,-130 -18,0 18,0" fill="#fef08a" opacity="0.28" transform="rotate(90)" />
+                  <polygon points="0,-130 -18,0 18,0" fill="#fef08a" opacity="0.28" transform="rotate(-30)" />
+                  <polygon points="0,-130 -18,0 18,0" fill="#fef08a" opacity="0.28" transform="rotate(-60)" />
+                  <polygon points="0,-130 -18,0 18,0" fill="#fef08a" opacity="0.28" transform="rotate(-90)" />
+                </g>
+                <circle cx="210" cy="112" r="46" fill="url(#hhCutSun)" stroke="#dc2626" stroke-width="3" class="hatsuhinode-sun" />
+                <polygon points="40,180 166,88 254,88 380,180" fill="#1e293b" stroke="#000000" stroke-width="3" stroke-linejoin="round" />
+                <polygon points="145,104 166,88 254,88 275,104 238,118 210,104 182,118" fill="#f8fafc" />
+                <path d="M0 162 Q105 148 210 162 T420 162 L420 180 L0 180 Z" fill="#fef3c7" opacity="0.45" />
+                <text x="210" y="54" text-anchor="middle" fill="#fef08a" font-size="22" font-weight="900" stroke="#7f1d1d" stroke-width="4" paint-order="stroke" class="hatsuhinode-text">
+                  初日の出!!
+                </text>
+              </svg>
+              <div class="hatsuhinode-caption">
+                まばゆい光で敵全体を攻撃！（150% / 80% / 50% / 25%）
               </div>
             </div>
           </div>
@@ -4528,6 +4598,6 @@
       </div>
     </div>
 
-    <script type="module" src="./app.js?v=1.71"></script>
+    <script type="module" src="./app.js?v=1.81"></script>
   </body>
 </html>
