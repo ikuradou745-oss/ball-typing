@@ -64,6 +64,13 @@ import {
   addMuteTradeSender,
 } from './lib/tradeHelpers.js';
 import {
+  NEWYEAR_PERM_BAN_REASON,
+  NEWYEAR_PLAY_ENABLED,
+  PERM_BAN_SCOPE,
+  containsForbiddenNewYearBallInJson,
+  normalizePermanentBanRecord,
+} from './lib/antiCheatHelpers.js';
+import {
   NEWS_BODY_MAX,
   NEWS_REACTIONS,
   NEWS_SCOPE,
@@ -96,6 +103,7 @@ const NEWS_REACTIONS_FILE = path.join(DATA_DIR, 'newsReactions.json');
 const PLAYER_INVENTORIES_FILE = path.join(DATA_DIR, 'playerInventories.json');
 const PLAYER_BACKUPS_FILE = path.join(DATA_DIR, 'playerBackups.json');
 const ADMIN_COMMANDS_FILE = path.join(DATA_DIR, 'adminCommands.json');
+const PERMANENT_BANS_FILE = path.join(DATA_DIR, 'permanentBans.json');
 
 const ADMIN_SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 const VISITOR_COOKIE_TTL_MS = 365 * 24 * 60 * 60 * 1000;
@@ -3155,11 +3163,114 @@ app.post('/api/player/inventory', (req, res) => {
   };
   invMap[visitorId] = record;
   writeJsonAtomic(PLAYER_INVENTORIES_FILE, invMap);
+
+  let permanentBan = null;
+  if (!NEWYEAR_PLAY_ENABLED) {
+    const forbidden = containsForbiddenNewYearBallInJson(ballsJson);
+    if (forbidden.length > 0) {
+      permanentBan = persistPermanentBanImmutable({
+        visitorId,
+        username,
+        detectedBalls: forbidden,
+        reason: NEWYEAR_PERM_BAN_REASON,
+        bannedAtMs: nowMs,
+      });
+    }
+  }
+
   broadcastWs({
     type: 'inventory_update',
     record,
   });
-  res.json({ ok: true, record });
+  res.json({ ok: true, record, permanentBan });
+});
+
+function persistPermanentBanImmutable(rawInput) {
+  const normalized = normalizePermanentBanRecord(rawInput);
+  if (!normalized || normalized.detectedBalls.length === 0) {
+    return null;
+  }
+  const banMap = readJsonObject(PERMANENT_BANS_FILE);
+  if (banMap[normalized.visitorId]) {
+    // Existing permanent ban is strictly immutable
+    return banMap[normalized.visitorId];
+  }
+  banMap[normalized.visitorId] = normalized;
+  writeJsonAtomic(PERMANENT_BANS_FILE, banMap);
+
+  if (firestoreDb && !firestoreDb.isQuotaPaused?.()) {
+    firestoreDb
+      .setDoc('permanentBans', normalized.visitorId, {
+        visitorId: normalized.visitorId,
+        username: normalized.username,
+        reason: normalized.reason,
+        detectedBalls: normalized.detectedBalls,
+        permanent: true,
+        banScope: PERM_BAN_SCOPE,
+        bannedAtMs: normalized.bannedAtMs,
+        serverAuth: FIRESTORE_SERVER_AUTH,
+        bannedAt: serverTimestamp(),
+      })
+      .catch(() => {});
+  }
+  return normalized;
+}
+
+app.get('/api/permanent-bans/:visitorId', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const visitorId = sanitizeClientTokenId(req.params.visitorId || '');
+  if (!visitorId) {
+    res.status(400).json({ ok: false, error: 'visitorIdが不正です。' });
+    return;
+  }
+  const banMap = readJsonObject(PERMANENT_BANS_FILE);
+  if (banMap[visitorId]) {
+    res.json({ ok: true, banned: true, record: banMap[visitorId] });
+    return;
+  }
+  if (firestoreDb && !firestoreDb.isQuotaPaused?.()) {
+    try {
+      const snap = await firestoreDb.getDoc('permanentBans', visitorId);
+      if (snap && snap.exists && snap.data) {
+        const rec = normalizePermanentBanRecord(snap.data, visitorId);
+        if (rec) {
+          banMap[visitorId] = rec;
+          writeJsonAtomic(PERMANENT_BANS_FILE, banMap);
+          res.json({ ok: true, banned: true, record: rec });
+          return;
+        }
+      }
+    } catch {
+      // Fallback to local map result
+    }
+  }
+  res.json({ ok: true, banned: false, record: null });
+});
+
+app.post('/api/permanent-bans', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const { visitorId: cookieVisitorId } = getOrIssueVisitor(req, res);
+  const body = req.body || {};
+  const visitorId = sanitizeClientTokenId(resolvePresenceDocId(body.visitorId, cookieVisitorId));
+  if (!visitorId) {
+    res.status(400).json({ ok: false, error: 'visitorIdが不正です。' });
+    return;
+  }
+  const username = sanitizePresenceUsername(body.username);
+  const normalized = normalizePermanentBanRecord({
+    visitorId,
+    username,
+    reason: body.reason || NEWYEAR_PERM_BAN_REASON,
+    detectedBalls: body.detectedBalls,
+    permanent: true,
+    bannedAtMs: body.bannedAtMs || Date.now(),
+  });
+  if (!normalized || normalized.detectedBalls.length === 0) {
+    res.status(400).json({ ok: false, error: '検出された禁止ボール情報が不正です。' });
+    return;
+  }
+  const saved = persistPermanentBanImmutable(normalized);
+  res.json({ ok: true, banned: true, record: saved });
 });
 
 app.get('/api/admin/inventories', async (req, res) => {

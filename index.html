@@ -24,7 +24,7 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=M+PLUS+Rounded+1c:wght@500;700;800;900&family=Outfit:wght@700;800;900&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=1.81" />
+    <link rel="stylesheet" href="./styles.css?v=1.91" />
     <script type="module" src="./lib/consoleGuard.js"></script>
   </head>
   <body>
@@ -155,6 +155,14 @@
                   class="arcade-btn hud-more-item menu-btn-updates"
                 >
                   <span class="arcade-outline-white">アップデート内容</span>
+                </button>
+                <button
+                  id="open-story-movies-btn"
+                  type="button"
+                  role="menuitem"
+                  class="arcade-btn hud-more-item menu-btn-story-movies"
+                >
+                  <span class="arcade-outline-white">ストーリームービー</span>
                 </button>
               </div>
             </div>
@@ -1459,6 +1467,92 @@
             </div>
 
             <div id="updates-history-list" class="updates-history-list"></div>
+          </section>
+        </div>
+      </main>
+
+      <!-- Story Mode Chapter 1 Animated Movie Theater Screen -->
+      <main id="story-movies-screen" class="story-movies-stage hidden" aria-label="ストーリームービー画面">
+        <div class="arcade-card story-movies-board">
+          <div class="story-movies-header">
+            <div class="story-movies-title-block">
+              <div class="story-movies-title-row">
+                <h1 class="story-movies-title arcade-outline-white">ストーリームービー</h1>
+                <span class="story-movies-ch-badge">CHAPTER 1</span>
+              </div>
+              <p class="story-movies-subtitle">ボールたちの会話と迫力のタイピング決戦をアニメで体感しよう！</p>
+            </div>
+            <div id="story-movies-ep-tabs" class="story-movies-ep-tabs" role="tablist" aria-label="エピソード選択"></div>
+          </div>
+
+          <section class="story-movie-theater" aria-label="ムービー再生ステージ">
+            <div class="story-movie-ep-meta">
+              <span id="story-movie-stage-label" class="story-movie-stage-label">STAGE 1 – 10</span>
+              <strong id="story-movie-ep-title" class="story-movie-ep-title">第1話：平和な草原と10の試練</strong>
+              <span id="story-movie-scene-counter" class="story-movie-scene-counter tabular-nums">1 / 5</span>
+            </div>
+
+            <div id="story-movie-viewport" class="story-movie-viewport theme-peace" role="region" aria-live="polite">
+              <div class="sm-bg-layer" aria-hidden="true">
+                <div class="sm-sky-glow"></div>
+                <div class="sm-sun-orb"></div>
+                <div class="sm-speed-lines"></div>
+                <div class="sm-horizon"></div>
+                <div class="sm-ground"></div>
+              </div>
+
+              <div class="sm-top-narration">
+                <span id="story-movie-narration" class="sm-narration-text"></span>
+              </div>
+
+              <div id="story-movie-battle-stage" class="sm-battle-stage">
+                <div id="story-movie-left-team" class="sm-team sm-team-left"></div>
+                <div class="sm-vs-center">
+                  <span id="story-movie-vs-badge" class="sm-vs-badge">VS</span>
+                  <div id="story-movie-fx-layer" class="sm-fx-layer" aria-hidden="true"></div>
+                </div>
+                <div id="story-movie-right-team" class="sm-team sm-team-right"></div>
+              </div>
+
+              <div id="story-movie-dialogue-wrap" class="sm-dialogue-wrap hidden" aria-live="polite">
+                <div id="story-movie-dialogue-bubble" class="sm-speech-bubble">
+                  <span id="story-movie-dialogue-speaker" class="sm-dialogue-speaker"></span>
+                  <p id="story-movie-dialogue-text" class="sm-dialogue-text"></p>
+                </div>
+              </div>
+
+              <div id="story-movie-typing-bar" class="sm-typing-bar hidden">
+                <div class="sm-typing-head">
+                  <span id="story-movie-typing-badge" class="sm-typing-badge">TYPING</span>
+                  <span id="story-movie-typing-combo" class="sm-typing-combo"></span>
+                </div>
+                <div id="story-movie-typing-kana" class="sm-typing-kana"></div>
+                <div class="sm-typing-romaji">
+                  <span id="story-movie-romaji-typed" class="sm-romaji-typed"></span><span id="story-movie-romaji-rest" class="sm-romaji-rest"></span>
+                </div>
+                <div class="sm-typing-meter">
+                  <div id="story-movie-typing-fill" class="sm-typing-fill" style="width: 0%"></div>
+                </div>
+              </div>
+
+              <div class="sm-caption-bar">
+                <p id="story-movie-caption-text" class="sm-caption-text"></p>
+              </div>
+            </div>
+
+            <div class="story-movie-controls">
+              <div class="sm-transport-btns">
+                <button id="sm-restart-btn" type="button" class="arcade-btn-sm sm-ctrl-btn" aria-label="最初から再生">↺ 最初</button>
+                <button id="sm-prev-btn" type="button" class="arcade-btn-sm sm-ctrl-btn" aria-label="前のシーンへ">⏮</button>
+                <button id="sm-play-pause-btn" type="button" class="arcade-btn-sm sm-ctrl-btn sm-ctrl-play" aria-label="再生・一時停止">⏸ 一時停止</button>
+                <button id="sm-next-btn" type="button" class="arcade-btn-sm sm-ctrl-btn" aria-label="次のシーンへ">⏭</button>
+                <button id="sm-speed-btn" type="button" class="arcade-btn-sm sm-ctrl-btn sm-ctrl-speed" aria-label="再生速度切り替え">1.0x</button>
+              </div>
+              <div id="sm-timeline-track" class="sm-timeline-track" role="slider" aria-label="再生位置" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+                <div id="sm-timeline-fill" class="sm-timeline-fill" style="width: 0%"></div>
+              </div>
+              <div id="sm-scene-dots" class="sm-scene-dots" aria-label="シーン選択"></div>
+            </div>
           </section>
         </div>
       </main>
@@ -3283,7 +3377,8 @@
           <div class="ban-timer-box">
             <span id="player-ban-timer" class="ban-timer-text">残り時間: 計算中...</span>
           </div>
-          <p class="ban-notice-text">
+          <p id="player-ban-detected" class="ban-detected-text hidden"></p>
+          <p id="player-ban-notice" class="ban-notice-text">
             制限時間が経過するか、管理者により <code>/ban remove</code> が実行されると自動的に解除されます。
           </p>
         </div>
@@ -4598,6 +4693,6 @@
       </div>
     </div>
 
-    <script type="module" src="./app.js?v=1.81"></script>
+    <script type="module" src="./app.js?v=1.91"></script>
   </body>
 </html>

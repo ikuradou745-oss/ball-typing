@@ -718,6 +718,30 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
+    function isValidPermanentBan(data, visitorId) {
+      return data.keys().hasAll(['visitorId', 'username', 'reason', 'detectedBalls', 'permanent', 'banScope', 'bannedAtMs', 'serverAuth', 'bannedAt']) &&
+        data.keys().hasOnly(['visitorId', 'username', 'reason', 'detectedBalls', 'permanent', 'banScope', 'bannedAtMs', 'serverAuth', 'bannedAt']) &&
+        isValidId(data.visitorId) &&
+        data.visitorId == visitorId &&
+        data.username is string &&
+        data.username.size() >= 1 &&
+        data.username.size() <= 20 &&
+        data.reason is string &&
+        data.reason.size() >= 1 &&
+        data.reason.size() <= 240 &&
+        data.detectedBalls is list &&
+        data.detectedBalls.size() >= 1 &&
+        data.detectedBalls.size() <= 10 &&
+        data.permanent == true &&
+        data.banScope is string &&
+        data.banScope == 'permanent_ban' &&
+        data.bannedAtMs is int &&
+        data.bannedAtMs >= 0 &&
+        isServerAuth(data.serverAuth) &&
+        data.bannedAt is timestamp &&
+        data.bannedAt == request.time;
+    }
+
     // Connection validation probe (get only for exact 'connection' doc)
     match /test/{docId} {
       allow get: if isValidId(docId) && docId == 'connection';
@@ -1212,6 +1236,16 @@ service cloud.firestore {
         incoming().serverAuth == existing().serverAuth &&
         incoming().diff(existing()).affectedKeys().hasOnly(['username', 'ballsJson', 'totalBalls', 'updatedAt']);
       allow delete: if false;
+    }
+
+    // Immutable permanent ban records (append-only; cannot be modified or deleted by clients)
+    match /permanentBans/{visitorId} {
+      allow get: if isValidId(visitorId) &&
+        (resource == null || resource.data.banScope == 'permanent_ban');
+      allow list: if resource.data.banScope == 'permanent_ban';
+      allow create: if isValidId(visitorId) &&
+        isValidPermanentBan(incoming(), visitorId);
+      allow update, delete: if false;
     }
   }
 }

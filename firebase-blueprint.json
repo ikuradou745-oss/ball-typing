@@ -1041,6 +1041,38 @@
         "serverAuth",
         "updatedAt"
       ]
+    },
+    "PermanentBan": {
+      "title": "PermanentBan",
+      "description": "Immutable permanent ban record created when a player holds forbidden pre-release New Year crate balls.",
+      "type": "object",
+      "properties": {
+        "visitorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "detectedBalls": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 64 },
+          "minItems": 1,
+          "maxItems": 10
+        },
+        "permanent": { "type": "boolean" },
+        "banScope": { "type": "string", "enum": ["permanent_ban"] },
+        "bannedAtMs": { "type": "integer", "minimum": 0 },
+        "serverAuth": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "bannedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "visitorId",
+        "username",
+        "reason",
+        "detectedBalls",
+        "permanent",
+        "banScope",
+        "bannedAtMs",
+        "serverAuth",
+        "bannedAt"
+      ]
     }
   },
   "firestore": {
@@ -1127,6 +1159,10 @@
     "/playerInventories/{visitorId}": {
       "schema": { "$ref": "#/entities/PlayerInventory" },
       "description": "Compact ball ownership snapshots used by the admin /remove list screen."
+    },
+    "/permanentBans/{visitorId}": {
+      "schema": { "$ref": "#/entities/PermanentBan" },
+      "description": "Immutable append-only permanent ban records for anti-cheat violations."
     }
   }
 }

@@ -59,6 +59,10 @@ async function ensureFirebaseSdkLoaded() {
 }
 import { BALL_CATALOG } from './assets/ballImages.js';
 import {
+  PERM_BAN_SCOPE,
+  normalizePermanentBanRecord,
+} from './lib/antiCheatHelpers.js';
+import {
   PARTY_CHAT_HISTORY_LIMIT,
   PARTY_ENDLESS_START_WAVES,
   PARTY_INVITE_SCOPE,
@@ -2182,6 +2186,82 @@ export async function fetchTradeOnlinePlayers() {
     console.warn('Fetch trade online players warning:', error?.message || error);
     return { ok: true, data: { ok: true, players: [] } };
   }
+}
+
+export async function recordPermanentBan(rawRecord = {}) {
+  const cleanId = sanitizeEventTokenId(rawRecord.visitorId || '') || getOrCreateClientPresenceId();
+  const normalized = normalizePermanentBanRecord({
+    ...rawRecord,
+    visitorId: cleanId,
+    permanent: true,
+  });
+  if (!normalized || normalized.detectedBalls.length === 0) {
+    return null;
+  }
+
+  let serverSaved = null;
+  if (detectedBackendMode !== 'static') {
+    const res = await fetchBackendJson('/api/permanent-bans', {
+      method: 'POST',
+      headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+      credentials: 'same-origin',
+      body: JSON.stringify(normalized),
+    });
+    if (res.backendAvailable && res.ok && res.data?.record) {
+      serverSaved = normalizePermanentBanRecord(res.data.record, cleanId);
+    }
+  }
+
+  try {
+    const { db } = await ensureFirebase();
+    const banRef = doc(db, 'permanentBans', cleanId);
+    const existing = await getDocFromServer(banRef).catch(() => null);
+    if (!existing || !existing.exists()) {
+      await setDoc(banRef, {
+        visitorId: normalized.visitorId,
+        username: normalized.username,
+        reason: normalized.reason,
+        detectedBalls: normalized.detectedBalls,
+        permanent: true,
+        banScope: PERM_BAN_SCOPE,
+        bannedAtMs: normalized.bannedAtMs,
+        serverAuth: FIRESTORE_SERVER_AUTH,
+        bannedAt: serverTimestamp(),
+      });
+    }
+  } catch {
+    // Immutable rule may reject duplicate create; server copy still holds the record
+  }
+
+  return serverSaved || normalized;
+}
+
+export async function fetchPermanentBan(visitorId = '') {
+  const cleanId = sanitizeEventTokenId(visitorId || '') || getOrCreateClientPresenceId();
+  if (!cleanId) return null;
+
+  if (detectedBackendMode !== 'static') {
+    const res = await fetchBackendJson(`/api/permanent-bans/${encodeURIComponent(cleanId)}`, {
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: buildAuthHeaders(),
+    });
+    if (res.backendAvailable && res.ok && res.data?.banned && res.data?.record) {
+      return normalizePermanentBanRecord(res.data.record, cleanId);
+    }
+  }
+
+  try {
+    const { db } = await ensureFirebase();
+    const banRef = doc(db, 'permanentBans', cleanId);
+    const snap = await getDocFromServer(banRef).catch(() => null);
+    if (snap && snap.exists()) {
+      return normalizePermanentBanRecord(snap.data(), cleanId);
+    }
+  } catch {
+    // Ignore transient network errors
+  }
+  return null;
 }
 
 export async function fetchAllTradeDirectoryPlayers() {

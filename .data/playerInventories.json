@@ -1230,5 +1230,26 @@
     "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
     "totalBalls": 1,
     "updatedAtMs": 1798813025081
+  },
+  "906b301594ef198bde272c38": {
+    "visitorId": "906b301594ef198bde272c38",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798878341200
+  },
+  "9690771756a0c902589b3d8e": {
+    "visitorId": "9690771756a0c902589b3d8e",
+    "username": "プレイヤー1",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798878366114
+  },
+  "1d94f20a384a504f7dd5660e": {
+    "visitorId": "1d94f20a384a504f7dd5660e",
+    "username": "テスト違反者",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1},{\"id\":\"mochi_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 2,
+    "updatedAtMs": 1798878394552
   }
 }

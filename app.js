@@ -113,6 +113,8 @@ import {
   fetchAllPlayerInventories,
   fetchAllTradeDirectoryPlayers,
   subscribePlayerInventories,
+  recordPermanentBan,
+  fetchPermanentBan,
 } from './firebaseClient.js';
 import {
   POST_MESSAGE_MAX,
@@ -191,7 +193,21 @@ import {
   filterUpdateLog,
   getCurrentAppVersion,
   getShowcaseReelById,
-} from './lib/updateLogHelpers.js?v=1.81';
+} from './lib/updateLogHelpers.js?v=1.91';
+import {
+  PERM_BAN_BACKUP_KEY,
+  PERM_BAN_IDB_KEY,
+  PERM_BAN_IDB_NAME,
+  PERM_BAN_IDB_STORE,
+  PERM_BAN_STORAGE_KEY,
+  normalizePermanentBanRecord,
+  shouldTriggerNewYearPermBan,
+} from './lib/antiCheatHelpers.js?v=1.91';
+import {
+  STORY_MOVIES,
+  getStoryMovieById,
+  getStoryMovieFrame,
+} from './lib/storyMovieHelpers.js?v=1.91';
 import {
   TYPING_SHIELD_MAX,
   TYPING_WORDS,
@@ -936,6 +952,10 @@ function hasAnyClonedBallRef(raw) {
   return false;
 }
 
+let activePermanentBanRecord = null;
+let permBanEnforcementInFlight = false;
+let permBanReady = false;
+
 function loadProfile() {
   try {
     let raw = localStorage.getItem(STORAGE_KEY);
@@ -1003,6 +1023,9 @@ function saveProfile(nextProfile) {
     schedulePlayerInventorySync(nextProfile);
   }
   scheduleWebKeyBackup(nextProfile);
+  if (permBanReady && typeof triggerPermanentBanIfViolated === 'function') {
+    triggerPermanentBanIfViolated(nextProfile);
+  }
 }
 
 function saveProfileOnBackground(nextProfile) {
@@ -1481,6 +1504,7 @@ const openUpgradeBtn = document.getElementById('open-upgrade-btn');
 const upgradeScreenEl = document.getElementById('upgrade-screen');
 const openIndexBtn = document.getElementById('open-index-btn');
 const openUpdatesBtn = document.getElementById('open-updates-btn');
+const openStoryMoviesBtn = document.getElementById('open-story-movies-btn');
 const homeMoreMenuBtn = document.getElementById('home-more-menu-btn');
 const homeMoreMenuPanel = document.getElementById('home-more-menu-panel');
 const indexScreenEl = document.getElementById('index-screen');
@@ -1505,6 +1529,36 @@ const updatesTimelineFillEl = document.getElementById('updates-timeline-fill');
 const updatesSceneDotsEl = document.getElementById('updates-scene-dots');
 const updatesFilterBarEl = document.getElementById('updates-filter-bar');
 const updatesHistoryListEl = document.getElementById('updates-history-list');
+const storyMoviesScreenEl = document.getElementById('story-movies-screen');
+const storyMoviesEpTabsEl = document.getElementById('story-movies-ep-tabs');
+const storyMovieStageLabelEl = document.getElementById('story-movie-stage-label');
+const storyMovieEpTitleEl = document.getElementById('story-movie-ep-title');
+const storyMovieSceneCounterEl = document.getElementById('story-movie-scene-counter');
+const storyMovieViewportEl = document.getElementById('story-movie-viewport');
+const storyMovieNarrationEl = document.getElementById('story-movie-narration');
+const storyMovieLeftTeamEl = document.getElementById('story-movie-left-team');
+const storyMovieRightTeamEl = document.getElementById('story-movie-right-team');
+const storyMovieFxLayerEl = document.getElementById('story-movie-fx-layer');
+const storyMovieDialogueWrapEl = document.getElementById('story-movie-dialogue-wrap');
+const storyMovieDialogueBubbleEl = document.getElementById('story-movie-dialogue-bubble');
+const storyMovieDialogueSpeakerEl = document.getElementById('story-movie-dialogue-speaker');
+const storyMovieDialogueTextEl = document.getElementById('story-movie-dialogue-text');
+const storyMovieTypingBarEl = document.getElementById('story-movie-typing-bar');
+const storyMovieTypingBadgeEl = document.getElementById('story-movie-typing-badge');
+const storyMovieTypingComboEl = document.getElementById('story-movie-typing-combo');
+const storyMovieTypingKanaEl = document.getElementById('story-movie-typing-kana');
+const storyMovieRomajiTypedEl = document.getElementById('story-movie-romaji-typed');
+const storyMovieRomajiRestEl = document.getElementById('story-movie-romaji-rest');
+const storyMovieTypingFillEl = document.getElementById('story-movie-typing-fill');
+const storyMovieCaptionTextEl = document.getElementById('story-movie-caption-text');
+const smRestartBtn = document.getElementById('sm-restart-btn');
+const smPrevBtn = document.getElementById('sm-prev-btn');
+const smPlayPauseBtn = document.getElementById('sm-play-pause-btn');
+const smNextBtn = document.getElementById('sm-next-btn');
+const smSpeedBtn = document.getElementById('sm-speed-btn');
+const smTimelineTrackEl = document.getElementById('sm-timeline-track');
+const smTimelineFillEl = document.getElementById('sm-timeline-fill');
+const smSceneDotsEl = document.getElementById('sm-scene-dots');
 const openTradeBtn = document.getElementById('open-trade-btn');
 const openCraftBtn = document.getElementById('open-craft-btn');
 const openEquipBtn = document.getElementById('open-equip-btn');
@@ -11293,6 +11347,7 @@ function applyScreenVisibility() {
   const isUpgrade = currentScreen === 'upgrade';
   const isIndex = currentScreen === 'index';
   const isUpdates = currentScreen === 'updates';
+  const isStoryMovies = currentScreen === 'story_movies';
   const isTrade = currentScreen === 'trade';
   const isCraft = currentScreen === 'craft';
   const isEquip = currentScreen === 'equip';
@@ -11322,6 +11377,7 @@ function applyScreenVisibility() {
   if (upgradeScreenEl) upgradeScreenEl.classList.toggle('hidden', !isUpgrade);
   if (indexScreenEl) indexScreenEl.classList.toggle('hidden', !isIndex);
   if (updatesScreenEl) updatesScreenEl.classList.toggle('hidden', !isUpdates);
+  if (storyMoviesScreenEl) storyMoviesScreenEl.classList.toggle('hidden', !isStoryMovies);
   if (tradeScreenEl) tradeScreenEl.classList.toggle('hidden', !isTrade);
   if (craftScreenEl) craftScreenEl.classList.toggle('hidden', !isCraft);
   if (equipScreenEl) equipScreenEl.classList.toggle('hidden', !isEquip);
@@ -13454,6 +13510,7 @@ function setScreen(screen) {
   const isUpgrade = currentScreen === 'upgrade';
   const isIndex = currentScreen === 'index';
   const isUpdates = currentScreen === 'updates';
+  const isStoryMovies = currentScreen === 'story_movies';
   const isTrade = currentScreen === 'trade';
   const isCraft = currentScreen === 'craft';
   const isEquip = currentScreen === 'equip';
@@ -13578,6 +13635,12 @@ function setScreen(screen) {
     openUpdatesScreenContent();
   } else {
     stopUpdatesShowcaseTimer();
+  }
+
+  if (isStoryMovies) {
+    openStoryMoviesScreenContent();
+  } else {
+    stopStoryMoviesTimer();
   }
 
   if (isCraft) {
@@ -14227,6 +14290,14 @@ if (openUpdatesBtn) {
     setHomeMoreMenuOpen(false);
     playOpenSound(profile.volume);
     setScreen('updates');
+  });
+}
+
+if (openStoryMoviesBtn) {
+  openStoryMoviesBtn.addEventListener('click', () => {
+    setHomeMoreMenuOpen(false);
+    playOpenSound(profile.volume);
+    setScreen('story_movies');
   });
 }
 
@@ -16339,6 +16410,299 @@ function openUpdatesScreenContent() {
   startUpdatesShowcaseTimer();
 }
 
+// =========================================================================
+// Story Mode Chapter 1 Animated Movie Theater
+// =========================================================================
+const STORY_MOVIE_SPEEDS = [1.0, 1.5, 2.0];
+let activeStoryMovieId = STORY_MOVIES[0]?.id || 'ch1_ep1';
+let activeStoryMovieSceneIdx = 0;
+let activeStoryMovieElapsedMs = 0;
+let storyMovieSpeedIdx = 0;
+let storyMovieIsPlaying = true;
+let storyMovieTimerId = null;
+let storyMovieLastTickMs = 0;
+let lastRenderedStoryMovieSceneKey = '';
+
+function getActiveStoryMovie() {
+  return getStoryMovieById(activeStoryMovieId);
+}
+
+function stopStoryMoviesTimer() {
+  if (storyMovieTimerId) {
+    clearInterval(storyMovieTimerId);
+    storyMovieTimerId = null;
+  }
+}
+
+function startStoryMoviesTimer() {
+  stopStoryMoviesTimer();
+  storyMovieLastTickMs = Date.now();
+  storyMovieTimerId = setInterval(() => {
+    if (!storyMovieIsPlaying || currentScreen !== 'story_movies') {
+      storyMovieLastTickMs = Date.now();
+      return;
+    }
+    const movie = getActiveStoryMovie();
+    if (!movie) return;
+    const now = Date.now();
+    const dt = Math.max(0, Math.min(200, now - storyMovieLastTickMs));
+    storyMovieLastTickMs = now;
+    const speed = STORY_MOVIE_SPEEDS[storyMovieSpeedIdx] || 1.0;
+    const scene = movie.scenes[activeStoryMovieSceneIdx];
+    const dur = Math.max(1500, Number(scene?.durationMs) || 5000);
+    activeStoryMovieElapsedMs += dt * speed;
+    if (activeStoryMovieElapsedMs >= dur) {
+      activeStoryMovieElapsedMs = 0;
+      activeStoryMovieSceneIdx = (activeStoryMovieSceneIdx + 1) % movie.scenes.length;
+    }
+    renderStoryMovieFrame();
+  }, 60);
+}
+
+function renderStoryMovieEpTabs() {
+  if (!storyMoviesEpTabsEl) return;
+  storyMoviesEpTabsEl.innerHTML = '';
+  STORY_MOVIES.forEach((movie) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('role', 'tab');
+    const isActive = movie.id === activeStoryMovieId;
+    btn.setAttribute('aria-selected', String(isActive));
+    btn.className = `sm-ep-tab ep-${movie.episodeNum}${isActive ? ' is-active' : ''}`;
+    btn.textContent = movie.tabLabel;
+    btn.addEventListener('click', () => {
+      if (activeStoryMovieId === movie.id) return;
+      playClickSound(profile.volume);
+      activeStoryMovieId = movie.id;
+      activeStoryMovieSceneIdx = 0;
+      activeStoryMovieElapsedMs = 0;
+      storyMovieIsPlaying = true;
+      lastRenderedStoryMovieSceneKey = '';
+      renderStoryMovieEpTabs();
+      renderStoryMovieSceneDots();
+      renderStoryMovieFrame();
+      updateStoryMovieControlsUI();
+    });
+    storyMoviesEpTabsEl.appendChild(btn);
+  });
+}
+
+function renderStoryMovieSceneDots() {
+  if (!smSceneDotsEl) return;
+  const movie = getActiveStoryMovie();
+  if (!movie) return;
+  smSceneDotsEl.innerHTML = '';
+  movie.scenes.forEach((sc, idx) => {
+    const dot = document.createElement('button');
+    dot.type = 'button';
+    dot.className = `sm-scene-dot${idx === activeStoryMovieSceneIdx ? ' is-active' : ''}`;
+    dot.setAttribute('aria-label', `シーン ${idx + 1}: ${sc.stageLabel}`);
+    dot.addEventListener('click', () => {
+      playClickSound(profile.volume);
+      activeStoryMovieSceneIdx = idx;
+      activeStoryMovieElapsedMs = 0;
+      renderStoryMovieFrame();
+    });
+    smSceneDotsEl.appendChild(dot);
+  });
+}
+
+function updateStoryMovieControlsUI() {
+  if (smPlayPauseBtn) {
+    smPlayPauseBtn.textContent = storyMovieIsPlaying ? '⏸ 一時停止' : '▶ 再生';
+  }
+  if (smSpeedBtn) {
+    const sp = STORY_MOVIE_SPEEDS[storyMovieSpeedIdx] || 1.0;
+    smSpeedBtn.textContent = `${sp.toFixed(1)}x`;
+  }
+}
+
+function buildStoryMovieTeamHtml(team, hpValues, koFlags, flashFlag) {
+  return (Array.isArray(team) ? team : [])
+    .map((u, idx) => {
+      const spec = resolveBallSpec(u.id, BALL_CATALOG) || BALL_CATALOG[u.id] || BALL_CATALOG.sponge_ball;
+      const svg = spec?.svg || '';
+      const hp = Math.max(0, Number(hpValues[idx] ?? u.maxHp ?? 10));
+      const maxHp = Math.max(1, Number(u.maxHp) || 10);
+      const pct = Math.max(0, Math.min(100, Math.round((hp / maxHp) * 100)));
+      const cls = ['sm-unit'];
+      if (koFlags[idx]) cls.push('is-ko');
+      else if (flashFlag) cls.push('is-hit');
+      return `
+        <div class="${cls.join(' ')}">
+          <span class="sm-unit-lv">${u.levelText || ''}</span>
+          <div class="sm-unit-svg">${svg}</div>
+          <span class="sm-unit-name">${u.label || spec?.name || u.id}</span>
+          <div class="sm-hp-bar"><div class="sm-hp-fill" style="width:${pct}%"></div></div>
+          <span class="sm-hp-num tabular-nums">${hp}/${maxHp}</span>
+        </div>`;
+    })
+    .join('');
+}
+
+function renderStoryMovieFrame() {
+  const movie = getActiveStoryMovie();
+  if (!movie || !storyMovieViewportEl) return;
+  const scene = movie.scenes[activeStoryMovieSceneIdx] || movie.scenes[0];
+  const dur = Math.max(1500, Number(scene?.durationMs) || 5000);
+  const progress01 = Math.max(0, Math.min(1, activeStoryMovieElapsedMs / dur));
+  const frame = getStoryMovieFrame(movie, activeStoryMovieSceneIdx, progress01);
+
+  if (storyMovieStageLabelEl) storyMovieStageLabelEl.textContent = scene.stageLabel || movie.stageRange;
+  if (storyMovieEpTitleEl) storyMovieEpTitleEl.textContent = movie.title;
+  if (storyMovieSceneCounterEl) {
+    storyMovieSceneCounterEl.textContent = `${activeStoryMovieSceneIdx + 1} / ${movie.scenes.length}`;
+  }
+  if (storyMovieNarrationEl) storyMovieNarrationEl.textContent = scene.narration || '';
+  if (storyMovieCaptionTextEl) storyMovieCaptionTextEl.textContent = scene.caption || '';
+
+  const themeClasses = ['theme-peace', 'theme-dusk', 'theme-war', 'theme-boss', 'theme-hard', 'theme-victory'];
+  storyMovieViewportEl.classList.remove(...themeClasses);
+  storyMovieViewportEl.classList.add(`theme-${scene.bgTheme || 'peace'}`);
+  storyMovieViewportEl.classList.toggle('is-action', frame.showFx || frame.phase === 'typing');
+  storyMovieViewportEl.classList.toggle('is-shaking', frame.shakeTarget !== 'none');
+
+  const sceneKey = `${movie.id}:${activeStoryMovieSceneIdx}`;
+  const isNewScene = sceneKey !== lastRenderedStoryMovieSceneKey;
+  if (isNewScene) {
+    lastRenderedStoryMovieSceneKey = sceneKey;
+    renderStoryMovieSceneDots();
+  }
+
+  if (storyMovieLeftTeamEl) {
+    storyMovieLeftTeamEl.classList.toggle('is-lunge', frame.lungeSide === 'left');
+    storyMovieLeftTeamEl.innerHTML = buildStoryMovieTeamHtml(
+      scene.leftTeam,
+      frame.leftHpValues,
+      frame.leftKo,
+      frame.flashTarget === 'left'
+    );
+  }
+  if (storyMovieRightTeamEl) {
+    storyMovieRightTeamEl.classList.toggle('is-lunge', frame.lungeSide === 'right');
+    storyMovieRightTeamEl.innerHTML = buildStoryMovieTeamHtml(
+      scene.rightTeam,
+      frame.rightHpValues,
+      frame.rightKo,
+      frame.flashTarget === 'right'
+    );
+  }
+
+  if (storyMovieFxLayerEl) {
+    let fxHtml = '';
+    if (frame.showFx) {
+      fxHtml += `<div class="sm-fx-beam fx-${frame.fxKind}"></div>`;
+    }
+    if (frame.showDmg && scene.typingBattle?.dmgText) {
+      fxHtml += `<div class="sm-dmg-pop">${scene.typingBattle.dmgText}</div>`;
+    }
+    storyMovieFxLayerEl.innerHTML = fxHtml;
+  }
+
+  if (storyMovieDialogueWrapEl && storyMovieDialogueBubbleEl) {
+    if (frame.showDialogue && scene.dialogue) {
+      storyMovieDialogueWrapEl.classList.remove('hidden', 'side-left', 'side-right');
+      storyMovieDialogueWrapEl.classList.add(`side-${scene.dialogue.side || 'left'}`);
+      storyMovieDialogueBubbleEl.className = `sm-speech-bubble mood-${scene.dialogue.mood || 'calm'}`;
+      if (storyMovieDialogueSpeakerEl) storyMovieDialogueSpeakerEl.textContent = scene.dialogue.speaker || '';
+      if (storyMovieDialogueTextEl) storyMovieDialogueTextEl.textContent = scene.dialogue.text || '';
+    } else {
+      storyMovieDialogueWrapEl.classList.add('hidden');
+    }
+  }
+
+  if (storyMovieTypingBarEl) {
+    if (frame.hasBattle && frame.phase !== 'enter' && scene.typingBattle) {
+      storyMovieTypingBarEl.classList.remove('hidden');
+      if (storyMovieTypingBadgeEl) storyMovieTypingBadgeEl.textContent = scene.typingBattle.badge || 'TYPING';
+      if (storyMovieTypingComboEl) storyMovieTypingComboEl.textContent = scene.typingBattle.combo || '';
+      if (storyMovieTypingKanaEl) storyMovieTypingKanaEl.textContent = scene.typingBattle.kana || '';
+      if (storyMovieRomajiTypedEl) storyMovieRomajiTypedEl.textContent = frame.typedRomaji;
+      if (storyMovieRomajiRestEl) storyMovieRomajiRestEl.textContent = frame.remainingRomaji;
+      if (storyMovieTypingFillEl) storyMovieTypingFillEl.style.width = `${frame.typingPct}%`;
+    } else {
+      storyMovieTypingBarEl.classList.add('hidden');
+    }
+  }
+
+  const pct = Math.round(progress01 * 100);
+  if (smTimelineFillEl) smTimelineFillEl.style.width = `${pct}%`;
+  if (smTimelineTrackEl) smTimelineTrackEl.setAttribute('aria-valuenow', String(pct));
+}
+
+function openStoryMoviesScreenContent() {
+  lastRenderedStoryMovieSceneKey = '';
+  storyMovieIsPlaying = true;
+  renderStoryMovieEpTabs();
+  renderStoryMovieSceneDots();
+  renderStoryMovieFrame();
+  updateStoryMovieControlsUI();
+  startStoryMoviesTimer();
+}
+
+if (smPlayPauseBtn) {
+  smPlayPauseBtn.addEventListener('click', () => {
+    playClickSound(profile.volume);
+    storyMovieIsPlaying = !storyMovieIsPlaying;
+    storyMovieLastTickMs = Date.now();
+    updateStoryMovieControlsUI();
+  });
+}
+
+if (smRestartBtn) {
+  smRestartBtn.addEventListener('click', () => {
+    playClickSound(profile.volume);
+    activeStoryMovieSceneIdx = 0;
+    activeStoryMovieElapsedMs = 0;
+    storyMovieIsPlaying = true;
+    storyMovieLastTickMs = Date.now();
+    renderStoryMovieFrame();
+    updateStoryMovieControlsUI();
+  });
+}
+
+if (smPrevBtn) {
+  smPrevBtn.addEventListener('click', () => {
+    const movie = getActiveStoryMovie();
+    if (!movie) return;
+    playClickSound(profile.volume);
+    activeStoryMovieSceneIdx = (activeStoryMovieSceneIdx - 1 + movie.scenes.length) % movie.scenes.length;
+    activeStoryMovieElapsedMs = 0;
+    renderStoryMovieFrame();
+  });
+}
+
+if (smNextBtn) {
+  smNextBtn.addEventListener('click', () => {
+    const movie = getActiveStoryMovie();
+    if (!movie) return;
+    playClickSound(profile.volume);
+    activeStoryMovieSceneIdx = (activeStoryMovieSceneIdx + 1) % movie.scenes.length;
+    activeStoryMovieElapsedMs = 0;
+    renderStoryMovieFrame();
+  });
+}
+
+if (smSpeedBtn) {
+  smSpeedBtn.addEventListener('click', () => {
+    playClickSound(profile.volume);
+    storyMovieSpeedIdx = (storyMovieSpeedIdx + 1) % STORY_MOVIE_SPEEDS.length;
+    updateStoryMovieControlsUI();
+  });
+}
+
+if (smTimelineTrackEl) {
+  smTimelineTrackEl.addEventListener('click', (e) => {
+    const movie = getActiveStoryMovie();
+    if (!movie) return;
+    const rect = smTimelineTrackEl.getBoundingClientRect();
+    const ratio = rect.width > 0 ? Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) : 0;
+    const scene = movie.scenes[activeStoryMovieSceneIdx];
+    activeStoryMovieElapsedMs = ratio * (Number(scene?.durationMs) || 5000);
+    renderStoryMovieFrame();
+  });
+}
+
 if (updatesPlayPauseBtn) {
   updatesPlayPauseBtn.addEventListener('click', () => {
     playClickSound(profile.volume);
@@ -17043,7 +17407,169 @@ function applyPlayerBan(durationSec, issuerName = '') {
   showPlayerBanOverlay(untilMs, issuerName);
 }
 
+function openPermBanIdb() {
+  return new Promise((resolve) => {
+    try {
+      if (typeof indexedDB === 'undefined') {
+        resolve(null);
+        return;
+      }
+      const req = indexedDB.open(PERM_BAN_IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(PERM_BAN_IDB_STORE)) {
+          db.createObjectStore(PERM_BAN_IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function readPermBanFromIdb() {
+  const db = await openPermBanIdb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(PERM_BAN_IDB_STORE, 'readonly');
+      const store = tx.objectStore(PERM_BAN_IDB_STORE);
+      const req = store.get(PERM_BAN_IDB_KEY);
+      req.onsuccess = () => resolve(normalizePermanentBanRecord(req.result));
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function writePermBanToIdb(record) {
+  const db = await openPermBanIdb();
+  if (!db) return;
+  try {
+    const tx = db.transaction(PERM_BAN_IDB_STORE, 'readwrite');
+    tx.objectStore(PERM_BAN_IDB_STORE).put(record, PERM_BAN_IDB_KEY);
+  } catch {
+    // Ignore IDB errors
+  }
+}
+
+function readPermBanSyncLock() {
+  const sources = [];
+  try {
+    sources.push(localStorage.getItem(PERM_BAN_STORAGE_KEY));
+    sources.push(localStorage.getItem(PERM_BAN_BACKUP_KEY));
+  } catch {}
+  try {
+    sources.push(sessionStorage.getItem(PERM_BAN_STORAGE_KEY));
+  } catch {}
+  for (const raw of sources) {
+    if (!raw) continue;
+    try {
+      const parsed = normalizePermanentBanRecord(JSON.parse(raw));
+      if (parsed) return parsed;
+    } catch {}
+  }
+  return null;
+}
+
+function writePermBanClientLocks(record) {
+  const serialized = JSON.stringify(record);
+  try {
+    localStorage.setItem(PERM_BAN_STORAGE_KEY, serialized);
+    localStorage.setItem(PERM_BAN_BACKUP_KEY, serialized);
+  } catch {}
+  try {
+    sessionStorage.setItem(PERM_BAN_STORAGE_KEY, serialized);
+  } catch {}
+  writePermBanToIdb(record).catch(() => {});
+}
+
+function showPermanentBanOverlay(record) {
+  const normalized = normalizePermanentBanRecord(record);
+  if (!normalized) return;
+  activePermanentBanRecord = normalized;
+  writePermBanClientLocks(normalized);
+
+  if (playerBanCountdownInterval) {
+    clearInterval(playerBanCountdownInterval);
+    playerBanCountdownInterval = null;
+  }
+  stopStoryMoviesTimer();
+  stopUpdatesShowcaseTimer();
+  if (currentPartyRoom) {
+    leaveCurrentPartyRoomIfJoined();
+  }
+  if (currentScreen === 'battle') {
+    setScreen('home');
+  }
+
+  const modal = document.getElementById('player-ban-modal');
+  const dialog = modal?.querySelector('.ban-dialog');
+  const titleEl = document.getElementById('player-ban-title');
+  const issuerEl = document.getElementById('player-ban-issuer');
+  const timerEl = document.getElementById('player-ban-timer');
+  const detectedEl = document.getElementById('player-ban-detected');
+  const noticeEl = document.getElementById('player-ban-notice');
+  if (!modal) return;
+
+  if (dialog) dialog.classList.add('is-permanent');
+  if (titleEl) titleEl.textContent = '⛔ 永久アクセス制限（永久BAN）';
+  if (issuerEl) issuerEl.textContent = normalized.reason;
+  if (timerEl) timerEl.textContent = '解除不可 · 永久BAN（BANデータは厳重に保存済み）';
+  if (detectedEl) {
+    const names = (normalized.detectedBalls || []).map((id) => BALL_CATALOG[id]?.name || id);
+    if (names.length > 0) {
+      detectedEl.textContent = `検出された禁止ボール: ${names.join(' / ')}`;
+      detectedEl.classList.remove('hidden');
+    } else {
+      detectedEl.classList.add('hidden');
+    }
+  }
+  if (noticeEl) {
+    noticeEl.textContent = 'この制限は管理者コマンド（/ban remove）やデータ消去では解除できません。';
+  }
+  modal.classList.remove('hidden');
+}
+
+function triggerPermanentBanIfViolated(profileState) {
+  if (activePermanentBanRecord) {
+    showPermanentBanOverlay(activePermanentBanRecord);
+    return true;
+  }
+  const check = shouldTriggerNewYearPermBan(profileState);
+  if (!check.shouldBan) return false;
+
+  const visitorId = getSelfVisitorId();
+  const record = normalizePermanentBanRecord({
+    visitorId,
+    username: profileState?.username || 'プレイヤー',
+    reason: check.reason,
+    detectedBalls: check.detectedBalls,
+    permanent: true,
+    bannedAtMs: Date.now(),
+  });
+  if (!record) return false;
+
+  showPermanentBanOverlay(record);
+  if (!permBanEnforcementInFlight) {
+    permBanEnforcementInFlight = true;
+    recordPermanentBan(record)
+      .catch(() => {})
+      .finally(() => {
+        permBanEnforcementInFlight = false;
+      });
+  }
+  return true;
+}
+
 function clearPlayerBan(issuerName = '') {
+  if (activePermanentBanRecord || readPermBanSyncLock()) {
+    showPermanentBanOverlay(activePermanentBanRecord || readPermBanSyncLock());
+    return;
+  }
   try {
     localStorage.removeItem(PLAYER_BAN_STORAGE_KEY);
     localStorage.removeItem(PLAYER_BAN_ISSUER_KEY);
@@ -17058,6 +17584,36 @@ function clearPlayerBan(issuerName = '') {
 }
 
 function checkInitialPlayerBan() {
+  permBanReady = true;
+  const localPerm = readPermBanSyncLock();
+  if (localPerm) {
+    showPermanentBanOverlay(localPerm);
+    recordPermanentBan(localPerm).catch(() => {});
+    return;
+  }
+  if (typeof profile !== 'undefined' && triggerPermanentBanIfViolated(profile)) {
+    return;
+  }
+  readPermBanFromIdb()
+    .then((idbBan) => {
+      if (idbBan) {
+        showPermanentBanOverlay(idbBan);
+        recordPermanentBan(idbBan).catch(() => {});
+      }
+    })
+    .catch(() => {});
+
+  const vid = typeof getSelfVisitorId === 'function' ? getSelfVisitorId() : '';
+  if (vid) {
+    fetchPermanentBan(vid)
+      .then((remoteBan) => {
+        if (remoteBan) {
+          showPermanentBanOverlay(remoteBan);
+        }
+      })
+      .catch(() => {});
+  }
+
   const remainingMs = getPlayerBanRemainingMs();
   if (remainingMs > 0) {
     const untilMs = Date.now() + remainingMs;
