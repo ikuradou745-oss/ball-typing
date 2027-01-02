@@ -24,7 +24,10 @@ import {
   sanitizePresenceUsername,
   splitPresenceRecords,
 } from './lib/presenceHelpers.js';
-import { verifyAdminCodeDigest } from './lib/adminAuthHelpers.js';
+import {
+  verifyAdminCodeDigest,
+  verifyAiStudioUnbanCodeDigest,
+} from './lib/adminAuthHelpers.js';
 import {
   buildProfileBackupPayload,
   sanitizeWebKey,
@@ -67,7 +70,11 @@ import {
   NEWYEAR_PERM_BAN_REASON,
   NEWYEAR_PLAY_ENABLED,
   PERM_BAN_SCOPE,
+  PERM_BAN_UNLOCK_SCOPE,
   containsForbiddenNewYearBallInJson,
+  isAiStudioDevHost,
+  isAiStudioParentHost,
+  isAiStudioSharedHost,
   normalizePermanentBanRecord,
 } from './lib/antiCheatHelpers.js';
 import {
@@ -104,6 +111,8 @@ const PLAYER_INVENTORIES_FILE = path.join(DATA_DIR, 'playerInventories.json');
 const PLAYER_BACKUPS_FILE = path.join(DATA_DIR, 'playerBackups.json');
 const ADMIN_COMMANDS_FILE = path.join(DATA_DIR, 'adminCommands.json');
 const PERMANENT_BANS_FILE = path.join(DATA_DIR, 'permanentBans.json');
+const PERMANENT_BAN_UNLOCKS_FILE = path.join(DATA_DIR, 'permanentBanUnlocks.json');
+const permBanUnlockAttempts = new Map();
 
 const ADMIN_SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 const VISITOR_COOKIE_TTL_MS = 365 * 24 * 60 * 60 * 1000;
@@ -3185,6 +3194,68 @@ app.post('/api/player/inventory', (req, res) => {
   res.json({ ok: true, record, permanentBan });
 });
 
+function getCleanRequestHost(req) {
+  const fwd = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
+  const raw = fwd || String(req.headers.host || '').trim();
+  return raw.replace(/:\d+$/, '').toLowerCase();
+}
+
+function isLoopbackIp(ip) {
+  const clean = String(ip || '').trim().toLowerCase();
+  return clean === '127.0.0.1' || clean === '::1' || clean === '::ffff:127.0.0.1';
+}
+
+function isGoogleAiStudioServerRequest(req) {
+  const host = getCleanRequestHost(req);
+  if (!host || isAiStudioSharedHost(host)) {
+    return false;
+  }
+  const isDevHost = isAiStudioDevHost(host);
+  const isLocal = (host === 'localhost' || host === '127.0.0.1') && isLoopbackIp(req.ip || req.socket?.remoteAddress);
+  if (!isDevHost && !isLocal) {
+    return false;
+  }
+  const originHeader = String(req.headers.origin || '').trim();
+  if (originHeader) {
+    try {
+      const originHost = new URL(originHeader).hostname.toLowerCase();
+      if (originHost !== host && !isAiStudioParentHost(originHeader)) {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+function getRecordedUnlockMs(visitorId) {
+  const unlocks = readJsonObject(PERMANENT_BAN_UNLOCKS_FILE);
+  return Math.max(0, Number(unlocks[visitorId]?.unlockedAtMs) || 0);
+}
+
+async function resolveRemoteUnlockMs(visitorId) {
+  const localMs = getRecordedUnlockMs(visitorId);
+  if (!firestoreDb || firestoreDb.isQuotaPaused?.()) {
+    return localMs;
+  }
+  try {
+    const snap = await firestoreDb.getDoc('permanentBanUnlocks', visitorId);
+    if (snap && snap.exists && snap.data) {
+      const remoteMs = Math.max(0, Number(snap.data.unlockedAtMs) || 0);
+      if (remoteMs > localMs) {
+        const unlocks = readJsonObject(PERMANENT_BAN_UNLOCKS_FILE);
+        unlocks[visitorId] = { visitorId, unlockedAtMs: remoteMs };
+        writeJsonAtomic(PERMANENT_BAN_UNLOCKS_FILE, unlocks);
+        return remoteMs;
+      }
+    }
+  } catch {
+    // Ignore transient Firestore error
+  }
+  return localMs;
+}
+
 function persistPermanentBanImmutable(rawInput) {
   const normalized = normalizePermanentBanRecord(rawInput);
   if (!normalized || normalized.detectedBalls.length === 0) {
@@ -3223,9 +3294,17 @@ app.get('/api/permanent-bans/:visitorId', async (req, res) => {
     res.status(400).json({ ok: false, error: 'visitorIdが不正です。' });
     return;
   }
+  const unlockedAtMs = await resolveRemoteUnlockMs(visitorId);
   const banMap = readJsonObject(PERMANENT_BANS_FILE);
   if (banMap[visitorId]) {
-    res.json({ ok: true, banned: true, record: banMap[visitorId] });
+    const rec = banMap[visitorId];
+    if (unlockedAtMs >= (Number(rec.bannedAtMs) || 0)) {
+      delete banMap[visitorId];
+      writeJsonAtomic(PERMANENT_BANS_FILE, banMap);
+      res.json({ ok: true, banned: false, record: null, unlockedAtMs });
+      return;
+    }
+    res.json({ ok: true, banned: true, record: rec, unlockedAtMs });
     return;
   }
   if (firestoreDb && !firestoreDb.isQuotaPaused?.()) {
@@ -3234,9 +3313,13 @@ app.get('/api/permanent-bans/:visitorId', async (req, res) => {
       if (snap && snap.exists && snap.data) {
         const rec = normalizePermanentBanRecord(snap.data, visitorId);
         if (rec) {
+          if (unlockedAtMs >= (Number(rec.bannedAtMs) || 0)) {
+            res.json({ ok: true, banned: false, record: null, unlockedAtMs });
+            return;
+          }
           banMap[visitorId] = rec;
           writeJsonAtomic(PERMANENT_BANS_FILE, banMap);
-          res.json({ ok: true, banned: true, record: rec });
+          res.json({ ok: true, banned: true, record: rec, unlockedAtMs });
           return;
         }
       }
@@ -3244,7 +3327,75 @@ app.get('/api/permanent-bans/:visitorId', async (req, res) => {
       // Fallback to local map result
     }
   }
-  res.json({ ok: true, banned: false, record: null });
+  res.json({ ok: true, banned: false, record: null, unlockedAtMs });
+});
+
+app.post('/api/permanent-bans/unlock', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!isGoogleAiStudioServerRequest(req)) {
+    res.status(403).json({
+      ok: false,
+      error: 'この解除コードはGoogle AI Studioで開いている時のみ利用できます。',
+    });
+    return;
+  }
+
+  const { visitorId: cookieVisitorId } = getOrIssueVisitor(req, res);
+  const body = req.body || {};
+  const visitorId = sanitizeClientTokenId(resolvePresenceDocId(body.visitorId, cookieVisitorId));
+  if (!visitorId) {
+    res.status(400).json({ ok: false, error: 'visitorIdが不正です。' });
+    return;
+  }
+
+  const rateKey = `${visitorId}:${req.ip || 'local'}`;
+  const nowMs = Date.now();
+  const prevState = permBanUnlockAttempts.get(rateKey);
+  if (prevState && prevState.lockedUntilMs > nowMs) {
+    res.status(429).json({
+      ok: false,
+      error: '試行回数が多すぎます。しばらく待ってからやり直してください。',
+    });
+    return;
+  }
+
+  const rawCode = typeof body.code === 'string' ? body.code : '';
+  if (!verifyAiStudioUnbanCodeDigest(rawCode)) {
+    const count = (prevState && prevState.lockedUntilMs <= nowMs ? 0 : prevState?.count || 0) + 1;
+    permBanUnlockAttempts.set(rateKey, {
+      count,
+      lockedUntilMs: count >= MAX_CODE_ATTEMPTS ? nowMs + CODE_LOCKOUT_MS : 0,
+    });
+    res.status(403).json({ ok: false, error: '解除コードが正しくありません。' });
+    return;
+  }
+
+  permBanUnlockAttempts.delete(rateKey);
+  const unlockedAtMs = nowMs;
+
+  const banMap = readJsonObject(PERMANENT_BANS_FILE);
+  if (banMap[visitorId]) {
+    delete banMap[visitorId];
+    writeJsonAtomic(PERMANENT_BANS_FILE, banMap);
+  }
+  const unlocks = readJsonObject(PERMANENT_BAN_UNLOCKS_FILE);
+  unlocks[visitorId] = { visitorId, unlockedAtMs };
+  writeJsonAtomic(PERMANENT_BAN_UNLOCKS_FILE, unlocks);
+
+  if (firestoreDb && !firestoreDb.isQuotaPaused?.()) {
+    firestoreDb
+      .setDoc('permanentBanUnlocks', visitorId, {
+        visitorId,
+        unlockedAtMs,
+        unlockScope: PERM_BAN_UNLOCK_SCOPE,
+        adminChannel: FIRESTORE_ADMIN_CHANNEL,
+        serverAuth: FIRESTORE_SERVER_AUTH,
+        unlockedAt: serverTimestamp(),
+      })
+      .catch(() => {});
+  }
+
+  res.json({ ok: true, unlocked: true, visitorId, unlockedAtMs });
 });
 
 app.post('/api/permanent-bans', (req, res) => {

@@ -17870,6 +17870,62 @@ body:has(#boost-timer-widget:not(.hidden)) .ramo-admin-effect-fab {
   word-break: break-word;
 }
 
+.ban-unlock-panel {
+  margin-top: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 2.5px dashed #64748b;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ban-unlock-label {
+  font-size: 12px;
+  font-weight: 900;
+  color: #334155;
+  letter-spacing: 0.02em;
+}
+
+.ban-unlock-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.ban-unlock-input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  font-size: 14px;
+  font-weight: 800;
+  border: 2.5px solid #000000;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.ban-unlock-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 8px 14px;
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  color: #ffffff;
+  font-weight: 900;
+}
+
+.ban-unlock-feedback {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 800;
+  color: #dc2626;
+}
+
+.ban-unlock-feedback.is-success {
+  color: #15803d;
+}
+
 /* ===== Story Movies Menu Button & Theater Screen ===== */
 .menu-btn-story-movies {
   background: linear-gradient(135deg, #dc2626 0%, #991b1b 55%, #450a0a 100%);

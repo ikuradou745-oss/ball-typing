@@ -3381,6 +3381,22 @@
           <p id="player-ban-notice" class="ban-notice-text">
             制限時間が経過するか、管理者により <code>/ban remove</code> が実行されると自動的に解除されます。
           </p>
+          <div id="perm-ban-unlock-panel" class="ban-unlock-panel hidden">
+            <label for="perm-ban-unlock-input" class="ban-unlock-label">Google AI Studio 限定 解除コード</label>
+            <div class="ban-unlock-row">
+              <input
+                id="perm-ban-unlock-input"
+                type="password"
+                autocomplete="off"
+                spellcheck="false"
+                maxlength="32"
+                placeholder="解除コードを入力"
+                class="arcade-input ban-unlock-input"
+              />
+              <button id="perm-ban-unlock-btn" type="button" class="arcade-btn-sm ban-unlock-btn">解除</button>
+            </div>
+            <p id="perm-ban-unlock-feedback" class="ban-unlock-feedback hidden" role="status" aria-live="polite"></p>
+          </div>
         </div>
       </div>
     </div>

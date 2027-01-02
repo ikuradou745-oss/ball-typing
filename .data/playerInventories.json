@@ -1251,5 +1251,12 @@
     "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1},{\"id\":\"mochi_ball\",\"c\":1,\"l\":1}]",
     "totalBalls": 2,
     "updatedAtMs": 1798878394552
+  },
+  "1ff37c04eb5fc0fb003ab007": {
+    "visitorId": "1ff37c04eb5fc0fb003ab007",
+    "username": "テスト解除確認",
+    "ballsJson": "[{\"id\":\"sponge_ball\",\"c\":1,\"l\":1}]",
+    "totalBalls": 1,
+    "updatedAtMs": 1798879531247
   }
 }

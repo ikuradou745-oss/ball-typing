@@ -2246,22 +2246,66 @@ export async function fetchPermanentBan(visitorId = '') {
       credentials: 'same-origin',
       headers: buildAuthHeaders(),
     });
-    if (res.backendAvailable && res.ok && res.data?.banned && res.data?.record) {
-      return normalizePermanentBanRecord(res.data.record, cleanId);
+    if (res.backendAvailable && res.ok) {
+      if (res.data?.banned && res.data?.record) {
+        return normalizePermanentBanRecord(res.data.record, cleanId);
+      }
+      return null;
     }
   }
 
   try {
     const { db } = await ensureFirebase();
     const banRef = doc(db, 'permanentBans', cleanId);
-    const snap = await getDocFromServer(banRef).catch(() => null);
+    const unlockRef = doc(db, 'permanentBanUnlocks', cleanId);
+    const [snap, unlockSnap] = await Promise.all([
+      getDocFromServer(banRef).catch(() => null),
+      getDocFromServer(unlockRef).catch(() => null),
+    ]);
     if (snap && snap.exists()) {
-      return normalizePermanentBanRecord(snap.data(), cleanId);
+      const rec = normalizePermanentBanRecord(snap.data(), cleanId);
+      const unlockedAtMs =
+        unlockSnap && unlockSnap.exists() ? Math.max(0, Number(unlockSnap.data()?.unlockedAtMs) || 0) : 0;
+      if (rec && unlockedAtMs < (Number(rec.bannedAtMs) || 0)) {
+        return rec;
+      }
     }
   } catch {
     // Ignore transient network errors
   }
   return null;
+}
+
+export async function unlockPermanentBanInAiStudio({ visitorId = '', code = '' } = {}) {
+  const cleanId = sanitizeEventTokenId(visitorId || '') || getOrCreateClientPresenceId();
+  if (!cleanId) {
+    return { ok: false, error: 'プレイヤーIDが見つかりません。' };
+  }
+  const res = await fetchBackendJson('/api/permanent-bans/unlock', {
+    method: 'POST',
+    headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+    credentials: 'same-origin',
+    body: JSON.stringify({
+      visitorId: cleanId,
+      code: String(code || ''),
+    }),
+  });
+  if (!res.backendAvailable) {
+    return {
+      ok: false,
+      error: '解除処理はGoogle AI Studioのサーバー環境でのみ実行できます。',
+    };
+  }
+  if (!res.ok || !res.data?.ok) {
+    return {
+      ok: false,
+      error: res.data?.error || '解除に失敗しました。',
+    };
+  }
+  return {
+    ok: true,
+    unlockedAtMs: Number(res.data.unlockedAtMs) || Date.now(),
+  };
 }
 
 export async function fetchAllTradeDirectoryPlayers() {

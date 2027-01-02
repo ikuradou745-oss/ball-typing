@@ -115,6 +115,7 @@ import {
   subscribePlayerInventories,
   recordPermanentBan,
   fetchPermanentBan,
+  unlockPermanentBanInAiStudio,
 } from './firebaseClient.js';
 import {
   POST_MESSAGE_MAX,
@@ -200,8 +201,10 @@ import {
   PERM_BAN_IDB_NAME,
   PERM_BAN_IDB_STORE,
   PERM_BAN_STORAGE_KEY,
+  isGoogleAiStudioContext,
   normalizePermanentBanRecord,
   shouldTriggerNewYearPermBan,
+  stripForbiddenNewYearBallsFromProfile,
 } from './lib/antiCheatHelpers.js?v=1.91';
 import {
   STORY_MOVIES,
@@ -17531,8 +17534,131 @@ function showPermanentBanOverlay(record) {
   if (noticeEl) {
     noticeEl.textContent = 'この制限は管理者コマンド（/ban remove）やデータ消去では解除できません。';
   }
+
+  const unlockPanel = document.getElementById('perm-ban-unlock-panel');
+  const unlockFeedback = document.getElementById('perm-ban-unlock-feedback');
+  if (unlockPanel) {
+    const allowedInAiStudio = isGoogleAiStudioContext({
+      hostname: window.location?.hostname || '',
+      referrer: document.referrer || '',
+      ancestorOrigins: window.location?.ancestorOrigins || [],
+    });
+    unlockPanel.classList.toggle('hidden', !allowedInAiStudio);
+    if (unlockFeedback) {
+      unlockFeedback.textContent = '';
+      unlockFeedback.classList.add('hidden');
+      unlockFeedback.classList.remove('is-success');
+    }
+  }
+
   modal.classList.remove('hidden');
 }
+
+async function clearPermBanFromIdb() {
+  const db = await openPermBanIdb();
+  if (!db) return;
+  try {
+    const tx = db.transaction(PERM_BAN_IDB_STORE, 'readwrite');
+    tx.objectStore(PERM_BAN_IDB_STORE).delete(PERM_BAN_IDB_KEY);
+  } catch {
+    // Ignore IDB errors
+  }
+}
+
+function clearPermBanClientLocks() {
+  try {
+    localStorage.removeItem(PERM_BAN_STORAGE_KEY);
+    localStorage.removeItem(PERM_BAN_BACKUP_KEY);
+  } catch {}
+  try {
+    sessionStorage.removeItem(PERM_BAN_STORAGE_KEY);
+  } catch {}
+  return clearPermBanFromIdb();
+}
+
+let permBanUnlockBusy = false;
+
+function initPermBanUnlockHandlers() {
+  const inputEl = document.getElementById('perm-ban-unlock-input');
+  const btnEl = document.getElementById('perm-ban-unlock-btn');
+  const feedbackEl = document.getElementById('perm-ban-unlock-feedback');
+  if (!inputEl || !btnEl) return;
+
+  const showUnlockMsg = (msg, isSuccess = false) => {
+    if (!feedbackEl) return;
+    feedbackEl.textContent = msg;
+    feedbackEl.classList.toggle('is-success', isSuccess);
+    feedbackEl.classList.remove('hidden');
+  };
+
+  const handleSubmit = async () => {
+    if (permBanUnlockBusy) return;
+    const allowedInAiStudio = isGoogleAiStudioContext({
+      hostname: window.location?.hostname || '',
+      referrer: document.referrer || '',
+      ancestorOrigins: window.location?.ancestorOrigins || [],
+    });
+    if (!allowedInAiStudio) {
+      showUnlockMsg('この解除コードはGoogle AI Studioでのみ利用できます。');
+      return;
+    }
+    const code = String(inputEl.value || '').trim();
+    if (!code) {
+      showUnlockMsg('解除コードを入力してください。');
+      return;
+    }
+    permBanUnlockBusy = true;
+    btnEl.disabled = true;
+    try {
+      const res = await unlockPermanentBanInAiStudio({
+        visitorId: getSelfVisitorId(),
+        code,
+      });
+      if (!res.ok) {
+        showUnlockMsg(res.error || '解除コードが正しくありません。');
+        return;
+      }
+
+      activePermanentBanRecord = null;
+      await clearPermBanClientLocks();
+
+      if (typeof profile !== 'undefined' && profile) {
+        const cleaned = stripForbiddenNewYearBallsFromProfile(profile);
+        profile = cleaned.nextProfile;
+        saveProfile(profile);
+        if (typeof renderHud === 'function') renderHud();
+        if (currentScreen === 'equip' && typeof renderEquipScreen === 'function') {
+          renderEquipScreen();
+        }
+      }
+
+      const modal = document.getElementById('player-ban-modal');
+      const dialog = modal?.querySelector('.ban-dialog');
+      const detectedEl = document.getElementById('player-ban-detected');
+      const unlockPanel = document.getElementById('perm-ban-unlock-panel');
+      if (dialog) dialog.classList.remove('is-permanent');
+      if (detectedEl) detectedEl.classList.add('hidden');
+      if (unlockPanel) unlockPanel.classList.add('hidden');
+      inputEl.value = '';
+      showUnlockMsg('解除しました！', true);
+      hidePlayerBanOverlay();
+      showAdminGrantToast('Google AI Studio解除コードで永久アクセス停止を解除しました。');
+    } finally {
+      permBanUnlockBusy = false;
+      btnEl.disabled = false;
+    }
+  };
+
+  btnEl.addEventListener('click', handleSubmit);
+  inputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleSubmit();
+    }
+  });
+}
+
+initPermBanUnlockHandlers();
 
 function triggerPermanentBanIfViolated(profileState) {
   if (activePermanentBanRecord) {

@@ -1073,6 +1073,27 @@
         "serverAuth",
         "bannedAt"
       ]
+    },
+    "PermanentBanUnlock": {
+      "title": "PermanentBanUnlock",
+      "description": "Server-authorized unlock marker issued only inside Google AI Studio to lift a permanent ban.",
+      "type": "object",
+      "properties": {
+        "visitorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unlockedAtMs": { "type": "integer", "minimum": 1 },
+        "unlockScope": { "type": "string", "enum": ["permanent_ban_unlock"] },
+        "adminChannel": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "serverAuth": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "unlockedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "visitorId",
+        "unlockedAtMs",
+        "unlockScope",
+        "adminChannel",
+        "serverAuth",
+        "unlockedAt"
+      ]
     }
   },
   "firestore": {
@@ -1163,6 +1184,10 @@
     "/permanentBans/{visitorId}": {
       "schema": { "$ref": "#/entities/PermanentBan" },
       "description": "Immutable append-only permanent ban records for anti-cheat violations."
+    },
+    "/permanentBanUnlocks/{visitorId}": {
+      "schema": { "$ref": "#/entities/PermanentBanUnlock" },
+      "description": "Server-issued Google AI Studio unlock records lifting a permanent ban prior to unlockedAtMs."
     }
   }
 }

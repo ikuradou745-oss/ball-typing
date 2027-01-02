@@ -7,9 +7,12 @@ import {
   PERM_BAN_SCOPE,
   containsForbiddenNewYearBallInJson,
   findForbiddenNewYearBalls,
+  isGoogleAiStudioContext,
   normalizePermanentBanRecord,
   shouldTriggerNewYearPermBan,
+  stripForbiddenNewYearBallsFromProfile,
 } from '../lib/antiCheatHelpers.js';
+import { verifyAiStudioUnbanCodeDigest } from '../lib/adminAuthHelpers.js';
 import {
   STORY_MOVIES,
   getStoryMovieById,
@@ -141,3 +144,70 @@ test('getStoryMovieFrame progresses deterministically through talk, typing, stri
   assert.equal(fSettle.showFx, false);
   assert.equal(fSettle.showDmg, true);
 });
+
+test('isGoogleAiStudioContext allows AI Studio dev/parent/localhost and rejects shared URLs', () => {
+  assert.equal(
+    isGoogleAiStudioContext({
+      hostname: 'ais-dev-wks27fb7cgrjfiut3yunoa-571243515947.asia-northeast1.run.app',
+    }),
+    true
+  );
+  assert.equal(
+    isGoogleAiStudioContext({
+      hostname: 'localhost',
+    }),
+    true
+  );
+  assert.equal(
+    isGoogleAiStudioContext({
+      hostname: 'example.com',
+      referrer: 'https://aistudio.google.com/prompts/123',
+    }),
+    true
+  );
+  assert.equal(
+    isGoogleAiStudioContext({
+      hostname: 'ais-pre-wks27fb7cgrjfiut3yunoa-571243515947.asia-northeast1.run.app',
+      referrer: 'https://aistudio.google.com/',
+    }),
+    false
+  );
+  assert.equal(
+    isGoogleAiStudioContext({
+      hostname: 'evil.example.com',
+      referrer: 'https://evil.example.com/',
+    }),
+    false
+  );
+});
+
+test('stripForbiddenNewYearBallsFromProfile removes all forbidden balls safely', () => {
+  const { nextProfile, removedBallIds } = stripForbiddenNewYearBallsFromProfile({
+    ownedBalls: ['mochi_ball', 'hatsukoi_unknown', 'hatsuhinode_ball__clone'],
+    equippedBalls: ['mochi_ball'],
+    ballCounts: { mochi_ball: 3, hatsuhinode_ball__clone: 1 },
+    mutatedBallCounts: { kakizome_ball: 2, sponge_ball: 1 },
+  });
+  assert.deepEqual(removedBallIds, ['mochi_ball', 'kakizome_ball', 'hatsuhinode_ball']);
+  assert.equal(findForbiddenNewYearBalls(nextProfile).length, 0);
+  assert.deepEqual(nextProfile.ownedBalls, ['hatsukoi_unknown']);
+  assert.ok(nextProfile.equippedBalls.length >= 1);
+  assert.equal(nextProfile.mutatedBallCounts.sponge_ball, 1);
+
+  const fallback = stripForbiddenNewYearBallsFromProfile({
+    ownedBalls: ['mochi_ball'],
+    equippedBalls: ['mochi_ball'],
+    ballCounts: { mochi_ball: 1 },
+  });
+  assert.deepEqual(fallback.nextProfile.ownedBalls, ['sponge_ball']);
+  assert.deepEqual(fallback.nextProfile.equippedBalls, ['sponge_ball']);
+});
+
+test('verifyAiStudioUnbanCodeDigest verifies add1212 and respects env override', () => {
+  assert.equal(verifyAiStudioUnbanCodeDigest('add1212', ''), true);
+  assert.equal(verifyAiStudioUnbanCodeDigest('ADD1212', ''), false);
+  assert.equal(verifyAiStudioUnbanCodeDigest('wrongcode', ''), false);
+  assert.equal(verifyAiStudioUnbanCodeDigest('add1212', 'custom9999'), false);
+  assert.equal(verifyAiStudioUnbanCodeDigest('custom9999', 'custom9999'), true);
+});
+

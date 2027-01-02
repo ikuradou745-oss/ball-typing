@@ -742,6 +742,21 @@ service cloud.firestore {
         data.bannedAt == request.time;
     }
 
+    function isValidPermanentBanUnlock(data, visitorId) {
+      return data.keys().hasAll(['visitorId', 'unlockedAtMs', 'unlockScope', 'adminChannel', 'serverAuth', 'unlockedAt']) &&
+        data.keys().hasOnly(['visitorId', 'unlockedAtMs', 'unlockScope', 'adminChannel', 'serverAuth', 'unlockedAt']) &&
+        isValidId(data.visitorId) &&
+        data.visitorId == visitorId &&
+        data.unlockedAtMs is int &&
+        data.unlockedAtMs >= 1 &&
+        data.unlockScope is string &&
+        data.unlockScope == 'permanent_ban_unlock' &&
+        isAdminChannel(data.adminChannel) &&
+        isServerAuth(data.serverAuth) &&
+        data.unlockedAt is timestamp &&
+        data.unlockedAt == request.time;
+    }
+
     // Connection validation probe (get only for exact 'connection' doc)
     match /test/{docId} {
       allow get: if isValidId(docId) && docId == 'connection';
@@ -1246,6 +1261,16 @@ service cloud.firestore {
       allow create: if isValidId(visitorId) &&
         isValidPermanentBan(incoming(), visitorId);
       allow update, delete: if false;
+    }
+
+    // Server-issued Google AI Studio unlock records (non-listable, adminChannel + serverAuth required)
+    match /permanentBanUnlocks/{visitorId} {
+      allow get: if isValidId(visitorId) &&
+        (resource == null || resource.data.unlockScope == 'permanent_ban_unlock');
+      allow list: if false;
+      allow create, update: if isValidId(visitorId) &&
+        isValidPermanentBanUnlock(incoming(), visitorId);
+      allow delete: if false;
     }
   }
 }
